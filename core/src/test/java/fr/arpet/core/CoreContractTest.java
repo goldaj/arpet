@@ -37,7 +37,7 @@ public final class CoreContractTest {
             check(p.position().distance(owner)<before,"no approach");
             for(int i=0;i<40;i++)p.tick(.1,owner,FLAT);
             check(p.snapshot().state()!=PetController.State.CATCH_UP,"never released");
-            check(p.position().distance(owner)<=1.25+.001,"release distance");
+            check(p.position().distance(owner)<=PetTuning.PREFERRED_MAX+.001,"release distance");
         });
         test("walking for ten simulated minutes",()->{
             var p=newPet();double max=0;for(int i=0;i<6000;i++){

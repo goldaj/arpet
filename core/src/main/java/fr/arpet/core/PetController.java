@@ -14,14 +14,14 @@ public final class PetController {
     private Vec2 retreatDirection=new Vec2(0,1);
     private State state = State.IDLE;
     private double heading, age, phase, remaining;
-    private boolean deepRest, visible, moving;
+    private boolean deepRest, visible, moving, retreating;
 
     public PetController(Random random) { this.random = Objects.requireNonNull(random); }
     public void reset() {
         position = destination = previousOwner = null;
         retreatDirection=new Vec2(0,1);
         state = State.IDLE; heading = age = phase = remaining = 0;
-        deepRest = visible = moving = false;
+        deepRest = visible = moving = retreating = false;
     }
     public void suspend() { visible = false; moving = false; }
     public boolean hasPosition() { return position != null; }
@@ -72,13 +72,15 @@ public final class PetController {
         if(outward.length()>.05)retreatDirection=outward.unit();
         boolean sweptContact=previousOwner!=null && PersonalSpace.segmentDistance(previousOwner,owner,position)<PetTuning.PERSONAL_SPACE;
         previousOwner=owner;
-        if (distance >= PetTuning.CATCH_AT || distance < PetTuning.PERSONAL_SPACE) {
+        if(distance<PetTuning.PERSONAL_SPACE)retreating=true;
+        if(retreating&&distance>=PetTuning.RELEASE_AT)idle();
+        if (distance >= PetTuning.CATCH_AT || retreating) {
             if(state!=State.CATCH_UP){state=State.CATCH_UP;destination=null;phase=0;deepRest=false;}
         } else if (state == State.CATCH_UP && distance >= PetTuning.PERSONAL_SPACE && distance <= PetTuning.RELEASE_AT) idle();
         moving = false;
         if (state == State.CATCH_UP) {
             // If the owner overtakes us, retreat radially instead of walking through them.
-            double goal=distance<PetTuning.PERSONAL_SPACE?PetTuning.RELEASE_AT:PetTuning.RELEASE_AT-.025;
+            double goal=retreating?PetTuning.RELEASE_AT+.025:PetTuning.RELEASE_AT-.025;
             destination=owner.plus(retreatDirection.times(goal));
             move(dt,owner,ground,true);
         } else if (state == State.WANDER) {
@@ -108,7 +110,7 @@ public final class PetController {
         return snapshot();
     }
     private void idle() {
-        state = State.IDLE; destination = null; phase = 0; deepRest = false; remaining = 2.6 + random.nextDouble()*2.6;
+        state = State.IDLE; destination = null; phase = 0; deepRest = false; retreating=false; remaining = 2.6 + random.nextDouble()*2.6;
     }
     private Vec2 choose(Vec2 owner, Ground ground, double min, double max) {
         for (int i=0; i<32; i++) {
@@ -122,7 +124,9 @@ public final class PetController {
         for(int i=0;i<36;i++){
             Vec2 candidate=position.plus(Vec2.polar(random.nextDouble()*Math.PI*2,.24+random.nextDouble()*(PetTuning.WANDER_MAX_DISTANCE-.24)));
             double d=candidate.distance(owner);
-            if(d>=PetTuning.PREFERRED_MIN&&d<=PetTuning.PREFERRED_MAX&&PersonalSpace.allows(position,candidate,owner)
+            if(d>=PetTuning.PREFERRED_MIN&&d<=PetTuning.PREFERRED_MAX
+                &&(position.distance(owner)>PetTuning.PREFERRED_MAX||d>=position.distance(owner)-.16)
+                &&PersonalSpace.allows(position,candidate,owner)
                 &&ground.supportsSegment(position,candidate))return candidate;
         }
         return null;

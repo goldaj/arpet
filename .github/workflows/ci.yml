@@ -38,14 +38,14 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/ar/debug/app-ar-debug.apk dist/arpet-debug.apk
           cp app/build/outputs/apk/simulation/debug/app-simulation-debug.apk dist/arpet-simulation.apk
-          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk dist/arpet-lite-v2.apk
+          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk dist/arpet-lite-v3.apk
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           "$build_tools/apksigner" verify dist/arpet-debug.apk
           "$build_tools/apksigner" verify dist/arpet-simulation.apk
-          "$build_tools/apksigner" verify dist/arpet-lite-v2.apk
+          "$build_tools/apksigner" verify dist/arpet-lite-v3.apk
           "$build_tools/aapt" dump badging dist/arpet-debug.apk > /tmp/ar-badging.txt
           "$build_tools/aapt" dump badging dist/arpet-simulation.apk > /tmp/sim-badging.txt
-          "$build_tools/aapt" dump badging dist/arpet-lite-v2.apk > /tmp/lite-badging.txt
+          "$build_tools/aapt" dump badging dist/arpet-lite-v3.apk > /tmp/lite-badging.txt
           grep -F "package: name='fr.arpet.app'" /tmp/ar-badging.txt
           grep -F "package: name='fr.arpet.app.simulation'" /tmp/sim-badging.txt
           grep -F "uses-feature: name='android.hardware.camera.ar'" /tmp/ar-badging.txt
@@ -63,9 +63,9 @@ jobs:
           grep -F "uses-permission: name='android.permission.CAMERA'" /tmp/lite-badging.txt
           grep -F "uses-permission: name='android.permission.ACTIVITY_RECOGNITION'" /tmp/lite-badging.txt
           if grep -E 'android.hardware.camera.ar|android.permission.ACCESS_(COARSE|FINE)_LOCATION|android.permission.RECORD_AUDIO|android.permission.INTERNET' /tmp/lite-badging.txt; then
-            echo "Lite V2 must not require AR hardware or unrelated permissions"; exit 1
+            echo "Lite V3 must not require AR hardware or unrelated permissions"; exit 1
           fi
-          unzip -Z1 dist/arpet-lite-v2.apk > /tmp/lite-apk-entries.txt
+          unzip -Z1 dist/arpet-lite-v3.apk > /tmp/lite-apk-entries.txt
           if grep -i 'arcore_sdk' /tmp/lite-apk-entries.txt; then
             echo "ARCore native code leaked into Lite"; exit 1
           fi
@@ -82,6 +82,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: arpet-lite-v2
-          path: dist/arpet-lite-v2.apk
+          name: arpet-lite-v3
+          path: dist/arpet-lite-v3.apk
           if-no-files-found: error
