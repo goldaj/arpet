@@ -52,7 +52,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | AP-POC-001 | P0 | AR / Android | Spike | [Qualifier le téléphone cible](#ap-poc-001) | Aucune | En validation (GO documentaire conditionnel) |
 | AP-POC-002 | P0 historique | Android / Produit | Arbitrage / spike | [Cadrer et qualifier l'arrière-plan](#ap-poc-002) | AP-POC-001 | Reporté (hors POC) |
 | AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | En cours |
-| AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | À faire |
+| AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | En cours |
 | AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-003, AP-POC-004 | À faire |
 | AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | À faire |
 | AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-006 | À faire |
@@ -127,13 +127,13 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-004
 
-**Définir les règles de déplacement et le contrat de recette** — P0 · Produit / QA · Arbitrage · À faire
+**Définir les règles de déplacement et le contrat de recette** — P0 · Produit / QA · Arbitrage · En cours
 
 **Dépendances :** AP-POC-001, AP-POC-003 (autorisation de la phase toujours requise).
 
 **Critères d'acceptation proposés :**
 
-- Faire arbitrer rayon, vitesses, rattrapage, apparition, réactions à perte de sol et de suivi, limites acceptables sans détection d'obstacles.
+- Rayon de promenade retenu : 3 m autour du propriétaire. Hauteur au repos de cheville d'un adulte de 1,80 m (diamètre 12 cm proposé). [Quatre comportements simples et paramètres proposés](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004) ; arbitrer vitesses, seuils de rattrapage, apparition, pertes de sol/suivi et tolérances sans détection d'obstacles.
 - Définir conditions de recette intérieur/extérieur, promenade de dix minutes, mouvements de caméra ; proposer métriques de dérive, sauts, fluidité et reprise.
 - Grille approuvée couvrant les cinq critères POC-V01 à V05 ; aucun seuil non arbitré présenté comme obligatoire.
 
@@ -552,3 +552,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | Pixel 8a cible prévue ; développement autorisé avant réception. POC limité au premier plan : 002 et 013 reportés, dépendances actives révisées ; premier essai de charge dès 012. | 31 tickets actifs ; AP-POC-001 en validation, GO conditionnel. |
 | 2026-12-09 | AP-POC-003 : [direction artistique](DIRECTION_ARTISTIQUE_POC.md) acquise ; rebonds et morphologie simplifiée, adaptation des animations à préciser. | En cours ; détails du brief à arbitrer. |
 | 2026-12-09 | AP-POC-003 : maquette noire minimaliste / réaliste doux approuvée ; six intentions d'animation retenues. | En cours pour taille, coût et licences ; budgets techniques et performances non validés. |
+| 2026-12-09 | AP-POC-004 : hauteur de cheville et rayon 3 m retenus ; quatre comportements simples et paramètres de départ proposés dans POC.md. | En cours ; diamètre précis, transitions et recette à arbitrer. |
