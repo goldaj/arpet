@@ -45,3 +45,7 @@ Les essais de recette sont dans [RECETTE_POC.md](RECETTE_POC.md).
 Demande utilisateur : augmenter le réalisme des poils après essai du premier APK. La géométrie pure Java `FurGeometry` et les budgets `FurQuality` sont séparés du rendu GL. Deux couches de rubans croisés, courbure, tonalités et éclairage dédiés ; géométrie générée à la sélection du niveau et réutilisée. Les deux APK partagent PetRenderer ; le sélecteur est exclusif à la simulation. Les tests JVM vérifient les budgets croissants, la reproductibilité, les normales, la variation de teinte et l'enveloppe nominale des poils. Aucun achat, asset externe, changement de gameplay ou prétention de validation physique. La V2 est identifiée par versionCode 2 / versionName 0.2.0-dev.
 
 La recette doit comparer visuellement les trois niveaux, vérifier les transitions et la fluidité sur Redmi puis refaire les mesures en AR sur Pixel. La qualité finale reste ouverte.
+
+## AR Lite V2 et dimension partagée
+
+V1 approuvée par le propriétaire ; V2 autorisée. Branche empilée `feat/ar-lite-v2`, trois APK, diamètre 48 cm dans PetTuning (contre 24 cm dans les builds antérieurs). Odométrie piétonne locale, source de pas matérielle ou accéléromètre filtré, interpolation sans extrapolation, intégration avec le contrôleur existant. Tests et limites dans [AR_LITE.md](AR_LITE.md). Pas de preuve de promenade physique ni correction visuelle en V2.

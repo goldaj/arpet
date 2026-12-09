@@ -573,10 +573,12 @@ Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure
 
 | Ticket | Priorité dans le chantier | Dépendances | Statut |
 | --- | --- | --- | --- |
-| AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | En validation (code et tests à confirmer sur Redmi) |
-| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | À faire |
+| AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | Terminé (V1 validée par le propriétaire) |
+| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | En validation (odométrie et comportement codés ; CI/recette à vérifier) |
 | AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | À faire |
 
 Le POC ARCore reste à valider sur Pixel 8a. Ne pas clôturer AP-POC-008–012/029 sur une preuve Lite.
 
 Révision du 9 décembre 2026 : diamètre 48 cm validé (au lieu de 24 cm) ; impact AP-POC-003/004/014/015/021/029 et variantes partagées. Rayon 3 m et seuils inchangés. Contrôle visuel à refaire, sans rouvrir le cadrage artistique.
+
+9 décembre 2026 : validation utilisateur de V1, démarrage V2 sur branche dédiée, diamètre partagé 48 cm. AP-LITE-003 non commencé ; l'odométrie V2 ne constitue pas un suivi visuel.
