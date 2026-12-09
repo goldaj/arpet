@@ -85,6 +85,10 @@ Contrôles complémentaires de conformité au périmètre à détailler : repris
 - Niveau acceptable de crédibilité en l'absence de détection d'obstacles ; mesures, seuils et protocole de recette détaillés.
 - Choix technologiques, architecture, acquisition des ressources et coûts : à étudier ultérieurement, sans les décider ici.
 
+## 6 bis. Backlog de réalisation
+
+La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail, critères d'acceptation proposés, dépendances, jalons, risques et recette. Elle est évolutive et ne modifie pas les décisions de ce document. Son établissement n'autorise ni choix technologique ni démarrage du développement.
+
 ## 7. Journal
 
 | Date | Événement | Statut |
