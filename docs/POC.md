@@ -13,14 +13,14 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | ID | Sujet | Orientation actuelle du propriétaire |
 | --- | --- | --- |
 | POC-Q01 | Objectifs | Fluidité des animations et des déplacements ; capacité de l'animal à accompagner son propriétaire en marchant ; crédibilité de sa présence dans le monde réel. |
-| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils fictive noire/anthracite, sans pieds, oreilles ni queue, deux grands yeux, pelage visible, minimaliste en réaliste doux, **diamètre au repos de 24 cm environ, pelage compris**. Création originale inspirée des Noiraudes, locomotion par rebonds. [Brief artistique approuvé](DIRECTION_ARTISTIQUE_POC.md). |
+| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils noire/anthracite, sans pieds, oreilles ni queue, se déplaçant par rebonds. Création originale inspirée des Noiraudes, maquette minimaliste en réaliste doux, deux grands yeux et pelage visible. **Diamètre nominal au repos : 24 cm, pelage compris.** [Brief artistique approuvé](DIRECTION_ARTISTIQUE_POC.md). |
 | POC-Q03 | Animations | Six intentions validées : rebonds normaux et rapides, respiration, clignement, tassement et aplatissement au repos. Les rythmes, vitesses et transitions détaillées restent à préciser et tester. |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
-| POC-Q06 | Déplacement | Rayon horizontal cible de 3 m autour de la position physique du propriétaire, indépendamment de l'orientation de la caméra. Zone préférentielle 0,7–2 m ; rattrapage dès 2,5 m, fin vers 1,5 m. Paramètres et règles fonctionnelles validés le 9 décembre 2026 ; tolérances techniques à préciser. |
+| POC-Q06 | Déplacement | Rayon cible horizontal de 3 m autour de la position physique du propriétaire, indépendamment de l'orientation de la caméra. Zone préférentielle 0,7 à 2 m ; rattrapage dès 2,5 m ; retour au régime normal vers 1,5 m. Voir contrat en section 2 bis. |
 | POC-Q07 | Compréhension physique | Détection du sol uniquement. |
 | POC-Q08 | Autres éléments du monde réel | Aucun pour le POC. |
-| POC-Q09 | Comportement | Quatre comportements simples prédéfinis : attente, promenade, rattrapage et repos. Sélection aléatoire sous contraintes ; priorité au rattrapage. Aucune IA, personnalité, mémoire ni interaction dans le POC. |
+| POC-Q09 | Comportement | Quatre comportements simples prédéfinis : attente, promenade, rattrapage et repos. Sélection aléatoire compatible avec les états ; priorité au suivi du propriétaire. Aucune IA comportementale. |
 | POC-Q10 | Interactions | Aucune ; observer uniquement. |
 | POC-Q11 | Sauvegarde | Aucune ; réinitialisation à chaque lancement. |
 | POC-Q12 | Cycle de vie | **Premier plan uniquement** : l'application fonctionne lorsqu'elle est ouverte et utilisée. Aucun accompagnement, suivi GPS, caméra, rendu ou simulation exigé en arrière-plan. Le changement d'application doit permettre une suspension sûre et une reprise propre ; politique exacte de conservation de l'état à arbitrer. Ancienne orientation arrière-plan reportée à la vision finale. |
@@ -32,48 +32,39 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 
 ## 2 bis. Dimensions et comportement du compagnon — AP-POC-004
 
-**Décisions du propriétaire, 9 décembre 2026, révisables.** Après une première proposition de 12 cm de diamètre (hauteur approximative de cheville), le propriétaire valide l'ensemble des propositions fonctionnelles et demande de doubler uniquement la taille du personnage. **Diamètre au repos : environ 24 cm, pelage compris.** Le rayon reste 3 m ; les distances de déplacement ne sont pas doublées.
+**Orientations validées par le propriétaire le 9 décembre 2026, révisables.** Il a approuvé les propositions fonctionnelles présentées et demandé de doubler uniquement la taille du personnage. La référence initiale de hauteur de cheville (diamètre proposé de 12 cm) est remplacée par un diamètre nominal de **24 cm au repos, pelage compris**. Le rayon de promenade n'est pas doublé.
 
-### Paramètres de référence
-
-| Paramètre | Valeur validée |
+| Paramètre | Valeur de référence actuelle |
 | --- | --- |
-| Diamètre / hauteur au repos | 24 cm environ, pelage compris |
-| Centre de la zone | Position physique du propriétaire, indépendante de l'orientation de la caméra |
-| Rayon cible | 3 m horizontalement |
-| Zone de promenade privilégiée | 0,7 à 2 m |
-| Début du rattrapage | Dès 2,5 m, avec priorité sur les autres comportements |
-| Fin du rattrapage | Vers 1,5 m |
-| Pauses | Durées variables de quelques secondes |
-| Locomotion | Rebonds normaux et rapides, deux allures distinctes ; vitesses et amplitudes exactes à déterminer |
+| Diamètre / hauteur approximative au repos | 0,24 m, pelage compris ; dimension du corps au repos, et non hauteur maximale d'un rebond |
+| Rayon cible horizontal | 3,0 m autour de la position physique du propriétaire |
+| Zone de promenade privilégiée | 0,7 à 2,0 m |
+| Déclenchement du rattrapage | À partir de 2,5 m |
+| Retour au comportement normal | Vers 1,5 m |
+| Allures | Petits rebonds normaux et rebonds rapides |
+| Pauses | Variables, de quelques secondes ; durées détaillées non fixées |
 
-Le rayon de 3 m est une limite de planification, non une garantie physique instantanée : un déplacement soudain du propriétaire ou une perte de suivi peut provoquer un dépassement temporaire. Revenir dès que le sol et le suivi sont fiables, sans téléportation visible. Ne pas traiter une simple rotation du téléphone comme un déplacement du propriétaire.
+Les dimensions sont des références fonctionnelles modifiables ; les tolérances de mesure et de rendu restent à établir. Le rayon est centré sur le propriétaire et non sur la direction de la caméra. Les distances concernent le plan de déplacement local, pas la distance à l'objectif photographique ni la longueur du trajet GPS.
 
-### Contrat de comportement validé
+### Comportements validés
 
-| État | Règles |
+| État | Comportement |
 | --- | --- |
 | Observation / attente | Reste au sol quelques secondes, respire, cligne des yeux et peut tourner son regard vers le propriétaire. |
-| Promenade | Choisit une destination locale aléatoire sur le sol détecté, dans la zone de promenade privilégiée, puis avance par petits rebonds. |
-| Rattrapage | Interrompt l'attente, la promenade ou le repos lorsque la distance atteint 2,5 m ou lorsque le suivi doit reprendre après dépassement ; s'oriente vers une cible proche du propriétaire et utilise des rebonds rapides. Revient vers 1,5 m avant de reprendre le comportement normal. |
+| Promenade | Choisit une destination locale aléatoire dans sa zone privilégiée et avance par petits rebonds sur le sol détecté. |
+| Rattrapage | Si le propriétaire s'éloigne ou si la créature atteint le seuil de 2,5 m, interrompt l'attente, le repos ou la promenade ; rebondit plus rapidement vers une cible proche du propriétaire. Retour au régime normal vers 1,5 m. |
 | Repos | Parfois, se tasse ou s'aplatit au sol lorsqu'il n'est pas nécessaire de suivre le propriétaire ; reprend ses activités automatiquement. |
 
-Les comportements sont sélectionnés aléatoirement parmi les états admissibles, jamais au détriment du suivi du propriétaire. La respiration et le clignement peuvent se superposer aux états compatibles. Les postures immobiles n'entraînent aucun déplacement parasite. L'animal n'a ni pieds, ni oreilles, ni queue ; aucune animation de marche anatomique n'est nécessaire.
+Règles validées à date :
 
-**Priorité des règles :** la fiabilité du sol et du suivi prévaut sur tout déplacement ; ensuite le rattrapage prévaut sur les autres états ; sinon alternance aléatoire entre attente, promenade et repos. En cas de sol ou suivi indisponible, suspendre les déplacements. Le masquage temporaire et un replacement propre après récupération sont des pistes autorisées à étudier, pas une obligation de masquage systématique. Aucune détection de murs/objets, aucune IA, aucune personnalité, aucune mémoire, aucun multijoueur ni interaction. Premier plan uniquement.
+- La sélection des comportements est simple et aléatoire dans les états compatibles ; la nécessité de suivre le propriétaire est toujours prioritaire. Pas d'IA, de personnalité évolutive, de mémoire, d'interaction ni de recherche de chemin complexe.
+- Les six animations du [brief artistique](DIRECTION_ARTISTIQUE_POC.md) restent utilisées : respiration et clignement peuvent se superposer aux états compatibles ; deux allures de rebond ; deux poses de repos.
+- Le seuil de rattrapage de 2,5 m et la cible de retour de 1,5 m évitent des changements d'état incessants. Le rayon de 3 m est une limite de planification : un déplacement brusque du propriétaire ou une perte du suivi peut provoquer un dépassement temporaire, sans que cela autorise une promenade volontaire hors du rayon.
+- Lorsque le sol ou le suivi spatial n'est pas exploitable, suspendre les déplacements. La stratégie détaillée de masquage, de relocalisation et de réapparition reste à préciser dans AP-POC-022 ; ne pas inventer une position fiable ni recourir à des sauts visibles comme comportement normal.
+- Une rotation du téléphone sans déplacement ne doit pas provoquer de rattrapage ni faire tourner la position de l'animal autour du propriétaire. L'évitement des murs et objets reste hors périmètre.
+- Fonctionnement au premier plan uniquement. Aucun état de comportement ne progresse en arrière-plan pour satisfaire le POC.
 
-### Vérification fonctionnelle à intégrer à la recette
-
-| Cas | Résultat attendu |
-| --- | --- |
-| Propriétaire immobile, suivi valide | Attente, repos et rebonds de promenade spontanés dans la zone privilégiée. |
-| Distance atteignant 2,5 m, suivi valide | Rattrapage prioritaire, y compris si l'animal était au repos ; retour vers 1,5 m avant comportement normal. |
-| Dépassement temporaire de 3 m | Pas de nouvelle destination extérieure au rayon ; retour dès que possible lorsque les conditions le permettent, sans saut visuel arbitraire. |
-| Rotation du téléphone sans déplacement | Position de l'animal dans le monde inchangée, hors mouvement autonome normal ; pas de rattrapage déclenché par la seule orientation. |
-| Sol ou suivi perdu | Déplacements suspendus ; reprise lorsque le repère et le sol sont fiables, selon politique de récupération à définir. |
-| Autre application / nouveau lancement | Suspension sûre au changement d'application ; aucune activité métier en arrière-plan ; nouveau lancement réinitialisé conformément à Q11/Q12. |
-
-Ces cas rendent les décisions fonctionnelles traçables aux cinq critères POC-V01 à V05. Ils ne constituent pas une recette exécutée. Les seuils de dérive, FPS, latence, reprise, temps et amplitude des rebonds, règles d'apparition initiale et tolérances en l'absence d'obstacles restent à préciser lors de la conception technique et des essais. Aucune technologie sélectionnée ici.
+Les paramètres détaillés de locomotion (vitesses en m/s, amplitude, fréquence, durée des transitions, temporisations et distribution aléatoire), le placement initial, la politique de reprise et les tolérances techniques seront affinés à la réalisation et à la recette. Ne pas les présenter comme des valeurs déjà approuvées. Le cadrage du comportement est validé ; le contrat de recette détaillé reste à compléter (AP-POC-004, AP-POC-022, AP-POC-026 et AP-POC-029).
 
 ## 3. Limites du POC par rapport à la vision finale
 
@@ -101,7 +92,7 @@ Aucune contradiction insoluble relevée. Les points ci-dessous ne sont pas des d
 | POC-A02 | Réinitialisation et reprise | Le nouveau lancement réinitialise l'animal ; le détail de la reprise après interruption reste à arbitrer. Aucun état ne doit évoluer en arrière-plan pour satisfaire le POC. |
 | POC-A03 | Sol uniquement et crédibilité | Sans détection de murs et obstacles, l'animal risque de traverser des objets réels ou de rester visible devant un obstacle. Ne pas ajouter implicitement des fonctionnalités de collision ou d'occlusion avancées ; décider du niveau d'illusion acceptable et du comportement quand le sol n'est pas détecté. |
 | POC-A04 | Intérieur, extérieur et ancrage | Le GPS peut être imprécis ou indisponible en intérieur ; un repère AR local peut être instable ou perdu. La combinaison des deux ne garantit pas une position précise ou persistante. Déterminer le rôle de chaque repère et les critères de continuité lors de pertes de suivi et des transitions intérieur/extérieur. |
-| POC-A05 | Animations aléatoires et déplacement | Quatre états et priorité de rattrapage validés. Éviter glissements, transitions abruptes ou déplacement en repos ; les paramètres précis des rebonds et des transitions restent à définir. |
+| POC-A05 | Animations aléatoires et déplacement | Les quatre comportements et les seuils de distance sont validés. Éviter glissements, rebonds incohérents et déplacement pendant le repos ; les paramètres d'animation, transitions et tolérances restent à définir. |
 | POC-A06 | Internet et mobilité | La connexion peut être obligatoire quel que soit le réseau disponible. Ne pas imposer de Wi-Fi local. Définir les dépendances éventuelles, les conséquences de la perte de connexion et le changement de réseau sans présumer d'un serveur ou d'une architecture. |
 | POC-A07 | Qualité 3D, appareil et performance | Pixel 8a prévu ; compatibilité ARCore documentée. Vérifier le téléphone réel, le rendu et les performances après réception. Les seuils restent à arbitrer. |
 | POC-A08 | Interface minimale et permissions | Dialogues système et messages indispensables seulement ; caméra et localisation utilisées au premier plan. Aucun service de localisation d'arrière-plan requis. |
@@ -119,6 +110,23 @@ Les cinq critères suivants sont ceux sélectionnés par le propriétaire dans P
 | POC-V05 | L'application reste fluide et stable. | Observer la fluidité et les interruptions durant la recette ; aucun FPS minimal, budget de latence ou taux d'échec chiffré n'est encore validé. |
 
 Contrôles complémentaires de conformité au périmètre à détailler : suspension et reprise après changement d'application (sans continuité en arrière-plan), réinitialisation lors d'un nouveau lancement, usage via Wi-Fi ou réseau mobile (et autres connexions Internet appropriées), utilisation en intérieur et extérieur. Ils découlent du périmètre et ne remplacent pas les cinq critères retenus. La consommation de batterie est un point de faisabilité, pas un critère de réussite chiffré adopté.
+
+### Cas de recette fonctionnelle — propositions de vérification
+
+Les règles comportementales ci-dessus sont approuvées ; ces scénarios sont leur traduction QA proposée, pas des essais exécutés ni des seuils de performance supplémentaires validés.
+
+| ID | Situation | Résultat attendu |
+| --- | --- | --- |
+| POC-R01 | Animal immobile, au sol, dans la zone préférentielle | Échelle nominale 24 cm ; attente, respiration et clignement crédibles, sans glissement. |
+| POC-R02 | Propriétaire immobile, suivi fiable | L'animal alterne des comportements prédéfinis et planifie ses promenades dans la zone privilégiée, sans cible volontaire hors du rayon de 3 m. |
+| POC-R03 | Le propriétaire s'éloigne et la distance atteint 2,5 m | Le rattrapage prime sur attente/promenade/repos ; rebonds rapides vers la proximité du propriétaire. |
+| POC-R04 | La distance revient vers 1,5 m | Le comportement normal reprend sans alternance intempestive ; tolérance de mesure à affiner. |
+| POC-R05 | Rotation de la caméra, propriétaire immobile | Le changement de direction de la caméra ne déplace pas à lui seul l'animal dans le monde ni ne déclenche un rattrapage. |
+| POC-R06 | Perte de suivi ou de sol fiable | Déplacements suspendus ; reprise propre à qualifier selon le contrat AP-POC-022. |
+| POC-R07 | Promenade de dix minutes sur Pixel 8a | Accompagnement crédible, transitions et rattrapage observables ; relever pertes, écarts, dérive et fluidité. |
+| POC-R08 | Passage à une autre application puis retour, ou nouveau lancement | Suspension en quittant le premier plan, reprise sûre ; nouveau lancement réinitialisé conformément à Q11. |
+
+Les seuils d'acceptation chiffrés de dérive, FPS, latence, pertes de suivi, temps de récupération et écarts de distance ne sont pas encore validés. Les tests devront distinguer positions simulées de mesures sur appareil réel.
 
 ## 6. Questions encore ouvertes
 
@@ -147,5 +155,6 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | Maquette minimaliste en réaliste doux, boule de poils noire et six intentions d'animation adaptées approuvées. | Référence artistique POC révisable ; aucune cible FPS ni technique de rendu validée. |
 | 2026-12-09 | Taille de référence : cheville d'un adulte de 1,80 m ; rayon 3 m ; comportement simple. Quatre états et paramètres initiaux proposés. | Dimensions qualitatives et rayon retenus ; diamètre 12 cm et règles détaillées proposés, non arbitrés. |
 | 2026-12-09 | Validation de toutes les propositions de comportement et des seuils de déplacement ; diamètre doublé de 12 à 24 cm environ, rayon inchangé. | Décision propriétaire révisable ; paramètres techniques et protocole de recette détaillé encore ouverts. |
+| 2026-12-09 | Le propriétaire valide les quatre comportements, règles de suivi et paramètres proposés, en doublant uniquement la taille de l'avatar : 24 cm au lieu de 12 cm. Rayon 3 m inchangé. | Cadrage fonctionnel approuvé, révisable ; recette technique détaillée encore ouverte. |
 
 Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
