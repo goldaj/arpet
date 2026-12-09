@@ -13,8 +13,8 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | ID | Sujet | Orientation actuelle du propriétaire |
 | --- | --- | --- |
 | POC-Q01 | Objectifs | Fluidité des animations et des déplacements ; capacité de l'animal à accompagner son propriétaire en marchant ; crédibilité de sa présence dans le monde réel. |
-| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils fictive, sans pieds, oreilles ni queue, se déplaçant par rebonds. Inspiration Noiraudes/Miyazaki, création originale. [Brief artistique](DIRECTION_ARTISTIQUE_POC.md) ; détails visuels à préciser. |
-| POC-Q03 | Animations | Déplacement par rebonds (remplace marche/course). Respiration, clignement et deux postures de repos conservés comme intentions initiales ; adaptations morphologiques proposées dans le [brief](DIRECTION_ARTISTIQUE_POC.md), détails à préciser. |
+| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils fictive, sans pieds, oreilles ni queue, se déplaçant par rebonds. Création originale inspirée des Noiraudes : maquette noire/anthracite, minimaliste, 3D réaliste doux, pelage visible et deux grands yeux. [Brief artistique approuvé](DIRECTION_ARTISTIQUE_POC.md) ; paramètres détaillés à préciser. |
+| POC-Q03 | Animations | Déplacement par rebonds (remplace marche/course). Rebonds normaux et rapides, respiration, clignement, tassement et aplatissement au repos : intentions retenues avec la maquette, paramètres précis à définir dans le [brief](DIRECTION_ARTISTIQUE_POC.md). |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
 | POC-Q06 | Déplacement | Se promener librement autour du propriétaire dans un rayon limité. Rayon exact non défini. |
@@ -77,7 +77,7 @@ Contrôles complémentaires de conformité au périmètre à détailler : suspen
 
 ## 6. Questions encore ouvertes
 
-- Détails du modèle 3D de la boule de poils : couleur, taille, pelage, visage, provenance, licences et critères de qualité ; direction générale acquise.
+- Taille physique, paramètres du pelage et de rendu, provenance, licences et critères de qualité mesurables du modèle unique ; direction et maquette validées.
 - Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
 - Rayon de promenade, vitesses, rattrapage, sélection et durée des comportements, transitions, perte du suivi, absence de sol.
 - Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
@@ -99,5 +99,6 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | Pixel 8a retenu comme cible prévue ; développements possibles avant réception, recette physique différée. | Décision du propriétaire ; GO conditionnel, pas de validation matérielle. |
 | 2026-12-09 | POC-Q12 révisé : utilisation au premier plan uniquement. L'arrière-plan reste dans la vision produit. | Décision du propriétaire, révisable. | 
 | 2026-12-09 | Créature du POC : boule de poils fictive sans pieds, oreilles ni queue ; rebonds ; référence d'ambiance Noiraudes. | Direction acquise, détails et adaptations à arbitrer. |
+| 2026-12-09 | Maquette minimaliste en réaliste doux, boule de poils noire et six intentions d'animation adaptées approuvées. | Référence artistique POC révisable ; aucune cible FPS ni technique de rendu validée. |
 
 Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
