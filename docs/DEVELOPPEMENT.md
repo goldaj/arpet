@@ -1,0 +1,35 @@
+# État de développement — première implémentation
+
+9 décembre 2026. Branche `feat/poc-foundation`, cible de PR `develop`. Ne pas confondre code présent, build réussi et recette physique.
+
+## Réalisation
+
+| Bloc | Fichiers / modules | État |
+| --- | --- | --- |
+| Architecture | architecture/ADR-001.md ; Gradle multi-module | Choix initial révisable : Java 17, ARCore, OpenGL ES ; aucune dépendance serveur |
+| Modèle de comportement | core/PetController, PetTuning, Ground, Vec2 | Quatre états, rayon 3 m, annulus 0,7–2 m, rattrapage 2,5→1,5 m, blocage sur sol non fiable, rebase de repère |
+| Animations | core/PetPose, app/render/PetRenderer | Respiration, clignement, rebonds deux allures, tassement/aplatissement |
+| AR | app/ar/ArRenderer, FloorTracker, render/CameraBackground | Flux OES, pose 6DoF, surfaces horizontales, ancre locale, changement d'ancre, masquage/reprise |
+| GPS | app/location/ForegroundLocation, core/GeoFix | Acquisition premier plan, fraîcheur/qualité comme contexte ; aucune injection de coordonnées GPS dans la pose locale |
+| Cycle Android | MainActivity, manifest | Installation ARCore, permissions, pause/reprise, session en mémoire uniquement, messages minimaux |
+| Rendu de travail | app/render/Mesh, PetRenderer, Gl | Créature procédurale noire, yeux, poils géométriques, ombre, lumière ; modèle final non validé |
+| Diagnostics | ArRenderer | Cadence approximative des callbacks et disponibilité GPS, sans coordonnées ni image ; pas une mesure GPU |
+| Tests / build | tools/check-core.sh, CoreContractTest, .github/workflows/ci.yml | Contrats JVM, lint/build Android et artefact debug conditionnel |
+
+## Preuves disponibles
+
+- [Exécution initiale](https://github.com/goldaj/arpet/actions/runs/48338737271) : 14 contrats JVM réussis ; Android bloqué avant compilation par paquet SDK déprécié.
+- [Exécution intermédiaire](https://github.com/goldaj/arpet/actions/runs/48339005462) : core réussi ; SDK non trouvé sur PATH Android.
+- [Exécution corrigée](https://github.com/goldaj/arpet/actions/runs/48339171733), commit 07d505bb : 16 contrats JVM réussis, dont dix minutes de déplacement simulé, hystérésis, absence de sol, pause/reprise, réinitialisation et confidentialité GPS. Configuration SDK corrigée avec setup-android v4. L'état de compilation Android est à vérifier dans la CI ; ne pas déduire un APK de la présence du workflow.
+- Aucun SDK Android disponible dans l'environnement local de cette session ; aucun essai d'émulateur ni téléphone réalisé. Les vérifications CI sont rattachées à leurs commits.
+
+## Risques et travaux suivants
+
+1. Confirmer build Android/lint, corriger tout échec, produire et installer l'artefact debug. L'absence de téléphone n'empêche pas les travaux logiciels mais interdit une validation réelle.
+2. Tester un émulateur AR compatible si disponible ; contrôler d'abord caméra, permissions, repère, sol, cycle de vie, stabilité et erreurs.
+3. Sur Pixel 8a : mesurer la stabilité d'ancre et le suivi pendant dix minutes. Le choix du sol parmi les plans horizontaux est heuristique ; table/sol et absence de plan au-delà de la zone observée peuvent empêcher le suivi. En cas de perte, masquage et suspension ; la politique expérimentale de réapparition n'est pas une garantie de continuité.
+4. Qualifier le rendu du pelage et la fluidité ; le candidat actuel n'est pas l'asset final et n'a pas été comparé sur téléphone à la maquette. L'image de référence originale n'est pas encore dans le dépôt. Ne pas imposer les chiffres de performance de la planche.
+5. Affiner paramètres de rebond, pose initiale, relocalisation, distances et seuils de recette selon résultats. Les distances approuvées restent centralisées dans PetTuning ; pas d'IA, d'arrière-plan, d'interaction, de stockage ou de multijoueur.
+6. Maintenir les tickets de la backlog ouverts jusqu'aux preuves adaptées ; revue du propriétaire et CI avant fusion de la branche, aucune livraison publique.
+
+Les essais de recette sont dans [RECETTE_POC.md](RECETTE_POC.md).

@@ -34,7 +34,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ## 3. Priorisation et jalons proposés
 
-**Prochaine action : AP-POC-005, étude comparative d'architecture.** Le brief artistique est terminé, les comportements sont validés ; les preuves physiques sur Pixel 8a et les seuils de recette détaillés restent ouverts. Le PO a autorisé l'avancement avant réception. La comparaison peut commencer maintenant, sans attendre la clôture de la validation physique. Aucun moteur n'est sélectionné par cette mise à jour.
+**État sur la branche de travail :** AP-POC-005 instruit dans [ADR-001](architecture/ADR-001.md), Android Java + ARCore + OpenGL ES retenus comme base révisable d'implémentation. Première boucle verticale, simulation, rendu candidat et cycle de vie codés. Le [rapport de développement](DEVELOPPEMENT.md) et le [plan de recette](RECETTE_POC.md) distinguent les preuves disponibles et les points encore ouverts. Ne pas considérer J1 ni le POC comme validés sur le Pixel.
 
 **P0** : critique, lever les inconnues, réaliser les fondations et démontrer la boucle verticale et les risques de suivi spatial. Un échec critique appelle un arbitrage avant investissement supplémentaire. **P1** : indispensable à la réussite du POC, non facultatif. **P2** : amélioration facultative au-delà de la recette minimale. Les dépendances priment sur le rang numérique. Priorité P0 bloquante : 001 (compatibilité documentaire), 008–012 (AR/sol/GPS/suivi), et premières mesures du rendu dans 012 ; P0 structurant : 003–007. Les tickets 002 et 013 sont reportés et ne bloquent plus. Les travaux peuvent avancer avant la réception, après arbitrage des choix nécessaires ; aucune preuve simulée ne valide la recette physique.
 
@@ -55,30 +55,30 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | AP-POC-002 | P0 historique | Android / Produit | Arbitrage / spike | [Cadrer et qualifier l'arrière-plan](#ap-poc-002) | AP-POC-001 | Reporté (hors POC) |
 | AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | Terminé (cadrage) |
 | AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | En cours (comportements validés ; recette technique à compléter) |
-| AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-003, AP-POC-004 (cadrage fonctionnel suffisant pour étude) | Prêt (étude) |
-| AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | À faire |
-| AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-006 | À faire |
-| AP-POC-008 | P0 | AR | Story technique | [Afficher la caméra et suivre sa pose](#ap-poc-008) | AP-POC-007 | À faire |
-| AP-POC-009 | P0 | AR | Story technique | [Détecter le sol](#ap-poc-009) | AP-POC-008 | À faire |
-| AP-POC-010 | P0 | Localisation | Story technique | [Acquérir la position GPS](#ap-poc-010) | AP-POC-007 | À faire |
-| AP-POC-011 | P0 | AR / Localisation | Story technique | [Articuler GPS et repère AR local](#ap-poc-011) | AP-POC-009, AP-POC-010 | À faire |
-| AP-POC-012 | P0 | AR / Gameplay | Story verticale | [Démontrer placement et suivi de proximité de bout en bout](#ap-poc-012) | AP-POC-004, AP-POC-006, AP-POC-011 | À faire |
+| AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-003, AP-POC-004 (cadrage fonctionnel suffisant pour étude) | En validation (ADR proposée, implémentation initiale) |
+| AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | En validation (socle, build/installation à vérifier) |
+| AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-006 | En validation (cycle de vie implémenté, tests Android ouverts) |
+| AP-POC-008 | P0 | AR | Story technique | [Afficher la caméra et suivre sa pose](#ap-poc-008) | AP-POC-007 | En validation (caméra/pose implémentées) |
+| AP-POC-009 | P0 | AR | Story technique | [Détecter le sol](#ap-poc-009) | AP-POC-008 | En validation (plans et heuristique sol à éprouver) |
+| AP-POC-010 | P0 | Localisation | Story technique | [Acquérir la position GPS](#ap-poc-010) | AP-POC-007 | En validation (GPS premier plan, essais réels ouverts) |
+| AP-POC-011 | P0 | AR / Localisation | Story technique | [Articuler GPS et repère AR local](#ap-poc-011) | AP-POC-009, AP-POC-010 | En cours (repère local + contexte GPS, recette réelle ouverte) |
+| AP-POC-012 | P0 | AR / Gameplay | Story verticale | [Démontrer placement et suivi de proximité de bout en bout](#ap-poc-012) | AP-POC-004, AP-POC-006, AP-POC-011 | En cours (boucle verticale codée, non démontrée sur appareil) |
 | AP-POC-013 | P0 historique | Android / AR | Story / preuve | [Démontrer la continuité en arrière-plan](#ap-poc-013) | AP-POC-002, AP-POC-007, AP-POC-011, AP-POC-012 | Reporté (hors POC) |
-| AP-POC-014 | P1 | 3D / Juridique | Story | [Acquérir ou produire le modèle 3D final](#ap-poc-014) | AP-POC-003, AP-POC-005 | À faire |
-| AP-POC-015 | P1 | 3D / Rendu | Story | [Intégrer le modèle final dans la scène AR](#ap-poc-015) | AP-POC-012, AP-POC-014 | À faire |
-| AP-POC-016 | P1 | Animation | Story | [Animer respiration et clignement des yeux](#ap-poc-016) | AP-POC-015 | À faire |
-| AP-POC-017 | P1 | Animation | Story | [Animer les rebonds de déplacement lent et rapide](#ap-poc-017) | AP-POC-015 | À faire |
-| AP-POC-018 | P1 | Animation | Story | [Animer les deux postures de repos (tassement et aplatissement)](#ap-poc-018) | AP-POC-015 | À faire |
-| AP-POC-019 | P1 | Gameplay / Animation | Story | [Orchestrer les comportements prédéfinis](#ap-poc-019) | AP-POC-016, AP-POC-017, AP-POC-018 | À faire |
-| AP-POC-020 | P1 | Gameplay / AR | Story | [Faire vivre l'animal dans son rayon](#ap-poc-020) | AP-POC-012, AP-POC-019 | À faire |
-| AP-POC-021 | P1 | 3D / UX | Story | [Soigner l'intégration visuelle](#ap-poc-021) | AP-POC-015, AP-POC-020 | À faire |
-| AP-POC-022 | P1 | AR / Résilience | Story | [Traiter pertes et reprises du suivi](#ap-poc-022) | AP-POC-011, AP-POC-020 | À faire |
-| AP-POC-023 | P1 | Session | Story | [Réinitialiser lors d'un nouveau lancement](#ap-poc-023) | AP-POC-019, AP-POC-022 | À faire |
-| AP-POC-024 | P1 | Réseau | Story / recette | [Garantir la compatibilité Wi-Fi et réseau mobile](#ap-poc-024) | AP-POC-006, AP-POC-010 | À faire |
-| AP-POC-025 | P1 | UX / Accessibilité | Story | [Livrer une expérience caméra-animal minimale](#ap-poc-025) | AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 | À faire |
-| AP-POC-026 | P1 | Performance | Enabler / recette | [Optimiser fluidité et stabilité](#ap-poc-026) | AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 | À faire |
-| AP-POC-027 | P1 | QA / DevOps | Enabler | [Consolider la non-régression](#ap-poc-027) | AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 | À faire |
-| AP-POC-028 | P1 | DevOps / Livraison | Story | [Préparer un livrable Android installable](#ap-poc-028) | AP-POC-026, AP-POC-027 | À faire |
+| AP-POC-014 | P1 | 3D / Juridique | Story | [Acquérir ou produire le modèle 3D final](#ap-poc-014) | AP-POC-003, AP-POC-005 | En cours (candidat procédural, modèle final non approuvé) |
+| AP-POC-015 | P1 | 3D / Rendu | Story | [Intégrer le modèle final dans la scène AR](#ap-poc-015) | AP-POC-012, AP-POC-014 | En cours (candidat intégré, asset final ouvert) |
+| AP-POC-016 | P1 | Animation | Story | [Animer respiration et clignement des yeux](#ap-poc-016) | AP-POC-015 | En validation (candidat procédural) |
+| AP-POC-017 | P1 | Animation | Story | [Animer les rebonds de déplacement lent et rapide](#ap-poc-017) | AP-POC-015 | En validation (candidat procédural) |
+| AP-POC-018 | P1 | Animation | Story | [Animer les deux postures de repos (tassement et aplatissement)](#ap-poc-018) | AP-POC-015 | En validation (candidat procédural) |
+| AP-POC-019 | P1 | Gameplay / Animation | Story | [Orchestrer les comportements prédéfinis](#ap-poc-019) | AP-POC-016, AP-POC-017, AP-POC-018 | En validation (machine à états, tests JVM) |
+| AP-POC-020 | P1 | Gameplay / AR | Story | [Faire vivre l'animal dans son rayon](#ap-poc-020) | AP-POC-012, AP-POC-019 | En validation (seuils et suivi simulés) |
+| AP-POC-021 | P1 | 3D / UX | Story | [Soigner l'intégration visuelle](#ap-poc-021) | AP-POC-015, AP-POC-020 | En cours (éclairage et ombre de travail, qualité ouverte) |
+| AP-POC-022 | P1 | AR / Résilience | Story | [Traiter pertes et reprises du suivi](#ap-poc-022) | AP-POC-011, AP-POC-020 | En cours (suspension et réapparition cachée, preuves réelles ouvertes) |
+| AP-POC-023 | P1 | Session | Story | [Réinitialiser lors d'un nouveau lancement](#ap-poc-023) | AP-POC-019, AP-POC-022 | En validation (état en mémoire, tests Android ouverts) |
+| AP-POC-024 | P1 | Réseau | Story / recette | [Garantir la compatibilité Wi-Fi et réseau mobile](#ap-poc-024) | AP-POC-006, AP-POC-010 | En validation (sans serveur applicatif ni LAN) |
+| AP-POC-025 | P1 | UX / Accessibilité | Story | [Livrer une expérience caméra-animal minimale](#ap-poc-025) | AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 | En validation (caméra et messages indispensables) |
+| AP-POC-026 | P1 | Performance | Enabler / recette | [Optimiser fluidité et stabilité](#ap-poc-026) | AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 | En cours (diagnostics de cadence, mesures réelles ouvertes) |
+| AP-POC-027 | P1 | QA / DevOps | Enabler | [Consolider la non-régression](#ap-poc-027) | AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 | En cours (16 contrats JVM réussis, non-régression Android ouverte) |
+| AP-POC-028 | P1 | DevOps / Livraison | Story | [Préparer un livrable Android installable](#ap-poc-028) | AP-POC-026, AP-POC-027 | En cours (CI et artefact debug prévus) |
 | AP-POC-029 | P1 | QA terrain | Recette | [Réaliser la recette terrain](#ap-poc-029) | AP-POC-028 | À faire |
 | AP-POC-030 | P1 | Produit / QA | Jalon | [Statuer sur la réussite du POC](#ap-poc-030) | AP-POC-029 | À faire |
 | AP-POC-031 | P2 | 3D / Animation | Amélioration | [Raffiner les microvariations visuelles](#ap-poc-031) | AP-POC-030 | À faire |
@@ -147,7 +147,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-005
 
-**Comparer les approches et soumettre l'architecture** — P0 · Architecture · Étude / décision · Prêt (étude)
+**Comparer les approches et soumettre l'architecture** — P0 · Architecture · Étude / décision · En validation (ADR proposée, implémentation initiale)
 
 **Dépendances :** AP-POC-001 (GO documentaire, preuve physique différée par décision du propriétaire), AP-POC-003 (brief terminé), AP-POC-004 (règles fonctionnelles validées ; recette détaillée en validation). Ces éléments permettent l'étude, pas encore l'implémentation sans arbitrage d'architecture.
 
@@ -159,7 +159,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-006
 
-**Créer le socle installable** — P0 · Android / DevOps · Enabler · À faire
+**Créer le socle installable** — P0 · Android / DevOps · Enabler · En validation (socle, build/installation à vérifier)
 
 **Dépendances :** AP-POC-005 (autorisation de la phase toujours requise).
 
@@ -171,7 +171,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-007
 
-**Gérer les permissions et le cycle de vie** — P0 · Android / Sécurité · Enabler · À faire
+**Gérer les permissions et le cycle de vie** — P0 · Android / Sécurité · Enabler · En validation (cycle de vie implémenté, tests Android ouverts)
 
 **Dépendances :** AP-POC-006 (autorisation de la phase toujours requise).
 
@@ -183,7 +183,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-008
 
-**Afficher la caméra et suivre sa pose** — P0 · AR · Story technique · À faire
+**Afficher la caméra et suivre sa pose** — P0 · AR · Story technique · En validation (caméra/pose implémentées)
 
 **Dépendances :** AP-POC-007 (autorisation de la phase toujours requise).
 
@@ -195,7 +195,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-009
 
-**Détecter le sol** — P0 · AR · Story technique · À faire
+**Détecter le sol** — P0 · AR · Story technique · En validation (plans et heuristique sol à éprouver)
 
 **Dépendances :** AP-POC-008 (autorisation de la phase toujours requise).
 
@@ -207,7 +207,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-010
 
-**Acquérir la position GPS** — P0 · Localisation · Story technique · À faire
+**Acquérir la position GPS** — P0 · Localisation · Story technique · En validation (GPS premier plan, essais réels ouverts)
 
 **Dépendances :** AP-POC-007 (autorisation de la phase toujours requise).
 
@@ -219,7 +219,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-011
 
-**Articuler GPS et repère AR local** — P0 · AR / Localisation · Story technique · À faire
+**Articuler GPS et repère AR local** — P0 · AR / Localisation · Story technique · En cours (repère local + contexte GPS, recette réelle ouverte)
 
 **Dépendances :** AP-POC-009, AP-POC-010 (autorisation de la phase toujours requise).
 
@@ -231,7 +231,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-012
 
-**Démontrer placement et suivi de proximité de bout en bout** — P0 · AR / Gameplay · Story verticale · À faire
+**Démontrer placement et suivi de proximité de bout en bout** — P0 · AR / Gameplay · Story verticale · En cours (boucle verticale codée, non démontrée sur appareil)
 
 **Dépendances :** AP-POC-004, AP-POC-006, AP-POC-011 (autorisation de la phase toujours requise).
 
@@ -257,7 +257,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-014
 
-**Acquérir ou produire le modèle 3D final** — P1 · 3D / Juridique · Story · À faire
+**Acquérir ou produire le modèle 3D final** — P1 · 3D / Juridique · Story · En cours (candidat procédural, modèle final non approuvé)
 
 **Dépendances :** AP-POC-003, AP-POC-005 (autorisation de la phase toujours requise).
 
@@ -269,7 +269,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-015
 
-**Intégrer le modèle final dans la scène AR** — P1 · 3D / Rendu · Story · À faire
+**Intégrer le modèle final dans la scène AR** — P1 · 3D / Rendu · Story · En cours (candidat intégré, asset final ouvert)
 
 **Dépendances :** AP-POC-012, AP-POC-014 (autorisation de la phase toujours requise).
 
@@ -281,7 +281,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-016
 
-**Animer respiration et clignement des yeux** — P1 · Animation · Story · À faire
+**Animer respiration et clignement des yeux** — P1 · Animation · Story · En validation (candidat procédural)
 
 **Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
 
@@ -293,7 +293,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-017
 
-**Animer les rebonds de déplacement lent et rapide** — P1 · Animation · Story · À faire
+**Animer les rebonds de déplacement lent et rapide** — P1 · Animation · Story · En validation (candidat procédural)
 
 **Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
 
@@ -305,7 +305,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-018
 
-**Animer les deux postures de repos (adaptation à valider)** — P1 · Animation · Story · À faire
+**Animer les deux postures de repos (adaptation à valider)** — P1 · Animation · Story · En validation (candidat procédural)
 
 **Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
 
@@ -317,7 +317,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-019
 
-**Orchestrer les comportements prédéfinis** — P1 · Gameplay / Animation · Story · À faire
+**Orchestrer les comportements prédéfinis** — P1 · Gameplay / Animation · Story · En validation (machine à états, tests JVM)
 
 **Dépendances :** AP-POC-016, AP-POC-017, AP-POC-018 (autorisation de la phase toujours requise).
 
@@ -329,7 +329,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-020
 
-**Faire vivre l'animal dans son rayon** — P1 · Gameplay / AR · Story · À faire
+**Faire vivre l'animal dans son rayon** — P1 · Gameplay / AR · Story · En validation (seuils et suivi simulés)
 
 **Dépendances :** AP-POC-012, AP-POC-019 (autorisation de la phase toujours requise).
 
@@ -341,7 +341,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-021
 
-**Soigner l'intégration visuelle** — P1 · 3D / UX · Story · À faire
+**Soigner l'intégration visuelle** — P1 · 3D / UX · Story · En cours (éclairage et ombre de travail, qualité ouverte)
 
 **Dépendances :** AP-POC-015, AP-POC-020 (autorisation de la phase toujours requise).
 
@@ -353,7 +353,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-022
 
-**Traiter pertes et reprises du suivi** — P1 · AR / Résilience · Story · À faire
+**Traiter pertes et reprises du suivi** — P1 · AR / Résilience · Story · En cours (suspension et réapparition cachée, preuves réelles ouvertes)
 
 **Dépendances :** AP-POC-011, AP-POC-020 (autorisation de la phase toujours requise).
 
@@ -365,7 +365,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-023
 
-**Réinitialiser lors d'un nouveau lancement** — P1 · Session · Story · À faire
+**Réinitialiser lors d'un nouveau lancement** — P1 · Session · Story · En validation (état en mémoire, tests Android ouverts)
 
 **Dépendances :** AP-POC-019, AP-POC-022 (autorisation de la phase toujours requise).
 
@@ -377,7 +377,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-024
 
-**Garantir la compatibilité Wi-Fi et réseau mobile** — P1 · Réseau · Story / recette · À faire
+**Garantir la compatibilité Wi-Fi et réseau mobile** — P1 · Réseau · Story / recette · En validation (sans serveur applicatif ni LAN)
 
 **Dépendances :** AP-POC-006, AP-POC-010 (autorisation de la phase toujours requise).
 
@@ -389,7 +389,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-025
 
-**Livrer une expérience caméra-animal minimale** — P1 · UX / Accessibilité · Story · À faire
+**Livrer une expérience caméra-animal minimale** — P1 · UX / Accessibilité · Story · En validation (caméra et messages indispensables)
 
 **Dépendances :** AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 (autorisation de la phase toujours requise).
 
@@ -401,7 +401,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-026
 
-**Optimiser fluidité et stabilité** — P1 · Performance · Enabler / recette · À faire
+**Optimiser fluidité et stabilité** — P1 · Performance · Enabler / recette · En cours (diagnostics de cadence, mesures réelles ouvertes)
 
 **Dépendances :** AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 (autorisation de la phase toujours requise).
 
@@ -413,7 +413,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-027
 
-**Consolider la non-régression** — P1 · QA / DevOps · Enabler · À faire
+**Consolider la non-régression** — P1 · QA / DevOps · Enabler · En cours (16 contrats JVM réussis, non-régression Android ouverte)
 
 **Dépendances :** AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 (autorisation de la phase toujours requise).
 
@@ -425,7 +425,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-028
 
-**Préparer un livrable Android installable** — P1 · DevOps / Livraison · Story · À faire
+**Préparer un livrable Android installable** — P1 · DevOps / Livraison · Story · En cours (CI et artefact debug prévus)
 
 **Dépendances :** AP-POC-026, AP-POC-027 (autorisation de la phase toujours requise).
 
@@ -563,3 +563,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | AP-POC-004 : hauteur de cheville et rayon 3 m retenus ; quatre comportements simples et paramètres de départ proposés dans POC.md. | En cours ; diamètre précis, transitions et recette à arbitrer. |
 | 2026-12-09 | Maquette confirmée, diamètre doublé à 24 cm, rayon 3 m conservé ; quatre états, distances et priorités de comportement validés. Critères des tickets liés alignés. | 003 terminé (arbitrage artistique), 004 en validation pour recette technique, 005 prêt pour étude ; aucune implémentation réalisée. |
 | 2026-12-09 | Validation du personnage à 24 cm (doublement de la taille seule), des quatre comportements et des règles de distance. Ajout des scénarios QA proposés dans POC.md. | 003 terminé pour le cadrage ; 004 en cours (contrat de recette à compléter) ; 005 prêt pour étude ; 014 conserve coût/licences. 001 reste en validation physique différée. |
+| 2026-12-09 | Première implémentation modulaire sur `feat/poc-foundation` : ADR-001, modules Java et Android, six animations procédurales, ancrage local/GPS, cycle premier plan, tests et CI. | 16 contrats JVM réussis sur le commit `07d505b` ; compilation Android et recette réelle à confirmer. Statuts reflètent le travail sur la branche ; aucun ticket de preuve matérielle clôturé. |

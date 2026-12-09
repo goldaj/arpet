@@ -26,8 +26,20 @@ Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, 
 ## État du projet
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
-- Phase actuelle : brief artistique et règles comportementales validés ; prochaine action AP-POC-005, étude comparative d'architecture. Recette technique détaillée et preuve physique encore ouvertes ; réalisation autorisée avant réception du Pixel. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
+- Phase actuelle : première implémentation sur `feat/poc-foundation`, PR vers `develop`. Architecture Android native Java + ARCore + OpenGL ES, logique dans `core` indépendante. Aucun essai Pixel 8a ni modèle final de qualité validé ; le compagnon procédural est un candidat de travail.
 - Ce dépôt est la source de vérité du projet, qui ne doit plus figurer parmi les idées actives de Notepad.
+
+## Développement
+
+Branche de travail : `feat/poc-foundation` ; intégration : `develop` ; référence stable : `main`.
+
+- JDK 17, Android SDK 35 / build-tools 35.0.0, Gradle 8.11.1, AGP 8.9.2, ARCore 1.48.0. Versions initiales figées dans le projet ; pas de wrapper binaire versionné à ce stade. Android Studio peut importer les fichiers Gradle.
+- Tests JVM sans Android SDK : `bash tools/check-core.sh`.
+- Build avec Gradle installé : `gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug`.
+- Si build réussi : `adb install -r app/build/outputs/apk/debug/app-debug.apk` sur appareil compatible avec Services Google Play pour la RA. Le debug APK n'est pas une release.
+- GitHub Actions exécute les tests et le build Android ; un artefact debug est publié uniquement si la tâche réussit.
+
+La localisation GPS n'est utilisée que comme contexte local et diagnostic de disponibilité ; la position relative de l'animal vient d'ARCore. Pas de compte, serveur, stockage des positions, service d'arrière-plan, achat ou clé API applicative. Le sol est estimé via des surfaces horizontales détectées : il faudra éprouver la distinction sol/table, les transitions et la continuité réelle.
 
 ## Documentation
 
@@ -35,6 +47,9 @@ Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, 
 - [Cadrage du premier POC](docs/POC.md)
 - [Direction artistique approuvée : boule de poils noire, minimaliste en réaliste doux](docs/DIRECTION_ARTISTIQUE_POC.md)
 - [Backlog priorisée du POC — 33 tickets historisés, 31 actifs](docs/BACKLOG.md)
+- [Décision d'architecture initiale](docs/architecture/ADR-001.md)
+- [État de développement et limites](docs/DEVELOPPEMENT.md)
+- [Plan de recette terrain](docs/RECETTE_POC.md)
 - [Consignes pour les agents](AGENTS.md)
 
 Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement est autorisé dans le périmètre révisé du POC ; les choix encore ouverts restent à arbitrer.

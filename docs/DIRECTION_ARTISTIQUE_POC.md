@@ -55,3 +55,7 @@ Voir le [contrat comportemental et les paramètres validés](POC.md#2-bis-dimens
 **AP-POC-003 : Terminé pour le cadrage artistique**. La maquette, la direction et l'échelle sont approuvées. La réalisation du modèle n'est pas terminée ni engagée par cette clôture. Coût, provenance, droits d'utilisation et redistribution des assets relèvent désormais d'AP-POC-014, qui ne pourra pas engager de dépense sans autorisation. Technique de pelage et budgets de rendu : AP-POC-005 et AP-POC-026 ; intégration et contrôle visuel : AP-POC-015 et AP-POC-021. Les paramètres détaillés des animations et des rebonds relèvent d'AP-POC-016 à 020.
 
 Le brief est révisable. La planche originale reste identifiée dans cette documentation mais son fichier image n'est pas versé au dépôt à ce stade. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
+
+## Réalisation initiale sur la branche de travail
+
+Un candidat procédural 3D original est généré par `Mesh` et affiché par `PetRenderer` : sphère noire, mèches géométriques courtes, grands yeux, ombre de contact, lumière et six intentions d'animation paramétriques. Aucun rig de membres, aucun asset externe et aucune dépense. Il sert à éprouver le rendu et l'échelle sur le Pixel. Il n'est pas encore le modèle final approuvé ; fidélité à la maquette, technique de pelage, performance et droits des éventuels futurs assets restent à valider. La planche image originale n'est toujours pas déposée dans Git.

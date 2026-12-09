@@ -2,7 +2,7 @@
 
 Date de référence : 9 décembre 2026.
 
-**Statut : orientations du propriétaire à cette date, révisables.** Ce document délimite la première preuve de concept, non la vision finale, ni le périmètre garanti d'une première version distribuée. Le propriétaire autorise désormais les développements du POC avant réception du Pixel 8a ; les arbitrages techniques et fonctionnels ouverts restent à traiter. Aucun développement ni choix technique n'est déclaré réalisé. Les orientations pourront évoluer ; toute nouvelle décision devra être datée et historisée. La [conception produit](CONCEPTION.md) conserve les objectifs de long terme.
+**Statut : orientations du propriétaire à cette date, révisables.** Ce document délimite la première preuve de concept, non la vision finale, ni le périmètre garanti d'une première version distribuée. Le propriétaire autorise désormais les développements du POC avant réception du Pixel 8a ; les arbitrages techniques et fonctionnels ouverts restent à traiter. Première réalisation en cours sur la branche de travail : voir ADR-001 et DEVELOPPEMENT.md ; le cadrage reste la source de vérité fonctionnelle. Aucun essai réel du Pixel ni validation finale. Les orientations pourront évoluer ; toute nouvelle décision devra être datée et historisée. La [conception produit](CONCEPTION.md) conserve les objectifs de long terme.
 
 ## 1. Objectif
 
@@ -157,4 +157,8 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | Validation de toutes les propositions de comportement et des seuils de déplacement ; diamètre doublé de 12 à 24 cm environ, rayon inchangé. | Décision propriétaire révisable ; paramètres techniques et protocole de recette détaillé encore ouverts. |
 | 2026-12-09 | Le propriétaire valide les quatre comportements, règles de suivi et paramètres proposés, en doublant uniquement la taille de l'avatar : 24 cm au lieu de 12 cm. Rayon 3 m inchangé. | Cadrage fonctionnel approuvé, révisable ; recette technique détaillée encore ouverte. |
 
-Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
+État historique de la mise à jour de cadrage : aucun développement ni essai sur Pixel 8a n'avait alors été réalisé.
+
+## Réalisation initiale
+
+Le propriétaire autorise le démarrage des développements. Voir [ADR-001](architecture/ADR-001.md), [état de développement](DEVELOPPEMENT.md) et [plan de recette](RECETTE_POC.md). Les paramètres provisoires du code (vitesses, hauteur des rebonds, temporisations, heuristiques) ne modifient pas les décisions fonctionnelles ci-dessus. Aucun changement de périmètre ni preuve sur téléphone.
