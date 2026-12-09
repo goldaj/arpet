@@ -7,6 +7,8 @@ import fr.arpet.core.Vec2;
  */
 interface LitePoseSource {
     record Estimate(float[] deviceToEnu,Vec2 owner,long timestampNanos){}
+    record MotionStatus(String source,int steps,double distanceMetres){}
+    default MotionStatus motionStatus(){return new MotionStatus("Orientation seule",0,0);}
     boolean start();
     void stop();
     Estimate sample(long nowNanos);
