@@ -13,7 +13,7 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | ID | Sujet | Orientation actuelle du propriétaire |
 | --- | --- | --- |
 | POC-Q01 | Objectifs | Fluidité des animations et des déplacements ; capacité de l'animal à accompagner son propriétaire en marchant ; crédibilité de sa présence dans le monde réel. |
-| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils noire/anthracite, sans pieds, oreilles ni queue, se déplaçant par rebonds. Création originale inspirée des Noiraudes, maquette minimaliste en réaliste doux, deux grands yeux et pelage visible. **Diamètre nominal au repos : 24 cm, pelage compris.** [Brief artistique approuvé](DIRECTION_ARTISTIQUE_POC.md). |
+| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils noire/anthracite, sans pieds, oreilles ni queue, se déplaçant par rebonds. Création originale inspirée des Noiraudes, maquette minimaliste en réaliste doux, deux grands yeux et pelage visible. **Diamètre nominal au repos : 48 cm, pelage compris.** [Brief artistique approuvé](DIRECTION_ARTISTIQUE_POC.md). |
 | POC-Q03 | Animations | Six intentions validées : rebonds normaux et rapides, respiration, clignement, tassement et aplatissement au repos. Les rythmes, vitesses et transitions détaillées restent à préciser et tester. |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
@@ -32,11 +32,11 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 
 ## 2 bis. Dimensions et comportement du compagnon — AP-POC-004
 
-**Orientations validées par le propriétaire le 9 décembre 2026, révisables.** Il a approuvé les propositions fonctionnelles présentées et demandé de doubler uniquement la taille du personnage. La référence initiale de hauteur de cheville (diamètre proposé de 12 cm) est remplacée par un diamètre nominal de **24 cm au repos, pelage compris**. Le rayon de promenade n'est pas doublé.
+**Orientations validées par le propriétaire le 9 décembre 2026, révisables.** Diamètre nominal initial proposé : 12 cm, puis 24 cm. Après validation de Lite V1, le propriétaire demande un nouveau doublement : **48 cm au repos, pelage compris**, pour le compagnon partagé. Rayon et règles de déplacement inchangés.
 
 | Paramètre | Valeur de référence actuelle |
 | --- | --- |
-| Diamètre / hauteur approximative au repos | 0,24 m, pelage compris ; dimension du corps au repos, et non hauteur maximale d'un rebond |
+| Diamètre / hauteur approximative au repos | 0,48 m, pelage compris ; dimension du corps au repos, et non hauteur maximale d'un rebond |
 | Rayon cible horizontal | 3,0 m autour de la position physique du propriétaire |
 | Zone de promenade privilégiée | 0,7 à 2,0 m |
 | Déclenchement du rattrapage | À partir de 2,5 m |
@@ -103,7 +103,7 @@ Les cinq critères suivants sont ceux sélectionnés par le propriétaire dans P
 
 | ID | Critère retenu | Proposition de vérification / précision ouverte |
 | --- | --- | --- |
-| POC-V01 | L'animal donne réellement l'impression d'être présent. | Évaluer en intérieur et extérieur : fidélité à la maquette, diamètre de 24 cm environ, pelage, contact au sol et déplacement crédible ; tolérances d'occlusion et de traversée d'obstacles à préciser. |
+| POC-V01 | L'animal donne réellement l'impression d'être présent. | Évaluer en intérieur et extérieur : fidélité à la maquette, diamètre de 48 cm environ, pelage, contact au sol et déplacement crédible ; tolérances d'occlusion et de traversée d'obstacles à préciser. |
 | POC-V02 | Ses animations paraissent naturelles. | Observer les six animations approuvées, leurs transitions et la cohérence entre rebonds, postures et sol, sans glissement gênant. |
 | POC-V03 | Il accompagne correctement le propriétaire pendant une promenade de 10 minutes. | Essai sur le Pixel 8a cible : rayon 3 m, zone 0,7–2 m, rattrapage dès 2,5 m et fin vers 1,5 m ; observer suivi et reprises sans inventer de tolérance supplémentaire. |
 | POC-V04 | Le positionnement reste stable lorsque la caméra bouge. | Bouger et tourner le téléphone, revenir vers l'animal ; évaluer dérive, sauts de position et perte de suivi. Seuils et conditions de test à définir. |
@@ -117,7 +117,7 @@ Les règles comportementales ci-dessus sont approuvées ; ces scénarios sont le
 
 | ID | Situation | Résultat attendu |
 | --- | --- | --- |
-| POC-R01 | Animal immobile, au sol, dans la zone préférentielle | Échelle nominale 24 cm ; attente, respiration et clignement crédibles, sans glissement. |
+| POC-R01 | Animal immobile, au sol, dans la zone préférentielle | Échelle nominale 48 cm ; attente, respiration et clignement crédibles, sans glissement. |
 | POC-R02 | Propriétaire immobile, suivi fiable | L'animal alterne des comportements prédéfinis et planifie ses promenades dans la zone privilégiée, sans cible volontaire hors du rayon de 3 m. |
 | POC-R03 | Le propriétaire s'éloigne et la distance atteint 2,5 m | Le rattrapage prime sur attente/promenade/repos ; rebonds rapides vers la proximité du propriétaire. |
 | POC-R04 | La distance revient vers 1,5 m | Le comportement normal reprend sans alternance intempestive ; tolérance de mesure à affiner. |
@@ -130,7 +130,7 @@ Les seuils d'acceptation chiffrés de dérive, FPS, latence, pertes de suivi, te
 
 ## 6. Questions encore ouvertes
 
-- Diamètre de 24 cm environ et maquette validés ; paramètres techniques du pelage et du rendu, provenance, licences et critères de qualité mesurables restent ouverts.
+- Diamètre de 48 cm environ et maquette validés ; paramètres techniques du pelage et du rendu, provenance, licences et critères de qualité mesurables restent ouverts.
 - Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
 - Rayon 3 m, zone 0,7–2 m, seuils 2,5/1,5 m et quatre états validés ; vitesses, amplitudes, temporisations exactes, apparition et politique détaillée de reprise restent à préciser.
 - Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
@@ -162,3 +162,7 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 ## Réalisation initiale
 
 Le propriétaire autorise le démarrage des développements. Voir [ADR-001](architecture/ADR-001.md), [état de développement](DEVELOPPEMENT.md) et [plan de recette](RECETTE_POC.md). Les paramètres provisoires du code (vitesses, hauteur des rebonds, temporisations, heuristiques) ne modifient pas les décisions fonctionnelles ci-dessus. Aucun changement de périmètre ni preuve sur téléphone.
+
+### Révision du diamètre — après validation de Lite V1 (9 décembre 2026)
+
+Le propriétaire fixe le diamètre nominal à 48 cm (0,48 m), pelage compris. Les dimensions précédentes de 12 et 24 cm sont historiques. Le rayon de 3 m et les seuils 0,7–2 / 2,5 / 1,5 m, mesurés entre centres, demeurent inchangés. Le moteur de rendu partagé applique cette échelle aux trois variantes ; amplitude, vitesse et rythme des rebonds ne sont pas modifiés.

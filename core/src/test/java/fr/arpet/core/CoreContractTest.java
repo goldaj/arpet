@@ -15,7 +15,7 @@ public final class CoreContractTest {
     private static void test(String name,Runnable r) { r.run(); cases++; System.out.println("PASS "+name); }
     public static void main(String[] args) {
         test("validated constants",()->{
-            near(PetTuning.DIAMETER,.24);near(PetTuning.RADIUS,3);
+            near(PetTuning.DIAMETER,.48);near(PetTuning.RADIUS,3);
             near(PetTuning.CATCH_AT,2.5);near(PetTuning.RELEASE_AT,1.5);
             near(PetTuning.PREFERRED_MIN,.7);near(PetTuning.PREFERRED_MAX,2);
         });

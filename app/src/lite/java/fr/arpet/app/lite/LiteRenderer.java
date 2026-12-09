@@ -10,6 +10,7 @@ import fr.arpet.app.render.LiteCameraTexture;
 import fr.arpet.app.render.PetRenderer;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
+import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -75,7 +76,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(!snapshot.visible()){status("Vise le sol à environ 1 à 2 m devant toi.");return;}
             PetPose pose=PetPose.from(snapshot);
             creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
-            if(LiteGeometry.inView(view,crop,snapshot.position(),.12+pose.elevation()))
+            if(LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation()))
                 status("Sol estimé · position fixe · reste sur place");
             else status("Compagnon hors champ · tourne doucement ou touche Replacer");
         }catch(RuntimeException e){
