@@ -90,6 +90,7 @@ public final class LiteActivity extends Activity {
     }
     private void startCamera(){
         if(!foreground||texture==null||!hasCamera()||camera.running())return;
+        renderer.active(true);
         if(!orientationAvailable)show("Aucun capteur d'orientation compatible ; aperçu seulement.");
         camera.start(texture,new LiteCamera.Listener(){
             @Override public void optics(LiteGeometry.Optics optics){renderer.optics(optics);}
@@ -100,7 +101,7 @@ public final class LiteActivity extends Activity {
         super.onResume();foreground=true;
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
-        renderer.active(true);surface.onResume();surface.queueEvent(renderer::resetSession);
+        renderer.active(hasCamera());surface.onResume();surface.queueEvent(renderer::resetSession);
         if(hasCamera())startCamera();
         else if(!permissionAsked)askCamera();
         else show("Autorise la caméra via Replacer pour tester.");
@@ -108,7 +109,7 @@ public final class LiteActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(code==CAMERA_REQUEST){
-            if(hasCamera()&&foreground)startCamera();else show("Caméra refusée · touche Replacer pour réessayer");
+            if(hasCamera()&&foreground){renderer.active(true);startCamera();}else show("Caméra refusée · touche Replacer pour réessayer");
         }
     }
     @Override protected void onPause(){
