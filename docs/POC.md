@@ -2,7 +2,7 @@
 
 Date de référence : 9 décembre 2026.
 
-**Statut : orientations du propriétaire à cette date, révisables.** Ce document délimite la première preuve de concept, non la vision finale, ni le périmètre garanti d'une première version distribuée. Aucune technologie sélectionnée, aucun développement autorisé ou commencé par ce cadrage. Les orientations pourront évoluer ; toute nouvelle décision devra être datée et historisée. La [conception produit](CONCEPTION.md) conserve les objectifs de long terme.
+**Statut : orientations du propriétaire à cette date, révisables.** Ce document délimite la première preuve de concept, non la vision finale, ni le périmètre garanti d'une première version distribuée. Le propriétaire autorise désormais les développements du POC avant réception du Pixel 8a ; les arbitrages techniques et fonctionnels ouverts restent à traiter. Aucun développement ni choix technique n'est déclaré réalisé. Les orientations pourront évoluer ; toute nouvelle décision devra être datée et historisée. La [conception produit](CONCEPTION.md) conserve les objectifs de long terme.
 
 ## 1. Objectif
 
@@ -23,11 +23,11 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | POC-Q09 | Comportement | Animations aléatoires prédéfinies. |
 | POC-Q10 | Interactions | Aucune ; observer uniquement. |
 | POC-Q11 | Sauvegarde | Aucune ; réinitialisation à chaque lancement. |
-| POC-Q12 | Arrière-plan | Fonctionner également lorsqu'une autre application est utilisée. Comportement attendu en arrière-plan à préciser ; faisabilité non démontrée. |
+| POC-Q12 | Cycle de vie | **Premier plan uniquement** : l'application fonctionne lorsqu'elle est ouverte et utilisée. Aucun accompagnement, suivi GPS, caméra, rendu ou simulation exigé en arrière-plan. Le changement d'application doit permettre une suspension sûre et une reprise propre ; politique exacte de conservation de l'état à arbitrer. Ancienne orientation arrière-plan reportée à la vision finale. |
 | POC-Q13 | Multijoueur | Aucun ; POC entièrement solo. |
 | POC-Q14 | Connectivité | Une connexion Internet peut être obligatoire, quelle que soit sa nature (Wi-Fi, réseau mobile 4G/5G ou autre). Ne pas limiter le POC à un réseau Wi-Fi local. Le hors-ligne n'est pas exigé. Le besoin effectif d'Internet, le comportement en cas de perte et de changement de réseau restent à déterminer. |
 | POC-Q15 | Interface | Uniquement la caméra et l'animal. |
-| POC-Q16 | Validation matérielle | Uniquement le téléphone Android du propriétaire. La compatibilité de cet appareil reste à vérifier ; aucune obligation de prise en charge d'autres modèles pour ce POC. |
+| POC-Q16 | Validation matérielle | Google Pixel 8a, téléphone prévu par le propriétaire. Certification ARCore/Depth API documentée ; aucun exemplaire reçu ni testé. Développements autorisés avant réception, recette réelle différée. |
 | POC-Q17 | Réussite | Impression de présence réelle ; animations naturelles ; accompagnement pendant une promenade de dix minutes ; stabilité du positionnement lors des mouvements de caméra ; fluidité et stabilité de l'application. |
 
 ## 3. Limites du POC par rapport à la vision finale
@@ -40,8 +40,8 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | Monde physique | Sol uniquement | Obstacles, relief, escaliers, météo, jour/nuit, végétation, eau, personnes et animaux réels relèvent de la vision plus large. |
 | Social | Solo | Visibilité partagée avec consentement, rencontres, jeux, amitiés et activités communes restent dans la vision finale. |
 | Sauvegarde | Aucune entre lancements | Persistance des apprentissages et relations à préciser dans le produit final. |
-| Présence | Arrière-plan souhaité, fonctionnement à cadrer | Accompagnement en arrière-plan et présence partagée envisagés à terme. |
-| Plateformes | Téléphone Android du propriétaire seulement | Android prioritaire ; autres smartphones et équipements AR à envisager ultérieurement. |
+| Présence | Premier plan uniquement ; aucune activité métier en arrière-plan | Accompagnement en arrière-plan et présence partagée envisagés à terme. |
+| Plateformes | Google Pixel 8a prévu uniquement | Android prioritaire ; autres smartphones et équipements AR à envisager ultérieurement. |
 | Interface | Caméra et animal | Interface et fonctionnalités complémentaires à définir. |
 
 Les fonctionnalités hors périmètre du POC ne sont pas abandonnées pour le produit final. L'économie, la collection et la personnalisation ne sont pas des objectifs de cette preuve de concept ; leurs modalités restent ouvertes pour le produit.
@@ -52,14 +52,14 @@ Aucune contradiction insoluble relevée. Les points ci-dessous ne sont pas des d
 
 | ID | Sujet | Tension / question |
 | --- | --- | --- |
-| POC-A01 | Arrière-plan et observation solo | Sans multijoueur ni interface visible, l'intérêt de l'arrière-plan réside potentiellement dans la continuité du déplacement et de l'état lors du retour au premier plan. Est-ce bien le comportement attendu ? Aucun maintien de la caméra en arrière-plan, suivi permanent ou fonctionnement après arrêt forcé n'est présumé. Préciser le comportement pendant l'absence de vue, écran éteint, suspension ou arrêt du processus, ainsi que les permissions et la consommation. |
-| POC-A02 | Réinitialisation et arrière-plan | Ne pas confondre reprise d'une session encore active et nouveau lancement après fermeture effective. La réinitialisation à chaque lancement est retenue ; le traitement des reprises et interruptions système reste à définir. |
+| POC-A01 | Arrière-plan (risque retiré du POC) | L'arrière-plan est désormais hors périmètre. Suspendre les activités métier et libérer les ressources nécessaires à la sortie du premier plan ; aucune continuité GPS ou AR exigée pendant l'absence. |
+| POC-A02 | Réinitialisation et reprise | Le nouveau lancement réinitialise l'animal ; le détail de la reprise après interruption reste à arbitrer. Aucun état ne doit évoluer en arrière-plan pour satisfaire le POC. |
 | POC-A03 | Sol uniquement et crédibilité | Sans détection de murs et obstacles, l'animal risque de traverser des objets réels ou de rester visible devant un obstacle. Ne pas ajouter implicitement des fonctionnalités de collision ou d'occlusion avancées ; décider du niveau d'illusion acceptable et du comportement quand le sol n'est pas détecté. |
 | POC-A04 | Intérieur, extérieur et ancrage | Le GPS peut être imprécis ou indisponible en intérieur ; un repère AR local peut être instable ou perdu. La combinaison des deux ne garantit pas une position précise ou persistante. Déterminer le rôle de chaque repère et les critères de continuité lors de pertes de suivi et des transitions intérieur/extérieur. |
 | POC-A05 | Animations aléatoires et déplacement | Des animations déclenchées sans coordination peuvent produire des glissements au sol, des transitions abruptes ou un animal assis qui se déplace. Le caractère prédéfini des animations reste acquis ; la cohérence entre locomotion, vitesse et posture doit être évaluée. La logique exacte de sélection et les règles de suivi restent ouvertes. |
 | POC-A06 | Internet et mobilité | La connexion peut être obligatoire quel que soit le réseau disponible. Ne pas imposer de Wi-Fi local. Définir les dépendances éventuelles, les conséquences de la perte de connexion et le changement de réseau sans présumer d'un serveur ou d'une architecture. |
-| POC-A07 | Qualité 3D, appareil et performance | La qualité visuelle souhaitée doit rester compatible avec la fluidité sur le téléphone cible. Vérifier la compatibilité AR de l'appareil avant tout choix ; ne présumer ni ses capacités, ni un moteur, ni un modèle précis, ni des performances chiffrées. |
-| POC-A08 | Interface minimale et permissions | Les dialogues système de permission, messages indispensables d'erreur ou de perte de suivi, et modalités de gestion de l'arrière-plan restent à cadrer. Ne pas transformer le POC en application complète. |
+| POC-A07 | Qualité 3D, appareil et performance | Pixel 8a prévu ; compatibilité ARCore documentée. Vérifier le téléphone réel, le rendu et les performances après réception. Les seuils restent à arbitrer. |
+| POC-A08 | Interface minimale et permissions | Dialogues système et messages indispensables seulement ; caméra et localisation utilisées au premier plan. Aucun service de localisation d'arrière-plan requis. |
 
 ## 5. Critères de réussite et validation
 
@@ -73,21 +73,21 @@ Les cinq critères suivants sont ceux sélectionnés par le propriétaire dans P
 | POC-V04 | Le positionnement reste stable lorsque la caméra bouge. | Bouger et tourner le téléphone, revenir vers l'animal ; évaluer dérive, sauts de position et perte de suivi. Seuils et conditions de test à définir. |
 | POC-V05 | L'application reste fluide et stable. | Observer la fluidité et les interruptions durant la recette ; aucun FPS minimal, budget de latence ou taux d'échec chiffré n'est encore validé. |
 
-Contrôles complémentaires de conformité au périmètre à détailler : reprise depuis l'arrière-plan, réinitialisation lors d'un nouveau lancement, usage via Wi-Fi ou réseau mobile (et autres connexions Internet appropriées), utilisation en intérieur et extérieur. Ils découlent du périmètre et ne remplacent pas les cinq critères retenus. La consommation de batterie est un point de faisabilité, pas un critère de réussite chiffré adopté.
+Contrôles complémentaires de conformité au périmètre à détailler : suspension et reprise après changement d'application (sans continuité en arrière-plan), réinitialisation lors d'un nouveau lancement, usage via Wi-Fi ou réseau mobile (et autres connexions Internet appropriées), utilisation en intérieur et extérieur. Ils découlent du périmètre et ne remplacent pas les cinq critères retenus. La consommation de batterie est un point de faisabilité, pas un critère de réussite chiffré adopté.
 
 ## 6. Questions encore ouvertes
 
 - Espèce, direction artistique, provenance et critères de qualité du modèle 3D unique.
-- Compatibilité du téléphone cible et limites de suivi AR ; rôle exact du GPS en intérieur et extérieur.
+- Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
 - Rayon de promenade, vitesses, rattrapage, sélection et durée des comportements, transitions, perte du suivi, absence de sol.
-- Sémantique du fonctionnement en arrière-plan, distinction entre session en cours et nouveau lancement.
+- Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
 - Besoin réel de connexion Internet et gestion des interruptions ou changements de réseau.
 - Niveau acceptable de crédibilité en l'absence de détection d'obstacles ; mesures, seuils et protocole de recette détaillés.
 - Choix technologiques, architecture, acquisition des ressources et coûts : à étudier ultérieurement, sans les décider ici.
 
 ## 6 bis. Backlog de réalisation
 
-La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail, critères d'acceptation proposés, dépendances, jalons, risques et recette. Elle est évolutive et ne modifie pas les décisions de ce document. Son établissement n'autorise ni choix technologique ni démarrage du développement.
+La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail, critères d'acceptation proposés, dépendances, jalons, risques et recette. Elle est évolutive et ne modifie pas les décisions de ce document. L'autorisation ultérieure du propriétaire permet désormais d'avancer sur les développements ; elle ne tranche pas les choix techniques ou fonctionnels ouverts.
 
 ## 7. Journal
 
@@ -96,5 +96,7 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | Questionnaire de cadrage du premier POC : 17 réponses consignées. | Orientations actuelles révisables. |
 | 2026-12-09 | Précision POC-Q14 : Internet peut être fourni par le réseau mobile, le Wi-Fi ou toute autre connexion appropriée ; aucune dépendance exclusive au Wi-Fi local. | Précision du propriétaire, révisable. |
 | 2026-12-09 | Analyse de cohérence, limites et propositions de recette documentées. | Pistes à instruire, non arbitrées. |
+| 2026-12-09 | Pixel 8a retenu comme cible prévue ; développements possibles avant réception, recette physique différée. | Décision du propriétaire ; GO conditionnel, pas de validation matérielle. |
+| 2026-12-09 | POC-Q12 révisé : utilisation au premier plan uniquement. L'arrière-plan reste dans la vision produit. | Décision du propriétaire, révisable. |
 
-Aucun développement, prototype, test sur appareil ou choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
+Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
