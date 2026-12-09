@@ -291,7 +291,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Allures distinctes ; vitesse d'animation cohérente avec déplacement et appuis au sol.
+- Rebonds lents et rapides distincts ; fréquence et amplitude cohérentes avec déplacement, impulsion et réception au sol, sans pieds ni appendices.
 - Démarrage, arrêt et changement de direction sans glissement gênant ; orientation crédible selon recette.
 - Démonstration des deux allures sur téléphone.
 
@@ -303,8 +303,8 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- S'asseoir, rester assis, se coucher et se relever avec des transitions naturelles.
-- Contact plausible avec le sol, pas de déplacement pendant les poses immobiles ; reprise de marche cohérente.
+- Deux postures de repos distinctes adaptées à la boule de poils (tassement et aplatissement proposés, à valider) ; transitions naturelles.
+- Contact plausible avec le sol, pas de déplacement pendant les poses immobiles ; reprise des rebonds cohérente.
 - Séquences de posture validées sur appareil.
 
 ### AP-POC-019
@@ -316,7 +316,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 **Critères d'acceptation proposés :**
 
 - Variations aléatoires et comportements automatiques parmi les six animations ; aucune interaction utilisateur ni IA comportementale exigée.
-- Empêcher les combinaisons incohérentes : déplacement assis, pose impossible, mouvement sans animation adaptée.
+- Empêcher les combinaisons incohérentes : déplacement pendant une posture de repos, pose impossible, mouvement sans animation adaptée.
 - Table de transitions et tests reproductibles ; moyen de QA interne sans bouton métier dans le POC.
 
 ### AP-POC-020
