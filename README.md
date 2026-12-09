@@ -17,6 +17,12 @@ L'ambition est de faire cohabiter des animaux virtuels dans un même monde réel
 
 Ces orientations sont une photographie révisable des réponses du propriétaire, pas des exigences figées ni un périmètre de livraison exhaustif. Espèces, direction artistique, nombre d'animaux, fonctionnalités complémentaires et modèle économique restent ouverts.
 
+## Premier POC (9 décembre 2026)
+
+Périmètre révisable : un seul animal 3D de grande qualité, autonome dans un rayon limité, visible en AR locale avec GPS, en intérieur et extérieur. Détection du sol uniquement, animations prédéfinies, observation sans interaction, sans sauvegarde ni multijoueur. Fonctionnement en arrière-plan souhaité ; validation sur le téléphone Android du propriétaire. Une connexion Internet peut être obligatoire, via Wi-Fi, réseau mobile ou autre connexion appropriée, sans dépendance exclusive au Wi-Fi local. La réussite vise notamment la crédibilité de la présence et un accompagnement de dix minutes.
+
+Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, questions ouvertes et risques. Ce cadrage ne constitue pas une autorisation de développer.
+
 ## État du projet
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
@@ -26,6 +32,7 @@ Ces orientations sont une photographie révisable des réponses du propriétaire
 ## Documentation
 
 - [Conception fonctionnelle, origine et questions ouvertes](docs/CONCEPTION.md)
+- [Cadrage du premier POC](docs/POC.md)
 - [Consignes pour les agents](AGENTS.md)
 
 Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement commencera lorsque le propriétaire le décidera.
