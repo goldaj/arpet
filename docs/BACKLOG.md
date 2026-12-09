@@ -566,3 +566,15 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | Première implémentation modulaire sur `feat/poc-foundation` : ADR-001, modules Java et Android, six animations procédurales, ancrage local/GPS, cycle premier plan, tests et CI. | 16 contrats JVM réussis sur le commit `07d505b` ; compilation Android et recette réelle à confirmer. Statuts reflètent le travail sur la branche ; aucun ticket de preuve matérielle clôturé. |
 | 2026-12-09 | Demande propriétaire : deux APK. Variante ARCore et variante simulation sans ARCore, source sets séparés, même moteur de comportement et rendu, commandes de recette, tests et CI de packaging. | 006/027/028/033 enrichis ; aucune validation matérielle acquise. |
 | 2026-12-09 | Retour du propriétaire après essai simulation : plus de détails dans le pelage. V2 : double couche procédurale, poils courbés/effilés, variations et trois qualités, tests de géométrie. | 014/015/021/026/033 en cours de validation visuelle et performance ; aucun changement de périmètre ni preuve AR réelle. |
+
+## Chantier expérimental AR Lite (hors périmètre de recette du POC ARCore)
+
+Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure de test. Ne pas modifier le total des 33 tickets AP-POC ; les trois nouveaux tickets sont un chantier parallèle explicitement demandé, à suivre séparément.
+
+| Ticket | Priorité dans le chantier | Dépendances | Statut |
+| --- | --- | --- | --- |
+| AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | En validation (code et tests à confirmer sur Redmi) |
+| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | À faire |
+| AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | À faire |
+
+Le POC ARCore reste à valider sur Pixel 8a. Ne pas clôturer AP-POC-008–012/029 sur une preuve Lite.

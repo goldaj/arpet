@@ -55,3 +55,7 @@ La localisation GPS n'est utilisée que comme contexte local et diagnostic de di
 - [Consignes pour les agents](AGENTS.md)
 
 Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement est autorisé dans le périmètre révisé du POC ; les choix encore ouverts restent à arbitrer.
+
+## AR Lite (expérimental)
+
+Troisième variante indépendante `lite` pour tester le personnage dans la caméra réelle d'un téléphone non certifié ARCore. V1 : orientation réelle et plan horizontal artificiel, utilisateur immobile ; V2 : estimation de translation et rattrapage ; V3 : correction visuelle de la dérive. La branche de travail `feat/ar-lite-v1` est empilée sur `feat/poc-foundation`. [Plan des trois étapes et recette](docs/AR_LITE.md). La CI de cette branche construit les trois APK ; `arpet-lite-v1` est le livrable distinct à installer pour tester V1. Aucun résultat de recette réelle n'est présumé.
