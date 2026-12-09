@@ -49,7 +49,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 | ID | Priorité | Domaine | Type | Élément | Dépendances | Statut |
 | --- | --- | --- | --- | --- | --- | --- |
-| AP-POC-001 | P0 | AR / Android | Spike | [Qualifier le téléphone cible](#ap-poc-001) | Aucune | À faire |
+| AP-POC-001 | P0 | AR / Android | Spike | [Qualifier le téléphone cible](#ap-poc-001) | Aucune | En cours |
 | AP-POC-002 | P0 | Android / Produit | Arbitrage / spike | [Cadrer et qualifier l'arrière-plan](#ap-poc-002) | AP-POC-001 | À faire |
 | AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | À faire |
 | AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-002, AP-POC-003 | À faire |
@@ -87,7 +87,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-001
 
-**Qualifier le téléphone cible** — P0 · AR / Android · Spike · À faire
+**Qualifier le téléphone cible** — P0 · AR / Android · Spike · En cours
 
 **Dépendances :** Aucune (autorisation de la phase toujours requise).
 
@@ -541,3 +541,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | Date | Modification | Statut |
 | --- | --- | --- |
 | 2026-12-09 | Initialisation : 33 tickets détaillés, priorités proposées, dépendances, critères d'acceptation, jalons, risques et traçabilité. | Proposition évolutive, aucun développement lancé. |
+| 2026-12-09 | AP-POC-001 : [qualification documentaire initiale](faisabilite/AP-POC-001.md). Absence du modèle présumé dans la liste certifiée ARCore ; compatibilité et essai réel à confirmer. | En cours ; GO de réalisation non prononcé. |
