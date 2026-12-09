@@ -17,7 +17,7 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | POC-Q03 | Animations | Déplacement par rebonds (remplace marche/course). Rebonds normaux et rapides, respiration, clignement, tassement et aplatissement au repos : intentions retenues avec la maquette, paramètres précis à définir dans le [brief](DIRECTION_ARTISTIQUE_POC.md). |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
-| POC-Q06 | Déplacement | Se promener librement autour du propriétaire dans un rayon limité. Rayon exact non défini. |
+| POC-Q06 | Déplacement | Se promène librement autour du propriétaire dans un rayon horizontal de 3 m (orientation du 9 décembre 2026). Centre : position physique du propriétaire, indépendamment de l'orientation de la caméra. Règles détaillées et tolérances de suivi à arbitrer. |
 | POC-Q07 | Compréhension physique | Détection du sol uniquement. |
 | POC-Q08 | Autres éléments du monde réel | Aucun pour le POC. |
 | POC-Q09 | Comportement | Animations aléatoires prédéfinies. |
@@ -29,6 +29,25 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | POC-Q15 | Interface | Uniquement la caméra et l'animal. |
 | POC-Q16 | Validation matérielle | Google Pixel 8a, téléphone prévu par le propriétaire. Certification ARCore/Depth API documentée ; aucun exemplaire reçu ni testé. Développements autorisés avant réception, recette réelle différée. |
 | POC-Q17 | Réussite | Impression de présence réelle ; animations naturelles ; accompagnement pendant une promenade de dix minutes ; stabilité du positionnement lors des mouvements de caméra ; fluidité et stabilité de l'application. |
+
+## 2 bis. Dimensions et comportement du compagnon — AP-POC-004
+
+**Orientations exprimées par le propriétaire le 9 décembre 2026 :** boule de poils dont la hauteur au repos arrive approximativement à la cheville d'un adulte de 1,80 m ; rayon de promenade de 3 m ; comportement très simple. Diamètre de 12 cm, pelage compris, proposé comme valeur initiale, non encore arbitré. Le rayon représente une zone de déplacement autour de la position physique du propriétaire, et non autour du centre de l'image.
+
+### Proposition fonctionnelle à valider
+
+Quatre comportements prédéfinis suffisent ; aucune IA, personnalité, mémoire, interaction ou recherche de chemin complexe requise.
+
+| État | Comportement proposé |
+| --- | --- |
+| Observation / attente | Reste au sol quelques secondes, respire, cligne des yeux et peut tourner son regard vers le propriétaire. |
+| Promenade | Choisit une destination locale aléatoire sur le sol détecté, à distance raisonnable du propriétaire, puis avance par petits rebonds. |
+| Rattrapage | Lorsque le propriétaire s'éloigne ou que la créature approche de la limite, interrompt l'attente ou le repos, s'oriente vers une cible proche du propriétaire et utilise des rebonds rapides. Revient ensuite au comportement normal. |
+| Repos | Parfois, se tasse ou s'aplatit lorsqu'il n'est pas nécessaire de suivre le propriétaire ; reprend ses déplacements automatiquement. |
+
+Paramètres de départ proposés, modifiables : zone préférentielle de 0,7 à 2 m ; rattrapage dès 2,5 m ; retour au régime normal vers 1,5 m ; pauses variables de quelques secondes ; deux vitesses de rebond, lente et rapide. Le rayon cible de 3 m est une limite de planification : le déplacement du propriétaire ou une perte de suivi peut temporairement provoquer un dépassement ; le compagnon revient dès que le suivi et le sol sont fiables, sans téléportation visible. Ne pas traiter la rotation du téléphone comme un déplacement du propriétaire. Ne pas exiger d'évitement de murs/objets, hors périmètre. En cas de sol ou suivi indisponible, suspendre les déplacements et envisager de masquer temporairement la créature, puis la replacer proprement après récupération ; stratégie précise à valider. Tout fonctionne uniquement au premier plan.
+
+Les six animations retenues dans le brief artistique restent utilisées par ces quatre états. La respiration et le clignement peuvent se superposer aux états compatibles. Le rattrapage est prioritaire sur la promenade et le repos. Les valeurs et transitions sont des propositions PO, pas des décisions acquises. Aucun développement ni validation matérielle réalisé ici.
 
 ## 3. Limites du POC par rapport à la vision finale
 
@@ -77,9 +96,9 @@ Contrôles complémentaires de conformité au périmètre à détailler : suspen
 
 ## 6. Questions encore ouvertes
 
-- Taille physique, paramètres du pelage et de rendu, provenance, licences et critères de qualité mesurables du modèle unique ; direction et maquette validées.
+- Diamètre précis (hauteur de cheville retenue comme référence), paramètres du pelage et de rendu, provenance, licences et critères de qualité mesurables ; direction et maquette validées.
 - Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
-- Rayon de promenade, vitesses, rattrapage, sélection et durée des comportements, transitions, perte du suivi, absence de sol.
+- Rayon de promenade retenu : 3 m. Vitesses, seuils de rattrapage, durées des comportements, transitions, perte du suivi et absence de sol : propositions à valider.
 - Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
 - Besoin réel de connexion Internet et gestion des interruptions ou changements de réseau.
 - Niveau acceptable de crédibilité en l'absence de détection d'obstacles ; mesures, seuils et protocole de recette détaillés.
@@ -100,5 +119,6 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | POC-Q12 révisé : utilisation au premier plan uniquement. L'arrière-plan reste dans la vision produit. | Décision du propriétaire, révisable. | 
 | 2026-12-09 | Créature du POC : boule de poils fictive sans pieds, oreilles ni queue ; rebonds ; référence d'ambiance Noiraudes. | Direction acquise, détails et adaptations à arbitrer. |
 | 2026-12-09 | Maquette minimaliste en réaliste doux, boule de poils noire et six intentions d'animation adaptées approuvées. | Référence artistique POC révisable ; aucune cible FPS ni technique de rendu validée. |
+| 2026-12-09 | Taille de référence : cheville d'un adulte de 1,80 m ; rayon 3 m ; comportement simple. Quatre états et paramètres initiaux proposés. | Dimensions qualitatives et rayon retenus ; diamètre 12 cm et règles détaillées proposés, non arbitrés. |
 
 Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
