@@ -6,7 +6,7 @@ Proposition PO évolutive fondée sur le [cadrage du POC](POC.md) et la [vision 
 
 ## 1. Objectif et limites
 
-Démontrer la présence crédible d'un compagnon 3D de grande qualité, autonome dans un rayon limité, visible via caméra et AR locale avec GPS, en intérieur et extérieur ; détecter le sol uniquement. Six intentions d'animation : déplacement lent/rapide par rebonds (au lieu de marche/course), respiration, clignement et deux postures de repos à adapter à la morphologie ; comportements aléatoires prédéfinis. Accompagner le propriétaire lors d'une promenade de dix minutes. Observation sans interaction, pas de sauvegarde entre lancements, solo, caméra et animal uniquement. Fonctionnement au premier plan uniquement ; suspension sûre lors de la sortie et reprise propre, sans simulation ni localisation en arrière-plan. Cible prévue : Google Pixel 8a uniquement, recette sur exemplaire réel différée. Internet peut être obligatoire via Wi-Fi, réseau mobile ou toute autre connexion appropriée, jamais exclusivement via un réseau Wi-Fi local.
+Démontrer la présence crédible d'un compagnon 3D de grande qualité, autonome dans un rayon limité, visible via caméra et AR locale avec GPS, en intérieur et extérieur ; détecter le sol uniquement. Six intentions d'animation : déplacement lent/rapide par rebonds (au lieu de marche/course), respiration, clignement et deux postures de repos adaptées à la morphologie (tassement et aplatissement) ; comportements aléatoires prédéfinis. Accompagner le propriétaire lors d'une promenade de dix minutes. Observation sans interaction, pas de sauvegarde entre lancements, solo, caméra et animal uniquement. Fonctionnement au premier plan uniquement ; suspension sûre lors de la sortie et reprise propre, sans simulation ni localisation en arrière-plan. Cible prévue : Google Pixel 8a uniquement, recette sur exemplaire réel différée. Internet peut être obligatoire via Wi-Fi, réseau mobile ou toute autre connexion appropriée, jamais exclusivement via un réseau Wi-Fi local.
 
 Hors périmètre : activité métier en arrière-plan, personnalité évolutive, apprentissage, affection, voix, ordres, jeux, caresses, compte, multijoueur, amitiés, sauvegarde de progression, collection, économie, choix de plusieurs animaux, météo, jour/nuit, végétation, eau, personnes et animaux réels, détection avancée d'obstacles, iOS/lunettes, distribution publique. Ne pas les supprimer de la vision finale. Les messages système strictement nécessaires ne sont pas une interface de jeu.
 
@@ -66,7 +66,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | AP-POC-015 | P1 | 3D / Rendu | Story | [Intégrer le modèle final dans la scène AR](#ap-poc-015) | AP-POC-012, AP-POC-014 | À faire |
 | AP-POC-016 | P1 | Animation | Story | [Animer respiration et clignement des yeux](#ap-poc-016) | AP-POC-015 | À faire |
 | AP-POC-017 | P1 | Animation | Story | [Animer les rebonds de déplacement lent et rapide](#ap-poc-017) | AP-POC-015 | À faire |
-| AP-POC-018 | P1 | Animation | Story | [Animer les deux postures de repos (adaptation à valider)](#ap-poc-018) | AP-POC-015 | À faire |
+| AP-POC-018 | P1 | Animation | Story | [Animer les deux postures de repos (tassement et aplatissement)](#ap-poc-018) | AP-POC-015 | À faire |
 | AP-POC-019 | P1 | Gameplay / Animation | Story | [Orchestrer les comportements prédéfinis](#ap-poc-019) | AP-POC-016, AP-POC-017, AP-POC-018 | À faire |
 | AP-POC-020 | P1 | Gameplay / AR | Story | [Faire vivre l'animal dans son rayon](#ap-poc-020) | AP-POC-012, AP-POC-019 | À faire |
 | AP-POC-021 | P1 | 3D / UX | Story | [Soigner l'intégration visuelle](#ap-poc-021) | AP-POC-015, AP-POC-020 | À faire |
@@ -121,8 +121,8 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Direction acquise : boule de poils fictive, sans pieds, oreilles ni queue, locomotion par rebonds, inspiration Noiraudes/Miyazaki sans reproduction. Voir [brief artistique](DIRECTION_ARTISTIQUE_POC.md) ; détails et adaptations des animations à préciser.
-- Définir critères de grande qualité : proportions, silhouette, textures, articulation, échelle et naturel ; encadrer coût et licences.
+- Direction acquise : boule de poils fictive, sans pieds, oreilles ni queue, locomotion par rebonds, inspiration Noiraudes/Miyazaki sans reproduction. [Maquette minimaliste en réaliste doux approuvée](DIRECTION_ARTISTIQUE_POC.md) : couleur noire, grands yeux, fourrure perceptible ; six intentions adaptées à la morphologie retenues.
+- Définir critères de grande qualité : fidélité à la maquette approuvée, proportions, silhouette, rendu du pelage, échelle et naturel ; taille physique, coût et licences restent à arbitrer.
 - Brief approuvé pour un seul animal du POC, sans figer la vision finale.
 
 ### AP-POC-004
@@ -303,7 +303,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Deux postures de repos distinctes adaptées à la boule de poils (tassement et aplatissement proposés, à valider) ; transitions naturelles.
+- Deux postures de repos distinctes : tassement et aplatissement de la boule de poils, conformément à la maquette validée ; transitions naturelles, paramètres à définir.
 - Contact plausible avec le sol, pas de déplacement pendant les poses immobiles ; reprise des rebonds cohérente.
 - Séquences de posture validées sur appareil.
 
@@ -551,3 +551,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | AP-POC-001 : [qualification documentaire initiale](faisabilite/AP-POC-001.md). Absence du modèle présumé dans la liste certifiée ARCore ; compatibilité et essai réel à confirmer. | En cours ; GO de réalisation non prononcé. |
 | 2026-12-09 | Pixel 8a cible prévue ; développement autorisé avant réception. POC limité au premier plan : 002 et 013 reportés, dépendances actives révisées ; premier essai de charge dès 012. | 31 tickets actifs ; AP-POC-001 en validation, GO conditionnel. |
 | 2026-12-09 | AP-POC-003 : [direction artistique](DIRECTION_ARTISTIQUE_POC.md) acquise ; rebonds et morphologie simplifiée, adaptation des animations à préciser. | En cours ; détails du brief à arbitrer. |
+| 2026-12-09 | AP-POC-003 : maquette noire minimaliste / réaliste doux approuvée ; six intentions d'animation retenues. | En cours pour taille, coût et licences ; budgets techniques et performances non validés. |
