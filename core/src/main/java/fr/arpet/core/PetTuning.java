@@ -3,7 +3,7 @@ package fr.arpet.core;
 /** Product constants are separated from provisional animation/movement tuning. */
 public final class PetTuning {
     private PetTuning() {}
-    public static final double DIAMETER = .24;
+    public static final double DIAMETER = .48;
     public static final double RADIUS = 3.0;
     public static final double PREFERRED_MIN = .7;
     public static final double PREFERRED_MAX = 2.0;

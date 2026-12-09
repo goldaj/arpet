@@ -10,6 +10,7 @@ import fr.arpet.app.render.LiteCameraTexture;
 import fr.arpet.app.render.PetRenderer;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
+import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -30,7 +31,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private volatile int displayDegrees;
     private volatile String cameraError;
     private int width,height;
-    private long lastFrame;
+    private long lastFrame,lastReport;
     private String previousMessage="";
     private double heightMetres=1.25;
     LiteRenderer(LitePoseSource poseSource,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
@@ -40,10 +41,17 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){active=value;}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    void resetSession(){world.reset();lastFrame=0;previousMessage="";if(preview!=null)preview.resetFrames();}
+    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";if(preview!=null)preview.resetFrames();}
     void recenter(){world.reset();lastFrame=0;previousMessage="";}
     void cameraHeight(double metres){heightMetres=Math.max(.65,Math.min(1.85,metres));recenter();}
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
+    /** Direction hint for a pet outside the current camera field, not a relocation. */
+    private String direction(Vec2 p){
+        double x=view[0]*p.x()+view[8]*p.z()+view[12];
+        double z=view[2]*p.x()+view[10]*p.z()+view[14];
+        if(z>=0)return "derrière toi";
+        return x<0?"hors champ à gauche":"hors champ à droite";
+    }
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         GLES20.glClearColor(0,0,0,1);Matrix.setIdentityM(identity,0);
         try{
@@ -75,9 +83,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(!snapshot.visible()){status("Vise le sol à environ 1 à 2 m devant toi.");return;}
             PetPose pose=PetPose.from(snapshot);
             creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
-            if(LiteGeometry.inView(view,crop,snapshot.position(),.12+pose.elevation()))
-                status("Sol estimé · position fixe · reste sur place");
-            else status("Compagnon hors champ · tourne doucement ou touche Replacer");
+            if(lastReport==0||now-lastReport>=300_000_000L){
+                lastReport=now;
+                LitePoseSource.MotionStatus motion=poseSource.motionStatus();
+                String state=switch(snapshot.state()){
+                    case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
+                };
+                boolean visible=LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation());
+                String detail=visible?state:state+" · "+direction(snapshot.position());
+                status(String.format(java.util.Locale.FRANCE,
+                    "%s · compagnon à %.1f m (estimés)\n%s : %d pas · %.1f m parcourus (estimés)",
+                    detail,snapshot.position().distance(owner),motion.source(),motion.steps(),motion.distanceMetres()));
+            }
         }catch(RuntimeException e){
             world.suspend();lastFrame=0;
             status("Aperçu interrompu · touche Replacer");

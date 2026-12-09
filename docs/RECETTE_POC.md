@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | T01 | Installation et lancement du build sur Pixel 8a ; permissions caméra et localisation | App installée, services AR disponibles ; refus propre, pas de crash |
 | T02 | Détection du sol intérieur et extérieur | Apparition automatique sur surface horizontale réelle ; vérifier que la surface n'est pas une table |
-| T03 | Modèle unique de 24 cm nominal, pelage, yeux, sans appendices | Comparaison au brief visuel et objet de taille connue ; candidat procédural non encore final |
+| T03 | Modèle unique de 48 cm nominal, pelage, yeux, sans appendices | Comparaison au brief visuel et objet de taille connue ; candidat procédural non encore final |
 | T04 | Rotation caméra sans translation | Pose monde stable, pas de rattrapage induit uniquement par orientation |
 | T05 | Propriétaire immobile | Attente, respiration, clignement, repos et petits rebonds ; destination dans zone 0,7–2 m |
 | T06 | Éloignement progressif | Rattrapage dès 2,5 m, reprise vers 1,5 m, pas de destination volontaire hors 3 m |

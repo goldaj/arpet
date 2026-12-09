@@ -124,7 +124,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 **Critères d'acceptation et résultat du cadrage :**
 
 - Direction et maquette approuvées : boule de poils noire/anthracite, minimaliste en réaliste doux, grands yeux, fourrure visible, sans pieds, oreilles ni queue. Locomotion par rebonds ; six intentions d'animation adaptées.
-- Échelle nominale de 24 cm au repos, pelage compris, validée le 9 décembre 2026. Qualité attendue : fidélité à la maquette, proportions, silhouette, rendu du pelage, contact au sol et naturel.
+- Échelle nominale de 48 cm au repos, pelage compris, validée le 9 décembre 2026. Qualité attendue : fidélité à la maquette, proportions, silhouette, rendu du pelage, contact au sol et naturel.
 - [Brief artistique](DIRECTION_ARTISTIQUE_POC.md) approuvé pour un seul animal du POC, sans figer la vision finale.
 
 **Clôture du cadrage :** les choix du propriétaire sont documentés. Les travaux qui relevaient de l'acquisition (coût, droits/licences et provenance des assets) sont suivis dans AP-POC-014, déjà responsable de ces critères ; aucun coût ou licence n'est déclaré validé. Technique et budgets de rendu restent à instruire en 005/026. Aucun modèle 3D n'a été livré ni vérifié ; le fichier image original de la maquette n'est pas encore versé.
@@ -138,7 +138,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation et état courant :**
 
-- **Cadrage validé le 9 décembre 2026 :** diamètre nominal 24 cm, rayon cible 3 m, zone privilégiée 0,7 à 2 m, rattrapage dès 2,5 m, retour vers 1,5 m ; quatre comportements simples attente, promenade, rattrapage, repos, suivi prioritaire ; suspension des déplacements si sol/suivi indisponible. Voir [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
+- **Cadrage validé le 9 décembre 2026 :** diamètre nominal 48 cm, rayon cible 3 m, zone privilégiée 0,7 à 2 m, rattrapage dès 2,5 m, retour vers 1,5 m ; quatre comportements simples attente, promenade, rattrapage, repos, suivi prioritaire ; suspension des déplacements si sol/suivi indisponible. Voir [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
 - Les cinq critères de réussite POC-V01 à V05 sont validés ; les scénarios POC-R01 à R08 du cadrage détaillent les vérifications proposées (intérieur/extérieur, taille, comportement, seuils, suivi, promenade de dix minutes, cycle de vie).
 - **Reste à compléter :** vitesse et amplitude/fréquence des rebonds, temporisations, placement initial, tolérances sans obstacles, perte/reprise, seuils quantifiés de dérive, sauts, fluidité et récupération. À instruire avec les experts techniques/QA ; les propositions ne sont pas des seuils approuvés et aucun test matériel n'est effectué.
 
@@ -263,7 +263,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Un seul animal correspondant au brief approuvé : boule noire de 24 cm environ, sans appendices, pelage visible, deux yeux, six intentions d'animation, avec géométrie/textures et mécanismes de déformation adéquats. Coûts, provenance et licences restent des prérequis d'acquisition.
+- Un seul animal correspondant au brief approuvé : boule noire de 48 cm environ, sans appendices, pelage visible, deux yeux, six intentions d'animation, avec géométrie/textures et mécanismes de déformation adéquats. Coûts, provenance et licences restent des prérequis d'acquisition.
 - Vérifier droits d'utilisation, modification et redistribution, coûts autorisés ; ne pas publier un asset dont la licence l'interdit.
 - Asset approuvé, inventaire de provenance/licences et contrôle de compatibilité avec téléphone.
 
@@ -443,7 +443,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Vérifier intérieur/extérieur, modèle final, six animations, échelle de 24 cm, rayon 3 m et seuils 0,7–2 / 2,5 / 1,5 m, quatre comportements, mouvements de caméra, promenade de dix minutes dans des conditions sûres.
+- Vérifier intérieur/extérieur, modèle final, six animations, échelle de 48 cm, rayon 3 m et seuils 0,7–2 / 2,5 / 1,5 m, quatre comportements, mouvements de caméra, promenade de dix minutes dans des conditions sûres.
 - Tester suspension lors du passage à une autre application, reprise sans exigence d'accompagnement en arrière-plan, réinitialisation, Wi-Fi/réseau mobile, refus de permissions et pertes de suivi.
 - PV pour chaque cas réussi/échoué/non testé, preuve non identifiante et anomalies ; aucune réussite déclarée sans essai réel.
 
@@ -573,8 +573,12 @@ Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure
 
 | Ticket | Priorité dans le chantier | Dépendances | Statut |
 | --- | --- | --- | --- |
-| AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | En validation (code et tests à confirmer sur Redmi) |
-| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | À faire |
+| AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | Terminé (V1 validée par le propriétaire) |
+| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | En validation (odométrie et comportement codés ; CI/recette à vérifier) |
 | AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | À faire |
 
 Le POC ARCore reste à valider sur Pixel 8a. Ne pas clôturer AP-POC-008–012/029 sur une preuve Lite.
+
+Révision du 9 décembre 2026 : diamètre 48 cm validé (au lieu de 24 cm) ; impact AP-POC-003/004/014/015/021/029 et variantes partagées. Rayon 3 m et seuils inchangés. Contrôle visuel à refaire, sans rouvrir le cadrage artistique.
+
+9 décembre 2026 : validation utilisateur de V1, démarrage V2 sur branche dédiée, diamètre partagé 48 cm. AP-LITE-003 non commencé ; l'odométrie V2 ne constitue pas un suivi visuel.

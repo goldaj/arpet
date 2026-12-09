@@ -7,6 +7,7 @@ import fr.arpet.app.render.PetRenderer;
 import fr.arpet.app.render.FurQuality;
 import fr.arpet.app.render.SimulationStage;
 import fr.arpet.core.PetController;
+import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -53,16 +54,17 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
         Vec2 owner=world.owner(),position=s.position()==null?owner:s.position();
         boolean close=!overview||world.preview()!=SimulationWorld.Preview.AUTO;
         Vec2 focus=close?position:owner;
-        double distance=(close?.65:5.5)*zoom;
+        double scale=PetTuning.DIAMETER/.24;
+        double distance=(close?.65*scale:5.5)*zoom;
         double heading=0;
         if(close){
             Vec2 toward=owner.minus(position);
             heading=s.moving()?s.heading():Math.atan2(toward.x(),toward.z());
         }
         double angle=yaw+heading;
-        float fx=(float)focus.x(),fz=(float)focus.z(),h=close?.36f:5.7f;
+        float fx=(float)focus.x(),fz=(float)focus.z(),h=close?(float)(.36*scale):5.7f;
         Matrix.setLookAtM(view,0,fx+(float)(distance*Math.sin(angle)),h*(float)zoom,
-            fz+(float)(distance*Math.cos(angle)),fx,close?.12f:0,fz,0,1,0);
+            fz+(float)(distance*Math.cos(angle)),fx,close?(float)(PetTuning.DIAMETER/2):0,fz,0,1,0);
         Matrix.perspectiveM(projection,0,43f,(float)width/height,.035f,100f);
         stage.draw(view,projection,owner,!close,world.floor());
         if(s.visible())pet.draw(view,projection,identity,s,world.pose(s),owner,1.10f);

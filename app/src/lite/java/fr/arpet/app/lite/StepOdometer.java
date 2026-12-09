@@ -1,0 +1,53 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.core.Vec2;
+
+/** Local pedestrian dead reckoning: one bounded stride per accepted step.
+ * Rendering interpolates to measured step endpoints, never extrapolates velocity.
+ * Thread safe: sensor events on the UI looper, snapshots on the GL thread.
+ */
+final class StepOdometer {
+    static final double DEFAULT_STRIDE=.70;
+    static final long MIN_STEP_NS=240_000_000L;
+    static final long MAX_DELAY_NS=2_500_000_000L;
+    private static final long BLEND_NS=220_000_000L;
+    private Vec2 start=new Vec2(0,0),target=start;
+    private long started,lastStep=-1;
+    private int steps;
+    private double distance,stride=DEFAULT_STRIDE;
+
+    synchronized void reset(){start=target=new Vec2(0,0);started=0;lastStep=-1;steps=0;distance=0;}
+    synchronized void stride(double value){if(Double.isFinite(value))stride=Math.max(.35,Math.min(1.05,value));}
+    synchronized boolean accept(long eventTime,long receivedTime,Vec2 heading){
+        if(eventTime<0||receivedTime<eventTime||receivedTime-eventTime>MAX_DELAY_NS||
+            (lastStep>=0&&(eventTime<=lastStep||eventTime-lastStep<MIN_STEP_NS))||
+            heading==null||heading.length()<.5)return false;
+        start=position(receivedTime);
+        target=target.plus(heading.unit().times(stride));
+        started=receivedTime;lastStep=eventTime;steps++;distance+=stride;
+        return true;
+    }
+    synchronized Vec2 position(long now){
+        if(steps==0)return target;
+        double t=Math.max(0,Math.min(1,(now-started)/(double)BLEND_NS));
+        // Ease in/out for each reported step, settle exactly at the measured endpoint.
+        t=t*t*(3-2*t);
+        return start.plus(target.minus(start).times(t));
+    }
+    synchronized int steps(){return steps;}
+    synchronized double distance(){return distance;}
+    synchronized double stride(){return stride;}
+    /** Android row-major rotation matrix, same local horizontal frame as LiteGeometry.
+     * Rear-camera azimuth is an assumption of walking direction, not a compass heading.
+     * Pointing straight down: use portrait top edge projected on the floor.
+     */
+    static Vec2 heading(float[] r){
+        if(r==null||r.length!=9)return null;
+        for(float value:r)if(!Float.isFinite(value))return null;
+        Vec2 forward=new Vec2(-r[2],r[5]);
+        if(forward.length()>=.25)return forward.unit();
+        if(r[8]<.7f)return null; // pointing up: no reliable walking azimuth
+        Vec2 top=new Vec2(r[1],-r[4]);
+        return top.length()>=.25?top.unit():null;
+    }
+}
