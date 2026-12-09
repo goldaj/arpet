@@ -83,6 +83,11 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
         Estimate r=orientation.sample(now);
         return r==null?null:new Estimate(r.deviceToEnu(),odometer.position(now),r.timestampNanos());
     }
+    @Override public Estimate sampleAt(long frameNanos,long nowNanos){
+        Estimate r=orientation.at(frameNanos);
+        if(r==null||nowNanos-frameNanos>350_000_000L||frameNanos>nowNanos)return sample(nowNanos);
+        return new Estimate(r.deviceToEnu(),odometer.position(frameNanos),r.timestampNanos());
+    }
     @Override public MotionStatus motionStatus(){
         return new MotionStatus(source.label,odometer.steps(),odometer.distance());
     }
