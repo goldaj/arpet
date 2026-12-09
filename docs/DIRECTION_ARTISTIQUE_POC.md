@@ -41,7 +41,7 @@ Les six intentions et leur adaptation à la morphologie sont retenues à date pa
 
 ## Échelle physique — décision révisée du 9 décembre 2026
 
-Le diamètre nominal a évolué de 12 à 24 cm puis, après validation de Lite V1 le 9 décembre 2026, à **48 cm (0,48 m), pelage compris**. Ce dernier doublement concerne uniquement le diamètre du compagnon partagé. Le rayon cible de déplacement reste **3 m**, sans modification.
+Le diamètre nominal a évolué de 12 à 24 cm puis, après validation de Lite V1 le 9 décembre 2026, à **48 cm (0,48 m), pelage compris**. Ce dernier doublement concerne uniquement le diamètre du compagnon partagé. Le rayon alors maintenu à 3 m a ensuite été ramené à **2 m** après essai de Lite V2.
 
 Voir le [contrat comportemental et les paramètres validés](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
 

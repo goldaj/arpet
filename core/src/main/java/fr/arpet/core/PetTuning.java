@@ -4,17 +4,22 @@ package fr.arpet.core;
 public final class PetTuning {
     private PetTuning() {}
     public static final double DIAMETER = .48;
-    public static final double RADIUS = 3.0;
-    public static final double PREFERRED_MIN = .7;
-    public static final double PREFERRED_MAX = 2.0;
-    public static final double CATCH_AT = 2.5;
-    public static final double RELEASE_AT = 1.5;
+    public static final double RADIUS = 2.0;
+    public static final double PREFERRED_MIN = .90;
+    public static final double PREFERRED_MAX = 1.65;
+    public static final double CATCH_AT = 1.75;
+    public static final double RELEASE_AT = 1.25;
+    // Conservative centre-to-centre personal space. Includes the 48 cm avatar's radius.
+    public static final double PERSONAL_SPACE = .90;
+    public static final double ANTICIPATE_RETREAT = 1.25;
+    public static final double ANTICIPATE_FOLLOW = 1.45;
+    public static final double WANDER_MAX_DISTANCE = .80;
     // Experimental defaults, not acceptance thresholds; tune on the Pixel.
-    public static final double NORMAL_SPEED = .72;
-    public static final double FAST_SPEED = 2.6;
-    public static final double NORMAL_PERIOD = .48;
-    public static final double FAST_PERIOD = .32;
-    public static final double NORMAL_HEIGHT = .09;
-    public static final double FAST_HEIGHT = .14;
+    public static final double NORMAL_SPEED = .45;
+    public static final double FAST_SPEED = 2.25;
+    public static final double NORMAL_PERIOD = .95;
+    public static final double FAST_PERIOD = .75;
+    public static final double NORMAL_HEIGHT = .11;
+    public static final double FAST_HEIGHT = .16;
     public static final double MAX_STEP_SECONDS = .10;
 }

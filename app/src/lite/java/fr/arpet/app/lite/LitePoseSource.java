@@ -12,4 +12,5 @@ interface LitePoseSource {
     boolean start();
     void stop();
     Estimate sample(long nowNanos);
+    default Estimate sampleAt(long frameNanos,long nowNanos){return sample(nowNanos);}
 }

@@ -18,7 +18,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.Locale;
 
-/** Experimental V2: step-estimated camera translation and real orientation on an assumed floor. */
+/** Experimental V3: step and camera feature translation, real orientation on an assumed floor. */
 public final class LiteActivity extends Activity {
     private static final int CAMERA_REQUEST=63, STEP_REQUEST=64;
     private GLSurfaceView surface;
@@ -47,7 +47,7 @@ public final class LiteActivity extends Activity {
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
-        TextView title=label("AR Pet · Lite V2",17);top.addView(title);
+        TextView title=label("AR Pet · Lite V3",17);top.addView(title);
         status=label("Initialisation…",13);top.addView(status);
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
@@ -94,6 +94,10 @@ public final class LiteActivity extends Activity {
             else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Détecteur de pas activé si disponible.");}
             else if(Build.VERSION.SDK_INT>=29){stepPermissionAsked=true;requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);}
         });
+        android.widget.Switch visualToggle=new android.widget.Switch(this);
+        visualToggle.setText("Correction visuelle");visualToggle.setTextColor(Color.WHITE);visualToggle.setChecked(true);
+        bottom.addView(visualToggle,new LinearLayout.LayoutParams(-1,dp(40)));
+        visualToggle.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.enableVisual(checked)));
         root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         setContentView(root);root.requestApplyInsets();
     }

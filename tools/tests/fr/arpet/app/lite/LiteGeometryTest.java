@@ -54,7 +54,7 @@ public final class LiteGeometryTest {
         System.out.println("PASS automatic centre placement once, independent of camera rotations");
         for(int i=0;i<600;i++){
             s=world.step(.1,ORIGIN,null,true);
-            check(s.position().distance(ORIGIN)<=3.00001,"stationary radius");
+            check(s.position().distance(ORIGIN)<=2.00001,"stationary radius");
         }
         var before=world.snapshot();var hidden=world.step(.1,ORIGIN,null,false);
         check(!hidden.visible()&&before.position().equals(hidden.position()),"lost sensor frame must freeze");

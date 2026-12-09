@@ -77,7 +77,7 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
             String mode=world.preview()==SimulationWorld.Preview.AUTO?state:"Aperçu animation";
             double d=s.position()==null?0:s.position().distance(owner);
             report.accept(String.format(Locale.FRANCE,"%s · %.2f m · %.0f images/s%s",mode,d,frames*1e9/(now-lastReport),
-                s.visible()?"":" · masqué (sol absent)"));
+                s.visible()?"":" · masqué (sol ou proximité)"));
             frames=0;lastReport=now;
         }
     }

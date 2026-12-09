@@ -36,6 +36,7 @@ public final class LiteCameraTexture {
     }
     public SurfaceTexture surfaceTexture(){return surfaceTexture;}
     public void resetFrames(){timestamp=0;lastFrameNanos=0;pending.set(false);}
+    public long timestamp(){return timestamp;}
     public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}
     public boolean draw(LiteGeometry.Crop crop,long now){
         if(pending.getAndSet(false)){
@@ -44,6 +45,12 @@ public final class LiteCameraTexture {
             if(timestamp!=0){surfaceTexture.getTransformMatrix(transform);lastFrameNanos=now;}
         }
         if(timestamp==0)return false;
+        drawCurrent(crop);
+        return fresh(now);
+    }
+    /** Draw the same real camera image, with no companion, into the current framebuffer. */
+    public void drawCurrent(LiteGeometry.Crop crop){
+        if(timestamp==0)return;
         int producer=LiteGeometry.producerRotation(transform);
         uv.clear();uv.put(LiteGeometry.textureCoordinates(crop,producer)).position(0);
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);
@@ -57,6 +64,5 @@ public final class LiteCameraTexture {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
         GLES20.glDisableVertexAttribArray(position);GLES20.glDisableVertexAttribArray(texCoord);
         GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        return fresh(now);
     }
 }

@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import fr.arpet.app.render.FurQuality;
 import fr.arpet.app.render.LiteCameraTexture;
 import fr.arpet.app.render.PetRenderer;
+import fr.arpet.app.render.VisualFrameReader;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
 import fr.arpet.core.PetTuning;
@@ -26,6 +27,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final float[] view=new float[16],projection=new float[16],identity=new float[16];
     private LiteCameraTexture preview;
     private PetRenderer creature;
+    private VisualFrameReader reader;
+    private final VisualOdometry visual=new VisualOdometry();
+    private final VisualWorker visualWorker=new VisualWorker();
+    private final float[] groundView=new float[16];
+    private long lastCameraTimestamp,lastVisualTime,lastVisualResult;
+    private boolean visualEnabled=true;
+    private String visualUnavailable;
     private volatile LiteGeometry.Optics optics;
     private volatile boolean active;
     private volatile int displayDegrees;
@@ -39,10 +47,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void optics(LiteGeometry.Optics optics){this.optics=optics;if(optics!=null)cameraError=null;}
     void cameraError(String error){cameraError=error;}
-    void active(boolean value){active=value;}
+    void active(boolean value){active=value;if(value)visualWorker.start();else visualWorker.stop();}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";if(preview!=null)preview.resetFrames();}
-    void recenter(){world.reset();lastFrame=0;previousMessage="";}
+    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
+    void recenter(){world.reset();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void enableVisual(boolean value){visualEnabled=value;visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
     void cameraHeight(double metres){heightMetres=Math.max(.65,Math.min(1.85,metres));recenter();}
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     /** Direction hint for a pet outside the current camera field, not a relocation. */
@@ -57,6 +66,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         try{
             preview=new LiteCameraTexture();
             creature=new PetRenderer(FurQuality.LOW);
+            reader=null;visualUnavailable=null;
+            try{reader=new VisualFrameReader();}catch(RuntimeException e){visualUnavailable="capture indisponible";}
             resetSession();
             surfaceReady.accept(preview.surfaceTexture());
         }catch(RuntimeException e){status("Rendu OpenGL indisponible : "+e.getClass().getSimpleName());}
@@ -66,37 +77,62 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         if(!active||preview==null||creature==null||width==0||height==0)return;
         LiteGeometry.Optics current=optics;
-        if(current==null){world.suspend();lastFrame=0;status(cameraError==null?"Ouverture de la caméra…":cameraError);return;}
+        if(current==null){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status(cameraError==null?"Ouverture de la caméra…":cameraError);return;}
         long now=SystemClock.elapsedRealtimeNanos();
         int rotation=displayDegrees;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,rotation);
-            if(!preview.draw(crop,now)){world.suspend();lastFrame=0;status("En attente d'une image caméra…");return;}
+            if(!preview.draw(crop,now)){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status("En attente d'une image caméra…");return;}
             LitePoseSource.Estimate estimate=poseSource.sample(now);
-            if(estimate==null){world.suspend();lastFrame=0;status("Orientation indisponible : attends les capteurs.");return;}
-            Vec2 owner=estimate.owner();
-            LiteGeometry.view(estimate.deviceToEnu(),rotation,owner,heightMetres,view);
+            if(estimate==null){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status("Orientation indisponible : attends les capteurs.");return;}
+            // The camera-only texture is sampled before any virtual geometry is rendered.
+            long frameStamp=preview.timestamp();
+            long captureTime=frameStamp>0 && frameStamp<=now && now-frameStamp<350_000_000L?frameStamp:now;
+            LitePoseSource.Estimate framePose=poseSource.sampleAt(captureTime,now);
+            if(framePose==null)framePose=estimate;
+            VisualWorker.Measurement measurement=visualWorker.poll();
+            if(measurement!=null&&visualEnabled&&now-measurement.next().time()<650_000_000L){
+                visual.accept(measurement.old(),measurement.next(),measurement.result());lastVisualResult=now;
+            }
+            if(lastVisualResult!=0&&now-lastVisualResult>750_000_000L)visual.lose();
+            if(visualEnabled&&reader!=null&&visualWorker.canCapture()&&frameStamp!=lastCameraTimestamp&&
+               (lastVisualTime==0||now-lastVisualTime>=140_000_000L)){
+                try{
+                    LiteGeometry.view(framePose.deviceToEnu(),rotation,new Vec2(0,0),heightMetres,groundView);
+                    byte[] grey=reader.capture(preview,crop);
+                    visualWorker.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
+                        groundView.clone(),crop,heightMetres,captureTime,framePose.owner()));
+                    lastCameraTimestamp=frameStamp;lastVisualTime=now;
+                }catch(RuntimeException e){
+                    visual.lose();visualWorker.clear();reader=null;visualUnavailable="capture indisponible";
+                }
+            }
+            Vec2 owner=visual.owner(estimate.owner(),now);
+            LiteGeometry.view(framePose.deviceToEnu(),rotation,owner,heightMetres,view);
             LiteGeometry.projection(crop,projection,.04f,30f);
             Vec2 hit=LiteGeometry.groundHit(view,owner,heightMetres);
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
             PetController.Snapshot snapshot=world.step(dt,owner,hit,true);
-            if(!snapshot.visible()){status("Vise le sol à environ 1 à 2 m devant toi.");return;}
+            if(snapshot.position()==null){status("Vise le sol à environ 1 à 1,6 m devant toi.");return;}
             PetPose pose=PetPose.from(snapshot);
-            creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
+            if(snapshot.visible())creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
             if(lastReport==0||now-lastReport>=300_000_000L){
                 lastReport=now;
                 LitePoseSource.MotionStatus motion=poseSource.motionStatus();
                 String state=switch(snapshot.state()){
                     case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
                 };
-                boolean visible=LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation());
-                String detail=visible?state:state+" · "+direction(snapshot.position());
+                boolean onScreen=LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation());
+                double d=snapshot.position().distance(owner);
+                String detail=!snapshot.visible()?state+" · retrait de ta zone personnelle":(onScreen?state:state+" · "+direction(snapshot.position()));
+                if(d>PetTuning.RADIUS)detail+=" · retour vers 2 m";
+                String vision=!visualEnabled?"désactivée":(visualUnavailable!=null?visualUnavailable:(visual.reliable()?visual.inliers()+" repères":"pas seuls (repères insuffisants)"));
                 status(String.format(java.util.Locale.FRANCE,
-                    "%s · compagnon à %.1f m (estimés)\n%s : %d pas · %.1f m parcourus (estimés)",
-                    detail,snapshot.position().distance(owner),motion.source(),motion.steps(),motion.distanceMetres()));
+                    "%s · %.1f m / 2 m (estimés)\n%s : %d pas · %.1f m estimés\nVision : %s",
+                    detail,d,motion.source(),motion.steps(),motion.distanceMetres(),vision));
             }
         }catch(RuntimeException e){
-            world.suspend();lastFrame=0;
+            world.suspend();visual.lose();visualWorker.clear();lastFrame=0;
             status("Aperçu interrompu · touche Replacer");
         }
     }
