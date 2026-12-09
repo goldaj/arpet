@@ -19,3 +19,8 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
   app/src/lite/java/fr/arpet/app/lite/LiteWorld.java \
   tools/tests/fr/arpet/app/lite/LiteGeometryTest.java
 java -cp "$tmp" fr.arpet.app.lite.LiteGeometryTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/StepOdometer.java \
+  app/src/lite/java/fr/arpet/app/lite/StepPulseDetector.java \
+  tools/tests/fr/arpet/app/lite/LiteWalkingTest.java
+java -cp "$tmp" fr.arpet.app.lite.LiteWalkingTest
