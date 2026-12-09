@@ -1,0 +1,14 @@
+# Generated files and local credentials
+.gradle/
+**/build/
+out/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+*.apk
+*.aab
+.env
+.env.*
+.DS_Store

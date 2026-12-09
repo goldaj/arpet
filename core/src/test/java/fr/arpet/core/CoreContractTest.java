@@ -1,0 +1,74 @@
+package fr.arpet.core;
+
+import java.util.Random;
+
+/** Dependency-free executable contract suite, runnable with JDK 17. */
+public final class CoreContractTest {
+    private static int cases;
+    private static final Ground FLAT = p -> true;
+    private static final Vec2 ORIGIN = new Vec2(0,0);
+    private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    private static void near(double a,double b) { check(Math.abs(a-b)<1e-7,a+" != "+b); }
+    private static PetController newPet() {
+        PetController p = new PetController(new Random(17)); p.tick(0,ORIGIN,FLAT); return p;
+    }
+    private static void test(String name,Runnable r) { r.run(); cases++; System.out.println("PASS "+name); }
+    public static void main(String[] args) {
+        test("validated constants",()->{
+            near(PetTuning.DIAMETER,.24);near(PetTuning.RADIUS,3);
+            near(PetTuning.CATCH_AT,2.5);near(PetTuning.RELEASE_AT,1.5);
+            near(PetTuning.PREFERRED_MIN,.7);near(PetTuning.PREFERRED_MAX,2);
+        });
+        test("no floor means no spawn",()->{
+            var p=new PetController(new Random(1));check(!p.tick(.1,ORIGIN,q->false).visible(),"spawned");
+        });
+        test("spawn in preferred annulus",()->{
+            double d=newPet().position().length();check(d>=.7 && d<=2,"spawn distance");
+        });
+        test("fixed owner, no voluntary excursion",()->{
+            var p=newPet();for(int i=0;i<6000;i++){
+                var s=p.tick(.1,ORIGIN,FLAT);check(s.position().length()<=3.00001,"outside");
+            }
+        });
+        test("catch-up priority and hysteresis",()->{
+            var p=newPet();var owner=p.position().plus(new Vec2(3.2,0));
+            double before=p.position().distance(owner);
+            check(p.tick(.1,owner,FLAT).state()==PetController.State.CATCH_UP,"no catch");
+            check(p.position().distance(owner)<before,"no approach");
+            for(int i=0;i<40;i++)p.tick(.1,owner,FLAT);
+            check(p.snapshot().state()!=PetController.State.CATCH_UP,"never released");
+            check(p.position().distance(owner)<2.5,"release distance");
+        });
+        test("walking for ten simulated minutes",()->{
+            var p=newPet();double max=0;for(int i=0;i<6000;i++){
+                var owner=new Vec2(i*.12,0);var s=p.tick(.1,owner,FLAT);max=Math.max(max,s.position().distance(owner));
+            }check(max<3.2,"simulated range "+max);
+        });
+        test("unreliable ground freezes time and position",()->{
+            var p=newPet();var s=p.snapshot();var n=p.tick(99,ORIGIN,q->false);
+            check(!n.visible(),"visible");check(n.position().equals(s.position()),"moved");near(n.age(),s.age());
+        });
+        test("unreliable tracking freezes time",()->{
+            var p=newPet();double age=p.snapshot().age();p.tick(10,null,FLAT);near(p.snapshot().age(),age);
+        });
+        test("resume delta capped",()->{var p=newPet();double age=p.snapshot().age();p.tick(99,ORIGIN,FLAT);near(p.snapshot().age()-age,.1);});
+        test("do not step across unsupported segment",()->{
+            Ground g=q->q.x()<0;check(!g.supportsSegment(new Vec2(-.2,0),new Vec2(.2,0)),"crossed");
+        });
+        test("rebase preserves relative position",()->{
+            var p=newPet();var old=p.position();p.rebase(q->q.plus(new Vec2(7,-2)));
+            near(p.position().distance(new Vec2(7,-2)),old.length());
+        });
+        test("reset clears session",()->{var p=newPet();p.reset();check(!p.hasPosition()&&!p.snapshot().visible(),"saved state");});
+        test("visual pose remains grounded",()->{
+            var p=newPet();for(int i=0;i<1000;i++){var pose=PetPose.from(p.tick(.05,ORIGIN,FLAT));
+                check(pose.elevation()>=0 && pose.verticalScale()>0 && pose.horizontalScale()>0 && pose.eyeOpen()>=0,"pose");
+            }
+        });
+        test("GPS freshness and privacy",()->{
+            var fix=new GeoFix(0,0,9,1000);check(fix.usable(1500,1000,10),"fix");
+            check(!fix.usable(3000,1000,10),"stale");check(!fix.toString().contains("latitude"),"leak");
+        });
+        System.out.println("Core contracts: "+cases+" passed");
+    }
+}
