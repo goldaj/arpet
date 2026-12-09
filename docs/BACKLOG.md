@@ -1,0 +1,543 @@
+# AR Pet — Backlog priorisée du premier POC
+
+**Version initiale : 9 décembre 2026. 33 tickets : 13 P0, 17 P1 et 3 P2.**
+
+Proposition PO évolutive fondée sur le [cadrage du POC](POC.md) et la [vision produit](CONCEPTION.md). Tous les éléments sont à faire. Les priorités, dépendances et critères d'acceptation sont proposés pour se projeter ; ils ne constituent ni des exigences immuables ni une autorisation de développer, d'engager des dépenses ou de choisir une technologie. Les arbitrages et seuils encore ouverts restent à valider par le propriétaire.
+
+## 1. Objectif et limites
+
+Démontrer la présence crédible d'un compagnon 3D de grande qualité, autonome dans un rayon limité, visible via caméra et AR locale avec GPS, en intérieur et extérieur ; détecter le sol uniquement. Six animations : marche, course, respiration, clignement, assise et coucher ; comportements aléatoires prédéfinis. Accompagner le propriétaire lors d'une promenade de dix minutes. Observation sans interaction, pas de sauvegarde entre lancements, solo, caméra et animal uniquement. Fonctionnement en arrière-plan même lorsque l'utilisateur utilise une autre application, selon contrat encore à préciser. Validation sur le téléphone Android du propriétaire uniquement. Internet peut être obligatoire via Wi-Fi, réseau mobile ou toute autre connexion appropriée, jamais exclusivement via un réseau Wi-Fi local.
+
+Hors périmètre : personnalité évolutive, apprentissage, affection, voix, ordres, jeux, caresses, compte, multijoueur, amitiés, sauvegarde de progression, collection, économie, choix de plusieurs animaux, météo, jour/nuit, végétation, eau, personnes et animaux réels, détection avancée d'obstacles, iOS/lunettes, distribution publique. Ne pas les supprimer de la vision finale. Les messages système strictement nécessaires ne sont pas une interface de jeu.
+
+## 2. Revue pluridisciplinaire
+
+Panel simulé de regards métiers, sans consultation de professionnels réels ni preuve de faisabilité.
+
+| Regard | Recommandation intégrée |
+| --- | --- |
+| Product management / PO | Séparer POC, première version, vision ; critères, priorités et arbitrages traçables. |
+| AR / spatial | Qualifier matériel, sol, repères, dérive et reprise avant finition. |
+| Android | Clarifier les états de session et permissions ; traiter tôt le risque d'arrière-plan. |
+| Architecture | Comparer les solutions sans en choisir ici ; isoler suivi, comportement, animation et rendu. |
+| Art 3D | Un modèle de qualité avec brief, droits et contraintes de rendu vérifiés. |
+| Animation / gameplay | Transitions naturelles et autonomie sans IA ; cohérence des poses et des déplacements. |
+| UX / accessibilité | Caméra et animal, messages strictement nécessaires ; sécurité pendant la promenade. |
+| Performance | Mesurer sur le téléphone cible, optimiser sans dégrader la présence. |
+| Sécurité / vie privée / juridique | Permissions minimales, pas de publication de données GPS/caméra ou d'assets sans droits. |
+| QA | Tests par ticket, scénarios réels et critères traçables ; distinguer preuve matérielle et simulation. |
+| DevOps | Installation fiable, build reproductible et provenance des artefacts. |
+
+Références de faisabilité consultées le 9 décembre 2026, non constitutives d'un choix :
+- [Android Developers : restrictions des services en arrière-plan](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), à qualifier selon OS, permissions et scénario.
+- [Google for Developers : appareils certifiés ARCore](https://developers.google.com/ar/devices), exemple de compatibilité spécifique à une approche candidate, sans preuve concernant l'appareil cible et sans sélection d'ARCore.
+
+## 3. Priorisation et jalons proposés
+
+**P0** : critique, lever les inconnues, réaliser les fondations et démontrer la boucle verticale et la reprise en arrière-plan. Un échec critique appelle un arbitrage avant investissement supplémentaire. **P1** : indispensable à la réussite du POC, non facultatif. **P2** : amélioration facultative au-delà de la recette minimale. Les dépendances priment sur le rang numérique ; des travaux peuvent être préparés en parallèle après autorisation.
+
+| Jalon | Condition de passage |
+| --- | --- |
+| J0 — cadrage et faisabilité (001–005) | Compatibilité, arrière-plan, brief animal et contrat de recette instruits ; solution soumise au PO. Si preuves insuffisantes, autorisation spécifique d'un essai borné ou réarbitrage. |
+| J1 — preuve verticale (006–013) | Caméra, sol, GPS/AR, référence spatiale et suivi fonctionnent sur téléphone ; arrière-plan et reprise démontrés selon contrat. Une référence 3D provisoire peut servir aux tests internes, pas au livrable. |
+| J2 — compagnon final (014–021) | Animal de qualité approuvée, six animations naturelles, comportement autonome et rendu crédible. |
+| J3 — robustesse et livraison (022–028) | Reprises, sessions, connectivité, UX, performance, tests et artefact traités ; pas de blocage critique non arbitré. |
+| J4 — recette et décision (029–030) | Essais réels, cinq critères évalués et décision PO explicite. |
+| Optionnel (031–033) | Améliorations indépendantes ; à prioriser après couverture des exigences sauf décision contraire. |
+
+## 4. Index de la backlog
+
+| ID | Priorité | Domaine | Type | Élément | Dépendances | Statut |
+| --- | --- | --- | --- | --- | --- | --- |
+| AP-POC-001 | P0 | AR / Android | Spike | [Qualifier le téléphone cible](#ap-poc-001) | Aucune | À faire |
+| AP-POC-002 | P0 | Android / Produit | Arbitrage / spike | [Cadrer et qualifier l'arrière-plan](#ap-poc-002) | AP-POC-001 | À faire |
+| AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | À faire |
+| AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-002, AP-POC-003 | À faire |
+| AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-002, AP-POC-003, AP-POC-004 | À faire |
+| AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | À faire |
+| AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-002, AP-POC-006 | À faire |
+| AP-POC-008 | P0 | AR | Story technique | [Afficher la caméra et suivre sa pose](#ap-poc-008) | AP-POC-007 | À faire |
+| AP-POC-009 | P0 | AR | Story technique | [Détecter le sol](#ap-poc-009) | AP-POC-008 | À faire |
+| AP-POC-010 | P0 | Localisation | Story technique | [Acquérir la position GPS](#ap-poc-010) | AP-POC-007 | À faire |
+| AP-POC-011 | P0 | AR / Localisation | Story technique | [Articuler GPS et repère AR local](#ap-poc-011) | AP-POC-009, AP-POC-010 | À faire |
+| AP-POC-012 | P0 | AR / Gameplay | Story verticale | [Démontrer placement et suivi de proximité de bout en bout](#ap-poc-012) | AP-POC-004, AP-POC-006, AP-POC-011 | À faire |
+| AP-POC-013 | P0 | Android / AR | Story / preuve | [Démontrer la continuité en arrière-plan](#ap-poc-013) | AP-POC-002, AP-POC-007, AP-POC-011, AP-POC-012 | À faire |
+| AP-POC-014 | P1 | 3D / Juridique | Story | [Acquérir ou produire le modèle 3D final](#ap-poc-014) | AP-POC-003, AP-POC-005 | À faire |
+| AP-POC-015 | P1 | 3D / Rendu | Story | [Intégrer le modèle final dans la scène AR](#ap-poc-015) | AP-POC-012, AP-POC-014 | À faire |
+| AP-POC-016 | P1 | Animation | Story | [Animer respiration et clignement des yeux](#ap-poc-016) | AP-POC-015 | À faire |
+| AP-POC-017 | P1 | Animation | Story | [Animer marche et course](#ap-poc-017) | AP-POC-015 | À faire |
+| AP-POC-018 | P1 | Animation | Story | [Animer assise et coucher](#ap-poc-018) | AP-POC-015 | À faire |
+| AP-POC-019 | P1 | Gameplay / Animation | Story | [Orchestrer les comportements prédéfinis](#ap-poc-019) | AP-POC-016, AP-POC-017, AP-POC-018 | À faire |
+| AP-POC-020 | P1 | Gameplay / AR | Story | [Faire vivre l'animal dans son rayon](#ap-poc-020) | AP-POC-012, AP-POC-019 | À faire |
+| AP-POC-021 | P1 | 3D / UX | Story | [Soigner l'intégration visuelle](#ap-poc-021) | AP-POC-015, AP-POC-020 | À faire |
+| AP-POC-022 | P1 | AR / Résilience | Story | [Traiter pertes et reprises du suivi](#ap-poc-022) | AP-POC-011, AP-POC-013, AP-POC-020 | À faire |
+| AP-POC-023 | P1 | Session | Story | [Réinitialiser lors d'un nouveau lancement](#ap-poc-023) | AP-POC-013, AP-POC-019, AP-POC-022 | À faire |
+| AP-POC-024 | P1 | Réseau | Story / recette | [Garantir la compatibilité Wi-Fi et réseau mobile](#ap-poc-024) | AP-POC-006, AP-POC-010, AP-POC-013 | À faire |
+| AP-POC-025 | P1 | UX / Accessibilité | Story | [Livrer une expérience caméra-animal minimale](#ap-poc-025) | AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 | À faire |
+| AP-POC-026 | P1 | Performance | Enabler / recette | [Optimiser fluidité et stabilité](#ap-poc-026) | AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 | À faire |
+| AP-POC-027 | P1 | QA / DevOps | Enabler | [Consolider la non-régression](#ap-poc-027) | AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 | À faire |
+| AP-POC-028 | P1 | DevOps / Livraison | Story | [Préparer un livrable Android installable](#ap-poc-028) | AP-POC-026, AP-POC-027 | À faire |
+| AP-POC-029 | P1 | QA terrain | Recette | [Réaliser la recette terrain](#ap-poc-029) | AP-POC-028 | À faire |
+| AP-POC-030 | P1 | Produit / QA | Jalon | [Statuer sur la réussite du POC](#ap-poc-030) | AP-POC-029 | À faire |
+| AP-POC-031 | P2 | 3D / Animation | Amélioration | [Raffiner les microvariations visuelles](#ap-poc-031) | AP-POC-030 | À faire |
+| AP-POC-032 | P2 | QA terrain | Étude | [Étendre les essais d'endurance](#ap-poc-032) | AP-POC-030 | À faire |
+| AP-POC-033 | P2 | QA / Outillage | Amélioration | [Faciliter le diagnostic local](#ap-poc-033) | AP-POC-027 | À faire |
+
+## 5. Détail des éléments
+
+### AP-POC-001
+
+**Qualifier le téléphone cible** — P0 · AR / Android · Spike · À faire
+
+**Dépendances :** Aucune (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Identifier modèle exact, variante, version Android, capteurs, caméra et capacités de rendu sans publier d'identifiant personnel.
+- Comparer la compatibilité des approches candidates ; après autorisation, vérifier les capacités minimales sur le téléphone réel.
+- Rapport compatible / incompatible / à vérifier avec preuves et limites ; si blocage, arbitrage PO avant changement de téléphone ou de périmètre.
+
+### AP-POC-002
+
+**Cadrer et qualifier l'arrière-plan** — P0 · Android / Produit · Arbitrage / spike · À faire
+
+**Dépendances :** AP-POC-001 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Définir ce qui continue quand une autre application est utilisée : localisation, état, déplacement, temps ; distinguer écran éteint, suspension, arrêt effectif et reprise.
+- Étudier permissions, restrictions OS, économies d'énergie et faisabilité sur appareil ; aucun maintien de caméra ni survie illimitée présumés.
+- Contrat d'états approuvé et rapport de faisabilité ; échec critique soumis au PO, sans réduction silencieuse du périmètre.
+
+### AP-POC-003
+
+**Cadrer l'animal unique du POC** — P0 · Art 3D / Produit · Arbitrage · À faire
+
+**Dépendances :** Aucune (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Présenter des options d'espèces, style et références adaptées aux six animations, sans sélectionner automatiquement.
+- Définir critères de grande qualité : proportions, silhouette, textures, articulation, échelle et naturel ; encadrer coût et licences.
+- Brief approuvé pour un seul animal du POC, sans figer la vision finale.
+
+### AP-POC-004
+
+**Définir les règles de déplacement et le contrat de recette** — P0 · Produit / QA · Arbitrage · À faire
+
+**Dépendances :** AP-POC-001, AP-POC-002, AP-POC-003 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Faire arbitrer rayon, vitesses, rattrapage, apparition, réactions à perte de sol et de suivi, limites acceptables sans détection d'obstacles.
+- Définir conditions de recette intérieur/extérieur, promenade de dix minutes, mouvements de caméra ; proposer métriques de dérive, sauts, fluidité et reprise.
+- Grille approuvée couvrant les cinq critères POC-V01 à V05 ; aucun seuil non arbitré présenté comme obligatoire.
+
+### AP-POC-005
+
+**Comparer les approches et soumettre l'architecture** — P0 · Architecture · Étude / décision · À faire
+
+**Dépendances :** AP-POC-001, AP-POC-002, AP-POC-003, AP-POC-004 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Comparer options selon compatibilité, AR locale, sol, GPS, animation, arrière-plan, performances, coûts, licences et maintenabilité.
+- Décrire responsabilités et interfaces entre positionnement, comportement, animation, rendu et cycle de session ; justifier toute dépendance réseau, sans présumer de serveur.
+- Dossier comparatif, risques et décision PO tracée avant développement ; si besoin, demander autorisation d'un essai borné.
+
+### AP-POC-006
+
+**Créer le socle installable** — P0 · Android / DevOps · Enabler · À faire
+
+**Dépendances :** AP-POC-005 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Après autorisation, mettre en place structure, dépendances versionnées, build reproductible et séparation des secrets.
+- Installer et lancer une application de contrôle sur le téléphone cible ; documenter prérequis, build et installation.
+- Preuve d'installation ; diagnostics techniques locaux minimaux (erreurs, état de suivi, durée, métriques) sans images ni coordonnées précises publiées.
+
+### AP-POC-007
+
+**Gérer les permissions et le cycle de vie** — P0 · Android / Sécurité · Enabler · À faire
+
+**Dépendances :** AP-POC-002, AP-POC-006 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Demander caméra et localisation au moment utile ; limiter les permissions arrière-plan à celles nécessaires selon contrat.
+- Refus, révocation, changement d'application et arrêt ne causent ni crash ni accès non consenti ; libérer les ressources au bon moment.
+- Matrice de permissions et tests des états ; pas de collecte superflue, de publication de données GPS ou d'images.
+
+### AP-POC-008
+
+**Afficher la caméra et suivre sa pose** — P0 · AR · Story technique · À faire
+
+**Dépendances :** AP-POC-007 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Afficher le monde réel sans déformation gênante et avec orientation cohérente.
+- Suivre rotations et translations du téléphone dans un repère local ; détecter la perte de suivi.
+- Essai sur téléphone : une référence immobile ne suit pas artificiellement l'écran lors des mouvements de caméra.
+
+### AP-POC-009
+
+**Détecter le sol** — P0 · AR · Story technique · À faire
+
+**Dépendances :** AP-POC-008 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Identifier une surface au sol exploitable en intérieur et extérieur ; obtenir hauteur et orientation cohérentes.
+- Distinguer sol disponible, inconnu et perdu ; appliquer le comportement arbitré plutôt que placer arbitrairement l'animal.
+- Preuves de placement sur appareil ; aucune détection des murs, objets ou escaliers ajoutée.
+
+### AP-POC-010
+
+**Acquérir la position GPS** — P0 · Localisation · Story technique · À faire
+
+**Dépendances :** AP-POC-007 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Obtenir position géographique, qualité et actualisations disponibles ; traiter données anciennes, précision insuffisante et refus.
+- Vérifier acquisition en extérieur et limites en intérieur sans présumer de précision uniforme.
+- Mesures anonymisées et scénarios de perte de localisation ; ne pas publier de trajets ou coordonnées.
+
+### AP-POC-011
+
+**Articuler GPS et repère AR local** — P0 · AR / Localisation · Story technique · À faire
+
+**Dépendances :** AP-POC-009, AP-POC-010 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Appliquer le rôle des deux repères décidé en 005 ; éviter de repositionner brutalement le compagnon sur chaque variation GPS.
+- Distinguer rotation du téléphone et déplacement réel du propriétaire ; correction des écarts et comportement en cas de perte conformes au contrat.
+- Essais statiques et dynamiques sur appareil, avec relevés de stabilité ; aucune persistance entre lancements exigée.
+
+### AP-POC-012
+
+**Démontrer placement et suivi de proximité de bout en bout** — P0 · AR / Gameplay · Story verticale · À faire
+
+**Dépendances :** AP-POC-004, AP-POC-006, AP-POC-011 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- À l'aide d'une référence 3D interne provisoire si nécessaire, vérifier placement au sol, ancrage lors des mouvements de caméra et accompagnement dans le rayon arbitré.
+- Suivre la position réelle du propriétaire, pas le centre de l'écran ; observer arrêt, marche et changement de direction en intérieur et extérieur.
+- Preuve sur appareil et décision de passage au contenu final ; la référence de test n'est jamais le livrable animal de qualité exigé.
+
+### AP-POC-013
+
+**Démontrer la continuité en arrière-plan** — P0 · Android / AR · Story / preuve · À faire
+
+**Dépendances :** AP-POC-002, AP-POC-007, AP-POC-011, AP-POC-012 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Sur téléphone, ouvrir une autre application, se déplacer puis revenir ; respecter le contrat d'arrière-plan 002.
+- Vérifier les ressources accessibles et retrouver un état et un repère cohérents selon contrat, sans réinitialiser indûment une session active.
+- Preuve réelle et limites ; si non réalisable, arbitrage PO avant poursuite du chantier concerné.
+
+### AP-POC-014
+
+**Acquérir ou produire le modèle 3D final** — P1 · 3D / Juridique · Story · À faire
+
+**Dépendances :** AP-POC-003, AP-POC-005 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Un seul animal correspondant au brief de qualité, avec géométrie, textures, articulation et ressources d'animation adéquates.
+- Vérifier droits d'utilisation, modification et redistribution, coûts autorisés ; ne pas publier un asset dont la licence l'interdit.
+- Asset approuvé, inventaire de provenance/licences et contrôle de compatibilité avec téléphone.
+
+### AP-POC-015
+
+**Intégrer le modèle final dans la scène AR** — P1 · 3D / Rendu · Story · À faire
+
+**Dépendances :** AP-POC-012, AP-POC-014 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Importer matériaux, textures, articulation, orientation et dimensions physiques conformes au brief.
+- Vérifier taille apparente, appuis au sol et cohérence visuelle sous plusieurs angles ; aucune référence provisoire dans le POC livré.
+- Démonstration du modèle final sur téléphone.
+
+### AP-POC-016
+
+**Animer respiration et clignement des yeux** — P1 · Animation · Story · À faire
+
+**Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Respiration et clignement observables et naturels pour l'animal choisi, sans boucle visuellement saccadée.
+- Compatibilité avec les poses prévues ; pas de déplacement parasite ou variation incohérente de taille.
+- Contrôle des boucles d'inactivité sur appareil.
+
+### AP-POC-017
+
+**Animer marche et course** — P1 · Animation · Story · À faire
+
+**Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Allures distinctes ; vitesse d'animation cohérente avec déplacement et appuis au sol.
+- Démarrage, arrêt et changement de direction sans glissement gênant ; orientation crédible selon recette.
+- Démonstration des deux allures sur téléphone.
+
+### AP-POC-018
+
+**Animer assise et coucher** — P1 · Animation · Story · À faire
+
+**Dépendances :** AP-POC-015 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- S'asseoir, rester assis, se coucher et se relever avec des transitions naturelles.
+- Contact plausible avec le sol, pas de déplacement pendant les poses immobiles ; reprise de marche cohérente.
+- Séquences de posture validées sur appareil.
+
+### AP-POC-019
+
+**Orchestrer les comportements prédéfinis** — P1 · Gameplay / Animation · Story · À faire
+
+**Dépendances :** AP-POC-016, AP-POC-017, AP-POC-018 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Variations aléatoires et comportements automatiques parmi les six animations ; aucune interaction utilisateur ni IA comportementale exigée.
+- Empêcher les combinaisons incohérentes : déplacement assis, pose impossible, mouvement sans animation adaptée.
+- Table de transitions et tests reproductibles ; moyen de QA interne sans bouton métier dans le POC.
+
+### AP-POC-020
+
+**Faire vivre l'animal dans son rayon** — P1 · Gameplay / AR · Story · À faire
+
+**Dépendances :** AP-POC-012, AP-POC-019 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Déplacements locaux et pauses automatiques selon le contrat 004 ; pas de pilotage utilisateur.
+- Suivre marche, arrêt et changement de direction, revenir dans le rayon selon règles arbitrées ; cohérence de la locomotion et du sol.
+- Essais des scénarios arrêt/marche/virage/reprise, avec anomalies documentées.
+
+### AP-POC-021
+
+**Soigner l'intégration visuelle** — P1 · 3D / UX · Story · À faire
+
+**Dépendances :** AP-POC-015, AP-POC-020 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Optimiser proportions apparentes, matériaux, contact au sol et rendu selon le brief ; étudier les effets de contact ou d'éclairage utiles à l'illusion.
+- Observer en intérieur et extérieur, à plusieurs angles et distances, sans artefact rédhibitoire selon la recette.
+- Évaluation visuelle PO sur appareil ; aucune simulation météo ni occlusion avancée imposée.
+
+### AP-POC-022
+
+**Traiter pertes et reprises du suivi** — P1 · AR / Résilience · Story · À faire
+
+**Dépendances :** AP-POC-011, AP-POC-013, AP-POC-020 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Gérer absence ou perte de sol, GPS insuffisant, caméra masquée et repère local perdu conformément au contrat.
+- Au retour d'un suivi exploitable, restaurer un placement cohérent sans duplication ni saut arbitraire ; signaler seulement si nécessaire.
+- Matrice de cas et mesures de récupération, y compris changements intérieur/extérieur ; limites explicites.
+
+### AP-POC-023
+
+**Réinitialiser lors d'un nouveau lancement** — P1 · Session · Story · À faire
+
+**Dépendances :** AP-POC-013, AP-POC-019, AP-POC-022 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Après arrêt effectif, nouvelle session sans sauvegarde des comportements ou relations.
+- Le passage en arrière-plan n'est pas assimilé à un nouveau lancement tant que la session doit être conservée ; distinguer arrêt système et reprise.
+- Tests de fermeture/relance/reprise ; les caches techniques ne constituent pas une sauvegarde de l'animal.
+
+### AP-POC-024
+
+**Garantir la compatibilité Wi-Fi et réseau mobile** — P1 · Réseau · Story / recette · À faire
+
+**Dépendances :** AP-POC-006, AP-POC-010, AP-POC-013 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Vérifier le fonctionnement via Wi-Fi et réseau mobile disponible ; toute autre connexion Internet appropriée reste acceptable.
+- Si Internet est nécessaire, aucune dépendance au LAN, au Wi-Fi domestique ou au PC de développement ; si pas de dépendance, le constater sans imposer le hors-ligne.
+- Tester perte et changement de réseau selon contrat ; documenter les réseaux réellement testés, dépendances et limites.
+
+### AP-POC-025
+
+**Livrer une expérience caméra-animal minimale** — P1 · UX / Accessibilité · Story · À faire
+
+**Dépendances :** AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- En fonctionnement normal, caméra et animal uniquement ; ni compte, ni menu métier, ni bouton d'interaction, ni collection.
+- Permissions, erreurs indispensables et notifications système requises sont minimales, claires et respectueuses de la confidentialité.
+- Recette lancement/observation/reprise/arrêt ; éviter d'inciter à regarder l'écran dans des conditions de marche dangereuses.
+
+### AP-POC-026
+
+**Optimiser fluidité et stabilité** — P1 · Performance · Enabler / recette · À faire
+
+**Dépendances :** AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Mesurer temps d'image, interruptions, latence observable, mémoire, échauffement et consommation pendant les essais.
+- Optimiser selon les mesures en préservant la qualité visuelle approuvée ; comparer avant/après.
+- Rapport appareil, respect des seuils arbitrés en 004 et traitement des crashs/blocages ; aucun seuil de batterie inventé.
+
+### AP-POC-027
+
+**Consolider la non-régression** — P1 · QA / DevOps · Enabler · À faire
+
+**Dépendances :** AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Écrire les tests au fil des tickets ; couvrir transitions, rayon, session, permissions, localisation, suivi, réseau.
+- Séparer tests automatiques et essais matériels ; une simulation ne prouve pas l'AR réelle.
+- Suite et rapport reproductibles, limites et scénarios sur téléphone ; pas de régression critique non traitée.
+
+### AP-POC-028
+
+**Préparer un livrable Android installable** — P1 · DevOps / Livraison · Story · À faire
+
+**Dépendances :** AP-POC-026, AP-POC-027 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Produire artefact installable identifié par version/commit et procédure d'installation/désinstallation.
+- Installer et lancer sur téléphone sans environnement de développement ni Wi-Fi local obligatoire ; aucune publication Play Store requise.
+- Preuve d'installation, droits des assets et absence de secrets/données privées vérifiés, limites connues.
+
+### AP-POC-029
+
+**Réaliser la recette terrain** — P1 · QA terrain · Recette · À faire
+
+**Dépendances :** AP-POC-028 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Vérifier intérieur/extérieur, modèle final, six animations, rayon, mouvements de caméra, promenade de dix minutes dans des conditions sûres.
+- Tester autre application puis retour, réinitialisation, Wi-Fi/réseau mobile, refus de permissions et pertes de suivi.
+- PV pour chaque cas réussi/échoué/non testé, preuve non identifiante et anomalies ; aucune réussite déclarée sans essai réel.
+
+### AP-POC-030
+
+**Statuer sur la réussite du POC** — P1 · Produit / QA · Jalon · À faire
+
+**Dépendances :** AP-POC-029 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Évaluer les cinq critères POC-V01 à V05 et la conformité aux 17 orientations ; examiner les écarts et anomalies.
+- Tracer résultats, limites, dette technique, éventuelles révisions du cadrage et enseignements.
+- Décision explicite PO : réussi, partiellement concluant avec actions, ou non concluant ; pas de passage automatique au multijoueur ni à la V1.
+
+### AP-POC-031
+
+**Raffiner les microvariations visuelles** — P2 · 3D / Animation · Amélioration · À faire
+
+**Dépendances :** AP-POC-030 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Améliorer variation des comportements déjà retenus et qualité de contact visuel au sol si bénéfice perceptible.
+- Comparer avant/après sans compromettre la fluidité ni étendre le périmètre.
+- Validation comparative, facultative pour le POC initial.
+
+### AP-POC-032
+
+**Étendre les essais d'endurance** — P2 · QA terrain · Étude · À faire
+
+**Dépendances :** AP-POC-030 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Tester éventuellement des parcours plus longs ou des conditions de lumière différentes sur téléphone.
+- Mesurer dégradations, interruptions et consommation sans transformer ces essais en exigences obligatoires.
+- Rapport complémentaire et pistes de backlog futur.
+
+### AP-POC-033
+
+**Faciliter le diagnostic local** — P2 · QA / Outillage · Amélioration · À faire
+
+**Dépendances :** AP-POC-027 (autorisation de la phase toujours requise).
+
+**Critères d'acceptation proposés :**
+
+- Prévoir si utile un export technique optionnel pour les essais internes, invisible dans le parcours normal.
+- Expurger coordonnées, images, identifiants et secrets ; contrôler un exemple d'export.
+- Procédure et exemple ; aucune collecte distante ou analytics produit sans arbitrage.
+
+## 6. Matrice de traçabilité
+
+| Orientation de cadrage | Tickets principaux (préfixe AP-POC) |
+| --- | --- |
+| POC-Q01 : présence, animation et accompagnement | 004, 008–013, 015–022, 026, 029–030 |
+| POC-Q02 : modèle unique de qualité | 003, 014–015, 021, 026 |
+| POC-Q03 : six animations | 016–019, 029 |
+| POC-Q04 : intérieur et extérieur | 009–012, 021–022, 029 |
+| POC-Q05 : AR locale et GPS | 008–012, 022 |
+| POC-Q06 : rayon limité | 004, 012, 020 |
+| POC-Q07 : sol seul | 009, 012, 021–022 |
+| POC-Q08 : aucun autre élément environnemental | 004, 021, 029 |
+| POC-Q09 : prédéfini aléatoire | 019–020 |
+| POC-Q10 : observation sans interaction | 019, 025, 029 |
+| POC-Q11 : réinitialisation | 002, 023, 029 |
+| POC-Q12 : arrière-plan avec autre application | 002, 007, 013, 022–023, 029 |
+| POC-Q13 : solo | 005, 025, 029 |
+| POC-Q14 : Internet par tout réseau approprié | 005, 024, 028–029 |
+| POC-Q15 : caméra + animal | 008, 015, 025 |
+| POC-Q16 : téléphone cible | 001, 006, 026, 028–029 |
+| POC-Q17 : cinq critères de réussite | 004, 029–030 |
+
+| Critère de réussite | Tickets de réalisation | Validation finale |
+| --- | --- | --- |
+| POC-V01 : présence crédible | 009, 011–012, 015, 020–021 | 029–030 |
+| POC-V02 : animations naturelles | 016–019 | 029–030 |
+| POC-V03 : promenade de dix minutes | 004, 012–013, 020, 022, 026 | 029–030 |
+| POC-V04 : stabilité lors des mouvements de caméra | 008–012, 022 | 029–030 |
+| POC-V05 : fluidité et stabilité | 006–007, 022–027 | 029–030 |
+
+## 7. Registre initial des risques
+
+| Risque | Importance proposée | Réponse |
+| --- | --- | --- |
+| Téléphone incompatible avec une approche AR viable | Critique | Qualifier modèle exact et alternatives (001, 005), sans changement d'appareil automatique. |
+| Arrière-plan non réalisable selon attentes | Critique | Contrat d'états et preuve matérielle tôt (002, 007, 013). |
+| Repères GPS et AR incohérents, surtout en intérieur | Critique | Mesurer, arbitrer, vérifier la boucle verticale (004, 008–012, 022). |
+| Modèle de grande qualité trop coûteux ou mal animé | Élevée | Brief, licence, acquisition contrôlée et mesure (003, 014–019, 026). |
+| Sol seul insuffisant pour la crédibilité | Élevée | Limites acceptables, essais sans extension implicite des collisions (004, 009, 021–022). |
+| Glissement, transitions incohérentes ou suivi artificiel | Élevée | Coupler animations et mouvement dans les contrats et la recette (004, 017–020). |
+| Performances, chauffe, batterie | Élevée | Mesures dès les premières preuves et optimisation sur appareil (006, 026). |
+| Fuite GPS/caméra/secrets ou asset non redistribuable | Élevée | Minimisation et droits vérifiés (007, 010, 014, 027–029). |
+| Dépendance réseau local | Élevée | Tester réseau mobile et Wi-Fi, pas de LAN obligatoire (005, 024, 028–029). |
+| Dérive du périmètre ou validation uniquement simulée | Élevée | Traçabilité, preuve réelle, décision PO (004, 027–030). |
+
+## 8. Règles de gestion
+
+- Source de vérité : ce fichier pour le travail POC, POC.md pour le cadrage propriétaire, CONCEPTION.md pour la vision. IDs stables. Une future issue GitHub éventuelle référence l'ID sans créer une seconde source de vérité.
+- Statuts : À faire, À arbitrer, Prêt, En cours, Bloqué, En validation, Terminé, Reporté, Abandonné. Tous les tickets initialisés À faire ; une question ouverte n'autorise pas une décision autonome.
+- **Definition of Ready :** objectif et périmètre clairs, dépendances levées ou tâche explicitement bornée pour les lever, critères compréhensibles, risque identifié, autorisation adéquate. Une étude peut être prête sans connaître sa conclusion.
+- **Definition of Done :** critères satisfaits ou écarts explicitement acceptés par le PO ; preuves et tests adaptés (dont appareil réel si requis), pas de régression critique non traitée, documentation actualisée, commit/artefact traçable, confidentialité/licences respectées. Pour un arbitrage, décision datée ; pour un spike, résultat documenté même négatif. Aucun « terminé » sur seule déclaration.
+- Gestion du changement : ajouter les items au fil de l'eau avec ID inédit, objectif, priorité, dépendances et critères ; reclasser en conservant l'historique. Une priorité peut évoluer ; un ticket différé ne change pas le cadrage sans accord du propriétaire.
+- Recette : la promenade de dix minutes est un critère retenu par le propriétaire ; autres seuils quantifiés (FPS, dérive, latence, autonomie, chauffe) restent à convenir. Ne pas transformer les suggestions d'experts en contraintes définitives.
+- Estimations : pas de charge, coût ou calendrier arbitraire. Estimer après J0 et réviser après J1.
+
+## 9. Journal
+
+| Date | Modification | Statut |
+| --- | --- | --- |
+| 2026-12-09 | Initialisation : 33 tickets détaillés, priorités proposées, dépendances, critères d'acceptation, jalons, risques et traçabilité. | Proposition évolutive, aucun développement lancé. |
