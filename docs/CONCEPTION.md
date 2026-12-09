@@ -90,7 +90,7 @@ Aucun moteur, serveur, fournisseur, méthode de géolocalisation ou architecture
 
 ## 4 bis. Premier POC
 
-Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
+Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Arbitrage ultérieur du 9 décembre : le POC fonctionne uniquement au premier plan, sur Google Pixel 8a prévu ; développements autorisés avant réception, validation physique différée. L'arrière-plan de Q11 reste dans la vision cible. Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
 
 ## 5. Journal des décisions
 
@@ -101,8 +101,8 @@ Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétair
 | 2026-12-09 | Propositions AP-F01 à AP-F09 et questions AP-T01 à AP-T06 consignées. | État initial, avant questionnaire |
 | 2026-12-09 | Questionnaire Q01 à Q18 : 13 orientations retenues à date et 5 réponses reportées ; Android seul en priorité, première version axée sur un compagnon 3D autonome et crédible. | Cadrage courant révisable ; aucune technologie ni implémentation validée |
 | 2026-12-09 | Le propriétaire précise que ses réponses reflètent ses préférences du jour et peuvent évoluer dans le temps. | Règle de gestion du cadrage : versionner les changements et ne pas figer les réponses |
-
 | 2026-12-09 | Questionnaire du premier POC : 17 orientations révisables, dont la précision de connectivité (Wi-Fi, réseau mobile ou autre). | Périmètre de preuve de concept documenté séparément ; aucune technologie ni réalisation engagée. |
+| 2026-12-09 | POC : Pixel 8a prévu, développement autorisé avant réception, premier plan uniquement. | Décisions POC révisables ; vision cible inchangée. |
 
 ## 6. Méthode de collaboration
 
