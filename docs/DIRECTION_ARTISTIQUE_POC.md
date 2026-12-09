@@ -11,7 +11,20 @@
 - Référence d'ambiance : les Noiraudes (Susuwatari) des films de Miyazaki. Concevoir une créature originale, et non reproduire un personnage ou un asset de ces films.
 - Objectif : réduire les degrés de liberté d'animation tout en conservant la qualité visuelle attendue en AR. Le modèle final n'est pas encore réalisé.
 
-## Recommandations de conception, non arbitrées
+## Maquette retenue par le propriétaire — 9 décembre 2026
+
+La planche « Boule de poils – Style minimaliste / Réaliste doux · Léger · Performant », générée lors de la discussion puis approuvée par le propriétaire, est la référence artistique actuelle du POC. La description ci-dessous consigne la référence visuelle ; le fichier image lui-même n'est pas encore versé au dépôt.
+
+- Compagnon unique de couleur noire / anthracite, corps très rond légèrement aplati au contact du sol, silhouette sans pieds, oreilles ni queue.
+- Pelage doux, visible, dense et légèrement ébouriffé ; rendu 3D réaliste doux, à simplifier techniquement sans perdre l'effet de fourrure.
+- Deux grands yeux expressifs aux blancs crème et iris bruns foncés, reflets discrets, sans nez ni bouche visible sur la maquette retenue.
+- Aucun effet lumineux magique, aucun appendice, aucun accessoire nécessaire.
+- Les vues face, profil et dos doivent conserver la même morphologie. Les autres couleurs présentées sur la planche restent des exemples, non des variantes à produire pour le POC.
+- Les six intentions d'animation de la planche sont retenues : respiration, clignement, rebonds normaux et rapides, tassement au repos, aplatissement au repos profond.
+
+Les mentions de 1 000–2 000 triangles, textures 1K, mémoire GPU ≤ 10 Mo et ≥ 60 FPS figurant dans l'image sont uniquement des indications illustratives. Elles ne constituent ni un budget technique approuvé ni des performances démontrées. Le choix du moteur, de la technique de pelage, les budgets de rendu et les seuils de recette restent à instruire et mesurer sur Pixel 8a.
+
+## Recommandations de conception et contraintes de réalisation
 
 Silhouette ronde légèrement irrégulière par le pelage, yeux expressifs simples, déformation souple à l'impulsion et à la réception. Privilégier la simplicité du rig ; rechercher un effet de fourrure crédible sans présumer d'une simulation physique complexe. La technique de rendu du pelage devra être qualifiée sur le Pixel 8a. Ne pas confondre simplification de la morphologie et diminution de la qualité graphique.
 
@@ -24,10 +37,10 @@ Silhouette ronde légèrement irrégulière par le pelage, yeux expressifs simpl
 | Assise | Corps légèrement tassé au sol |
 | Coucher | Posture plus aplatie, de repos |
 
-La locomotion par rebonds est décidée ; les autres équivalences et détails d'animation restent à préciser. Ne pas réintroduire de pattes, oreilles ni queue dans le modèle.
+Les six intentions et leur adaptation à la morphologie sont retenues à date par l'approbation de la maquette ; les paramètres précis, rythmes et transitions restent à définir. Ne pas réintroduire de pattes, oreilles ni queue dans le modèle.
 
 ## Questions restantes
 
-Couleur, taille physique, longueur et aspect des poils, forme des yeux, présence éventuelle d'une bouche, amplitude et rythme des rebonds, poses de repos, budget et provenance/licences des assets. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
+Taille physique, longueur exacte des poils et détails du rendu, amplitude et rythme des rebonds, paramètres des deux poses de repos, coût et provenance/licences des assets. La palette noire, le réalisme doux et le visage simple sont retenus pour ce POC, sans préjuger des choix du produit final. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
 
-AP-POC-003 : en cours, direction de la créature acquise, brief détaillé à compléter. AP-POC-004 définira les paramètres de déplacement et de recette ; AP-POC-005 instruira les choix techniques.
+AP-POC-003 : maquette et direction artistique approuvées ; le ticket reste en cours pour les critères encore ouverts (taille physique, coût et licences). Ne pas bloquer la préparation de AP-POC-004 sur les détails d'implémentation du pelage. AP-POC-004 définira les paramètres de déplacement et de recette ; AP-POC-005 instruira les choix techniques.
