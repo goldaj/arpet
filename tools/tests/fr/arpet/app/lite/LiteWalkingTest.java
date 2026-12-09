@@ -56,19 +56,21 @@ public final class LiteWalkingTest {
         o=new StepOdometer();
         var s=world.step(0,ORIGIN,new Vec2(0,-1.25),true);
         check(s.visible(),"spawn");
-        boolean catchup=false;int visibleFrames=0;double max=0;long now=1000*MS;
+        boolean catchup=false;int withinRadius=0;double max=0;long now=1000*MS;
         for(int i=0;i<1200;i++){
             now+=50*MS;
             if(i%10==0)o.accept(now,now,NORTH);
             Vec2 owner=o.position(now);
             s=world.step(.05,owner,null,true);
             if(s.state()==PetController.State.CATCH_UP)catchup=true;
-            max=Math.max(max,s.position().distance(owner));if(s.visible()){visibleFrames++;check(s.position().distance(owner)<=2.00001&&s.position().distance(owner)>=.89999,"visible outside annulus");}
+            max=Math.max(max,s.position().distance(owner));if(s.position().distance(owner)<=2.00001)withinRadius++;
+            if(s.position().distance(owner)>2)check(s.visible(),"pet hidden beyond radius");
+            if(s.visible())check(s.position().distance(owner)>=.89999,"visible inside personal space");
         }
         check(catchup,"shared follow rules not exercised");
-        check(visibleFrames>600,"pet hidden too often during nominal walking: "+visibleFrames);
+        check(withinRadius>1000,"too often beyond target during nominal walking: "+withinRadius);
         check(max<2.8,"simulation diverged: "+max);
-        System.out.printf("Walking: %d/1200 frames in visible annulus, max estimated separation %.2f m%n",visibleFrames,max);
+        System.out.printf("Walking: %d/1200 frames within radius, max estimated separation %.2f m%n",withinRadius,max);
         Vec2 stopped=o.position(now+1000*MS);
         for(int i=0;i<120;i++)s=world.step(.05,stopped,null,true);
         check(s.state()!=PetController.State.CATCH_UP,"never released after walking stopped");

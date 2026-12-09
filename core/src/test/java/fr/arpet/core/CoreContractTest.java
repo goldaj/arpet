@@ -41,7 +41,7 @@ public final class CoreContractTest {
         });
         test("walking for ten simulated minutes",()->{
             var p=newPet();double max=0;for(int i=0;i<6000;i++){
-                var owner=new Vec2(i*.12,0);var s=p.tick(.1,owner,FLAT);max=Math.max(max,s.position().distance(owner));if(s.visible())check(s.position().distance(owner)<=2.00001&&s.position().distance(owner)>=.89999,"visible outside annulus");
+                var owner=new Vec2(i*.12,0);var s=p.tick(.1,owner,FLAT);max=Math.max(max,s.position().distance(owner));if(s.visible())check(s.position().distance(owner)>=.89999,"visible inside personal space");
             }check(max<3.2,"simulated recovery range "+max);
         });
         test("unreliable ground freezes time and position",()->{
@@ -90,16 +90,16 @@ public final class CoreContractTest {
             }
             check(previous>=.9,"never escaped");
         });
-        test("strict visible 2 m range and recover without teleport",()->{
+        test("visible beyond 2 m during catch-up, recover without teleport",()->{
             var p=newPet();Vec2 old=p.position(),owner=old.plus(new Vec2(4,0));
-            var s=p.tick(.1,owner,FLAT);check(!s.visible(),"visible outside radius");
+            var s=p.tick(.1,owner,FLAT);check(s.visible(),"pet must stay visible beyond 2 m");
             check(s.position().distance(old)<=PetTuning.FAST_SPEED*.1+1e-6,"teleport");
             boolean returned=false;
-            for(int i=0;i<50;i++){s=p.tick(.1,owner,FLAT);if(s.visible()){check(s.position().distance(owner)<=2.00001,"radius");returned=true;}}
+            for(int i=0;i<50;i++){s=p.tick(.1,owner,FLAT);if(s.position().distance(owner)<=2.00001)returned=true;check(s.visible(),"hidden while catching up");}
             check(returned,"no recovery");
         });
         test("slower hop timing and smaller wandering excursions",()->{
-            check(PetTuning.NORMAL_PERIOD>=.9&&PetTuning.FAST_PERIOD>=.65,"rapid hops");
+            check(PetTuning.NORMAL_PERIOD>=.9&&PetTuning.FAST_PERIOD>=.7,"rapid hops");
             check(PetTuning.NORMAL_SPEED<=.5&&PetTuning.WANDER_MAX_DISTANCE<=.8,"wandering too fast");
         });
         test("GPS freshness and privacy",()->{

@@ -124,7 +124,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 };
                 boolean onScreen=LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation());
                 double d=snapshot.position().distance(owner);
-                String detail=!snapshot.visible()?state+(d<PetTuning.PERSONAL_SPACE?" · retrait":" · retour dans la zone"):(onScreen?state:state+" · "+direction(snapshot.position()));
+                String detail=!snapshot.visible()?state+" · retrait de ta zone personnelle":(onScreen?state:state+" · "+direction(snapshot.position()));
+                if(d>PetTuning.RADIUS)detail+=" · retour vers 2 m";
                 String vision=!visualEnabled?"désactivée":(visualUnavailable!=null?visualUnavailable:(visual.reliable()?visual.inliers()+" repères":"pas seuls (repères insuffisants)"));
                 status(String.format(java.util.Locale.FRANCE,
                     "%s · %.1f m / 2 m (estimés)\n%s : %d pas · %.1f m estimés\nVision : %s",
