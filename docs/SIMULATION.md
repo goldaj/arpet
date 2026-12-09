@@ -1,0 +1,29 @@
+# Livrable de test sans ARCore
+
+9 décembre 2026. Décision : une variante de diagnostic Android pour les tests avant réception du Pixel 8a. Ce n'est pas une nouvelle fonctionnalité du produit AR.
+
+## Installation
+
+Dans l'onglet Actions, ouvrir une exécution réussie et télécharger l'artefact `arpet-simulation`. Extraire `arpet-simulation.apk` et l'installer sur le téléphone. Autoriser ponctuellement l'installation d'applications provenant de la source utilisée si Android le demande. Le package `fr.arpet.app.simulation` est distinct de `fr.arpet.app` et ne requiert ni ARCore ni caméra. Android 8 ou supérieur et OpenGL ES 2 sont nécessaires. La compatibilité et le lancement sur le Redmi restent à vérifier réellement. Si la signature debug change entre deux builds, désinstaller uniquement l'ancien livrable de test avant réinstallation.
+
+## Commandes
+
+- **Autonome** : les quatre états et distances sont ceux du module core.
+- **Marcher / Arrêter** : déplacement du propriétaire synthétique à 1,2 m/s ; **+3,5 m** : déplacement instantané synthétique pour provoquer le rattrapage.
+- **Vue large / Gros plan** : observer le périmètre autour du propriétaire (cercles 0,7 / 1,5 / 2 / 2,5 / 3 m) ou inspecter le compagnon de près. Glisser horizontalement pour tourner la vue ; curseur de distance.
+- **Perdre sol / Rétablir sol** : masquer et suspendre le compagnon lorsque le sol n'est pas exploitable.
+- **Sélecteur d'animations** : six aperçus paramétriques sur place, avec le même PetPose et PetRenderer que la version AR. L'aperçu ne modifie pas l'état autonome ; revenir à Autonome pour tester les transitions réelles.
+- **GPS réel** : autorisation facultative, précision et fraîcheur affichées, sans coordonnées, réseau applicatif, ni sauvegarde.
+- **Réinitialiser** : remettre le monde synthétique à zéro.
+- Indicateurs : état, distance, cadence approximative des callbacks GL. Cette cadence n'est pas une mesure de temps GPU ni une performance ARCore.
+
+## Checklist Redmi
+
+1. Installer et lancer sans demande ARCore, vérifier l'apparition et les yeux/poils.
+2. Observer les six aperçus, tourner et changer la distance de la caméra.
+3. En mode Autonome, marcher, s'arrêter, provoquer le rattrapage et observer les distances en vue large.
+4. Perdre/rétablir le sol et vérifier suspension/reprise. Mettre l'application en arrière-plan puis revenir ; aucun temps de simulation ne doit progresser pendant la pause.
+5. Activer ou refuser le GPS ; l'expérience doit continuer. Relever uniquement précision et statut.
+6. Relever anomalies visuelles, fluidité et chauffe. Ne pas considérer les chiffres comme validation sur Pixel.
+
+Les boutons et le sol virtuel sont uniquement dans la variante de test. L'avatar actuel est le candidat procédural, pas la réalisation finale du brief. Aucun résultat de test sur téléphone n'est présumé.

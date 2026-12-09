@@ -12,3 +12,5 @@ local.properties
 .env
 .env.*
 .DS_Store
+
+/dist/

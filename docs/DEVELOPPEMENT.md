@@ -23,6 +23,12 @@
 - [Exécution corrigée](https://github.com/goldaj/arpet/actions/runs/48339171733), commit 07d505bb : 16 contrats JVM réussis, dont dix minutes de déplacement simulé, hystérésis, absence de sol, pause/reprise, réinitialisation et confidentialité GPS. Configuration SDK corrigée avec setup-android v4. L'état de compilation Android est à vérifier dans la CI ; ne pas déduire un APK de la présence du workflow.
 - Aucun SDK Android disponible dans l'environnement local de cette session ; aucun essai d'émulateur ni téléphone réalisé. Les vérifications CI sont rattachées à leurs commits.
 
+- [Build AR initial réussi](https://github.com/goldaj/arpet/actions/runs/48340035702), commit `900b16c` : tests, lint, compilation, artefact debug. Cela ne démontre ni fonctionnement sur téléphone ni qualité artistique.
+
+## Variantes installables
+
+Le propriétaire a demandé deux APK, dont un utilisable sur un appareil non certifié ARCore. Gradle isole maintenant `ar` et `simulation` : les classes AR et la dépendance ARCore sont exclusives à `ar` ; `core`, le rendu OpenGL et l'adaptateur GPS sont partagés. La simulation possède son propre package, un sol synthétique et des commandes de recette. [Mode d'emploi](SIMULATION.md). Les résultats de CI des deux variantes doivent être vérifiés avant de déclarer les APK disponibles.
+
 ## Risques et travaux suivants
 
 1. Confirmer build Android/lint, corriger tout échec, produire et installer l'artefact debug. L'absence de téléphone n'empêche pas les travaux logiciels mais interdit une validation réelle.

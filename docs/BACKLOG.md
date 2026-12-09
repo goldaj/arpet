@@ -56,7 +56,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | Terminé (cadrage) |
 | AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | En cours (comportements validés ; recette technique à compléter) |
 | AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-003, AP-POC-004 (cadrage fonctionnel suffisant pour étude) | En validation (ADR proposée, implémentation initiale) |
-| AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | En validation (socle, build/installation à vérifier) |
+| AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | En validation (build AR initial réussi ; installation réelle et variante test à vérifier) |
 | AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-006 | En validation (cycle de vie implémenté, tests Android ouverts) |
 | AP-POC-008 | P0 | AR | Story technique | [Afficher la caméra et suivre sa pose](#ap-poc-008) | AP-POC-007 | En validation (caméra/pose implémentées) |
 | AP-POC-009 | P0 | AR | Story technique | [Détecter le sol](#ap-poc-009) | AP-POC-008 | En validation (plans et heuristique sol à éprouver) |
@@ -77,13 +77,13 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | AP-POC-024 | P1 | Réseau | Story / recette | [Garantir la compatibilité Wi-Fi et réseau mobile](#ap-poc-024) | AP-POC-006, AP-POC-010 | En validation (sans serveur applicatif ni LAN) |
 | AP-POC-025 | P1 | UX / Accessibilité | Story | [Livrer une expérience caméra-animal minimale](#ap-poc-025) | AP-POC-007, AP-POC-022, AP-POC-023, AP-POC-024 | En validation (caméra et messages indispensables) |
 | AP-POC-026 | P1 | Performance | Enabler / recette | [Optimiser fluidité et stabilité](#ap-poc-026) | AP-POC-006, AP-POC-021, AP-POC-022, AP-POC-024, AP-POC-025 | En cours (diagnostics de cadence, mesures réelles ouvertes) |
-| AP-POC-027 | P1 | QA / DevOps | Enabler | [Consolider la non-régression](#ap-poc-027) | AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 | En cours (16 contrats JVM réussis, non-régression Android ouverte) |
-| AP-POC-028 | P1 | DevOps / Livraison | Story | [Préparer un livrable Android installable](#ap-poc-028) | AP-POC-026, AP-POC-027 | En cours (CI et artefact debug prévus) |
+| AP-POC-027 | P1 | QA / DevOps | Enabler | [Consolider la non-régression](#ap-poc-027) | AP-POC-019, AP-POC-020, AP-POC-022, AP-POC-023, AP-POC-024, AP-POC-025 | En cours (contrats JVM et CI des deux variantes, recette Android ouverte) |
+| AP-POC-028 | P1 | DevOps / Livraison | Story | [Préparer un livrable Android installable](#ap-poc-028) | AP-POC-026, AP-POC-027 | En cours (build AR initial réussi, deux variantes et contrôle CI) |
 | AP-POC-029 | P1 | QA terrain | Recette | [Réaliser la recette terrain](#ap-poc-029) | AP-POC-028 | À faire |
 | AP-POC-030 | P1 | Produit / QA | Jalon | [Statuer sur la réussite du POC](#ap-poc-030) | AP-POC-029 | À faire |
 | AP-POC-031 | P2 | 3D / Animation | Amélioration | [Raffiner les microvariations visuelles](#ap-poc-031) | AP-POC-030 | À faire |
 | AP-POC-032 | P2 | QA terrain | Étude | [Étendre les essais d'endurance](#ap-poc-032) | AP-POC-030 | À faire |
-| AP-POC-033 | P2 | QA / Outillage | Amélioration | [Faciliter le diagnostic local](#ap-poc-033) | AP-POC-027 | À faire |
+| AP-POC-033 | P2 | QA / Outillage | Amélioration | [Faciliter le diagnostic local](#ap-poc-033) | AP-POC-027 | En cours (simulateur de test isolé) |
 
 ## 5. Détail des éléments
 
@@ -485,7 +485,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-033
 
-**Faciliter le diagnostic local** — P2 · QA / Outillage · Amélioration · À faire
+**Faciliter le diagnostic local** — P2 · QA / Outillage · Amélioration · En cours (simulateur de test isolé)
 
 **Dépendances :** AP-POC-027 (autorisation de la phase toujours requise).
 
@@ -564,3 +564,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | Maquette confirmée, diamètre doublé à 24 cm, rayon 3 m conservé ; quatre états, distances et priorités de comportement validés. Critères des tickets liés alignés. | 003 terminé (arbitrage artistique), 004 en validation pour recette technique, 005 prêt pour étude ; aucune implémentation réalisée. |
 | 2026-12-09 | Validation du personnage à 24 cm (doublement de la taille seule), des quatre comportements et des règles de distance. Ajout des scénarios QA proposés dans POC.md. | 003 terminé pour le cadrage ; 004 en cours (contrat de recette à compléter) ; 005 prêt pour étude ; 014 conserve coût/licences. 001 reste en validation physique différée. |
 | 2026-12-09 | Première implémentation modulaire sur `feat/poc-foundation` : ADR-001, modules Java et Android, six animations procédurales, ancrage local/GPS, cycle premier plan, tests et CI. | 16 contrats JVM réussis sur le commit `07d505b` ; compilation Android et recette réelle à confirmer. Statuts reflètent le travail sur la branche ; aucun ticket de preuve matérielle clôturé. |
+| 2026-12-09 | Demande propriétaire : deux APK. Variante ARCore et variante simulation sans ARCore, source sets séparés, même moteur de comportement et rendu, commandes de recette, tests et CI de packaging. | 006/027/028/033 enrichis ; aucune validation matérielle acquise. |

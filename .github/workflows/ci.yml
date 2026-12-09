@@ -31,9 +31,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug
+      - run: gradle --no-daemon :core:check :app:lintArDebug :app:lintSimulationDebug :app:assembleArDebug :app:assembleSimulationDebug
+      - name: Verify and package both APKs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/ar/debug/app-ar-debug.apk dist/arpet-debug.apk
+          cp app/build/outputs/apk/simulation/debug/app-simulation-debug.apk dist/arpet-simulation.apk
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$build_tools/apksigner" verify dist/arpet-debug.apk
+          "$build_tools/apksigner" verify dist/arpet-simulation.apk
+          "$build_tools/aapt" dump badging dist/arpet-debug.apk > /tmp/ar-badging.txt
+          "$build_tools/aapt" dump badging dist/arpet-simulation.apk > /tmp/sim-badging.txt
+          grep -F "package: name='fr.arpet.app'" /tmp/ar-badging.txt
+          grep -F "package: name='fr.arpet.app.simulation'" /tmp/sim-badging.txt
+          grep -F "uses-feature: name='android.hardware.camera.ar'" /tmp/ar-badging.txt
+          if grep -F "android.hardware.camera.ar" /tmp/sim-badging.txt; then
+            echo "Simulation must not require AR hardware"; exit 1
+          fi
+          if grep -F "android.permission.CAMERA" /tmp/sim-badging.txt; then
+            echo "Simulation must not request the camera"; exit 1
+          fi
+          unzip -Z1 dist/arpet-simulation.apk > /tmp/sim-apk-entries.txt
+          if grep -i 'arcore_sdk' /tmp/sim-apk-entries.txt; then
+            echo "ARCore native code leaked into simulation"; exit 1
+          fi
+          sha256sum dist/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: arpet-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/arpet-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arpet-simulation
+          path: dist/arpet-simulation.apk
           if-no-files-found: error

@@ -35,9 +35,11 @@ Branche de travail : `feat/poc-foundation` ; intégration : `develop` ; référe
 
 - JDK 17, Android SDK 35 / build-tools 35.0.0, Gradle 8.11.1, AGP 8.9.2, ARCore 1.48.0. Versions initiales figées dans le projet ; pas de wrapper binaire versionné à ce stade. Android Studio peut importer les fichiers Gradle.
 - Tests JVM sans Android SDK : `bash tools/check-core.sh`.
-- Build avec Gradle installé : `gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug`.
-- Si build réussi : `adb install -r app/build/outputs/apk/debug/app-debug.apk` sur appareil compatible avec Services Google Play pour la RA. Le debug APK n'est pas une release.
-- GitHub Actions exécute les tests et le build Android ; un artefact debug est publié uniquement si la tâche réussit.
+- Build : `gradle --no-daemon :core:check :app:lintArDebug :app:lintSimulationDebug :app:assembleArDebug :app:assembleSimulationDebug`.
+- Version AR : `app/build/outputs/apk/ar/debug/app-ar-debug.apk`, package `fr.arpet.app`, ARCore obligatoire.
+- Version Test : `app/build/outputs/apk/simulation/debug/app-simulation-debug.apk`, package `fr.arpet.app.simulation`, **aucun ARCore ni permission caméra**. Le rendu et le comportement partagent les mêmes classes que la version AR. Contrôles de simulation, inspection visuelle et GPS facultatif ; aucun suivi spatial réel.
+- GitHub Actions vérifie les signatures debug, les manifestes et l'absence de bibliothèque native ARCore dans la simulation, puis publie deux artefacts séparés : `arpet-debug` et `arpet-simulation` (ZIP contenant chacun un APK). Les builds debug ne sont pas des releases ; une clé debug différente peut nécessiter la désinstallation d'une ancienne version.
+- [Mode d'emploi du livrable Test](docs/SIMULATION.md).
 
 La localisation GPS n'est utilisée que comme contexte local et diagnostic de disponibilité ; la position relative de l'animal vient d'ARCore. Pas de compte, serveur, stockage des positions, service d'arrière-plan, achat ou clé API applicative. Le sol est estimé via des surfaces horizontales détectées : il faudra éprouver la distinction sol/table, les transitions et la continuité réelle.
 

@@ -3,6 +3,7 @@ package fr.arpet.app.simulation;
 import fr.arpet.core.Ground;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
+import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.Random;
 
@@ -41,7 +42,7 @@ final class SimulationWorld {
             default -> PetController.State.IDLE;
         };
         double age=preview==Preview.BLINK?previewTime%1.5:previewTime;
-        double period=preview==Preview.FAST_HOP?.32:.48;
+        double period=preview==Preview.FAST_HOP?PetTuning.FAST_PERIOD:PetTuning.NORMAL_PERIOD;
         return new PetController.Snapshot(new Vec2(0,0),state,0,age,(previewTime/period)%1,moving,deep,floor);
     }
     PetPose pose(PetController.Snapshot snapshot){return PetPose.from(snapshot);}

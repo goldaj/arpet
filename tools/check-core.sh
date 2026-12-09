@@ -5,3 +5,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 find core/src/main/java core/src/test/java -name '*.java' -print0 | xargs -0 javac --release 17 -d "$tmp"
 java -cp "$tmp" fr.arpet.core.CoreContractTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/simulation/java/fr/arpet/app/simulation/SimulationWorld.java \
+  tools/tests/fr/arpet/app/simulation/SimulationWorldTest.java
+java -cp "$tmp" fr.arpet.app.simulation.SimulationWorldTest
