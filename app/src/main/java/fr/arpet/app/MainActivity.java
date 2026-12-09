@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -26,7 +27,7 @@ public final class MainActivity extends Activity {
     private ArRenderer renderer;
     private ForegroundLocation location;
     private Session session;
-    private boolean foreground, running, installRequested, permissionRequested;
+    private boolean foreground, running, installRequested, permissionRequested, locationRequested;
     private String lastStatus = "";
     private int generation;
 
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity {
         surface.setPreserveEGLContextOnPause(true);
         location = new ForegroundLocation(this);
         renderer = new ArRenderer(() -> getWindowManager().getDefaultDisplay().getRotation(),
+            location::latest, SystemClock::elapsedRealtime,
             message -> runOnUiThread(() -> { if (foreground) show(message); }));
         surface.setRenderer(renderer);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
@@ -56,7 +58,8 @@ public final class MainActivity extends Activity {
         root.addView(status,params); setContentView(root);
         show("Initialisation de la réalité augmentée…");
         status.setOnClickListener(v -> {
-            if (!foreground || running) return;
+            if (!foreground || (running && !lastStatus.startsWith("Suivi interrompu"))) return;
+            if(running) { stopSession(); disposeSession(); }
             permissionRequested = false;
             startIfReady();
         });
@@ -79,11 +82,16 @@ public final class MainActivity extends Activity {
         if (!granted(Manifest.permission.CAMERA)) {
             show("Autorisation caméra nécessaire. Touchez pour réessayer.");
             if (!permissionRequested) {
-                permissionRequested=true;
+                permissionRequested=true; locationRequested=true;
                 requestPermissions(new String[]{Manifest.permission.CAMERA,
                     Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},
                     REQUEST_PERMISSIONS);
             }
+            return;
+        }
+        if (!locationRequested && !granted(Manifest.permission.ACCESS_COARSE_LOCATION) && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            locationRequested=true;
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},REQUEST_PERMISSIONS);
             return;
         }
         try {
@@ -114,14 +122,14 @@ public final class MainActivity extends Activity {
                 renderer.attach(session);
             }
             session.resume();
+            running=true;
             renderer.begin();
             surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
             surface.onResume();
-            running=true;
             location.start();
             show("Orientez doucement le téléphone vers un sol éclairé.");
         } catch (UnavailableException | CameraNotAvailableException | RuntimeException e) {
-            stopSession();
+            stopSession(); disposeSession();
             show("Réalité augmentée indisponible. Touchez pour réessayer.");
         }
     }
@@ -142,9 +150,11 @@ public final class MainActivity extends Activity {
         foreground=false; generation++;
         stopSession(); super.onPause();
     }
-    @Override protected void onDestroy() {
-        stopSession();
+    private void disposeSession() {
         if(session!=null) { renderer.release(); session.close(); session=null; }
+    }
+    @Override protected void onDestroy() {
+        stopSession(); disposeSession();
         super.onDestroy();
     }
 }

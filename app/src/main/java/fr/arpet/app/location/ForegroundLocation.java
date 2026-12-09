@@ -30,7 +30,7 @@ public final class ForegroundLocation implements LocationListener {
     }
     private void subscribe(String provider) {
         try {
-            if(manager.isProviderEnabled(provider))
+            if(manager.getAllProviders().contains(provider))
                 manager.requestLocationUpdates(provider,1000L,0.5f,this,Looper.getMainLooper());
         } catch(SecurityException|IllegalArgumentException ignored) { /* unavailable, AR can still work locally */ }
     }

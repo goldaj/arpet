@@ -50,7 +50,7 @@ public final class PetController {
         age += dt;
         double distance = position.distance(owner);
         if (distance >= PetTuning.CATCH_AT && state != State.CATCH_UP) {
-            state = State.CATCH_UP; destination = null; phase = 0;
+            state = State.CATCH_UP; destination = null; phase = 0; deepRest = false;
         } else if (state == State.CATCH_UP && distance <= PetTuning.RELEASE_AT) idle();
         moving = false;
         if (state == State.CATCH_UP) {

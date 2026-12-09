@@ -51,6 +51,15 @@ public final class CoreContractTest {
         test("unreliable tracking freezes time",()->{
             var p=newPet();double age=p.snapshot().age();p.tick(10,null,FLAT);near(p.snapshot().age(),age);
         });
+        test("suspension and resume preserve active session",()->{
+            var p=newPet();var before=p.snapshot();p.suspend();check(!p.snapshot().visible(),"visible");
+            check(p.position().equals(before.position()),"position changed");near(p.snapshot().age(),before.age());
+            var resumed=p.tick(0,ORIGIN,FLAT);check(resumed.visible(),"no resume");near(resumed.age(),before.age());
+        });
+        test("GPS context never changes pet simulation",()->{
+            var p=newPet();var before=p.snapshot();var fix=new GeoFix(47,7,5,1000);
+            check(fix.usable(1001,100,10),"fix");check(p.snapshot().equals(before),"GPS moved pet");
+        });
         test("resume delta capped",()->{var p=newPet();double age=p.snapshot().age();p.tick(99,ORIGIN,FLAT);near(p.snapshot().age()-age,.1);});
         test("do not step across unsupported segment",()->{
             Ground g=q->q.x()<0;check(!g.supportsSegment(new Vec2(-.2,0),new Vec2(.2,0)),"crossed");
