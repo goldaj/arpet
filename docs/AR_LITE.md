@@ -1,14 +1,14 @@
 # AR Lite — mode expérimental pour appareil non certifié ARCore
 
-Décision du 9 décembre 2026 : réaliser par incréments, sans remplacer ni dégrader l'APK ARCore et sans prétendre valider le POC principal sur l'ancien appareil. Partager l'avatar, le rendu et les comportements existants. V1 : branche `feat/ar-lite-v1` et PR #2. V2 : branche `feat/ar-lite-v2` empilée sur V1, sans modifier son APK de référence.
+Décision du 9 décembre 2026 : réaliser par incréments, sans remplacer ni dégrader l'APK ARCore et sans prétendre valider le POC principal sur l'ancien appareil. Partager l'avatar, le rendu et les comportements existants. V1 : branche `feat/ar-lite-v1` et PR #2. V2 : branche `feat/ar-lite-v2` (PR #3) empilée sur V1. V3 : branche `feat/ar-lite-v3` empilée sur V2. Les APK historiques restent inchangés.
 
 ## Trois étapes de référence
 
 | ID | Étape | Périmètre | État |
 | --- | --- | --- | --- |
 | AP-LITE-001 | V1 | Caméra arrière réelle, orientation Android fusionnée, plan horizontal artificiel et compagnon V2 animé, position du propriétaire fixe | Validé par le propriétaire sur son téléphone |
-| AP-LITE-002 | V2 | Estimation des déplacements, promenade et rattrapage du propriétaire (capteurs, éventuellement contexte GPS) | Implémenté ; CI et recette sur téléphone à confirmer |
-| AP-LITE-003 | V3 | Analyse visuelle et correction de dérive, suivi d'images/points à qualifier | À faire après V2 |
+| AP-LITE-002 | V2 | Estimation des déplacements, promenade et rattrapage du propriétaire (capteurs, éventuellement contexte GPS) | Essayé par le propriétaire ; retours de locomotion repris en V3 (pas d'acceptation V2 globale déclarée) |
+| AP-LITE-003 | V3 | Analyse visuelle et correction de dérive, suivi de points au sol estimé | Implémenté, tests synthétiques passés, recette Redmi à faire |
 
 ## Architecture V1 (historique)
 
@@ -30,11 +30,11 @@ Télécharger l'artefact `arpet-lite-v1` de la CI et extraire l'APK. Trois packa
 4. Observer respiration, clignement, rebonds normaux et repos ; rebond rapide partagé mais non provoqué par marche physique en V1. Vérifier la lisibilité, le sol apparent et les ombres.
 5. Mettre l'application en arrière-plan et vérifier le retour propre, la demande de placement et l'arrêt du flux. Refuser la permission caméra puis réessayer. Noter écran noir, image tournée, artefacts de perspective ou de rendu, chauffe, crashs.
 
-**Limites attendues :** aucune détection réelle du sol ; si l'utilisateur avance ou bouge son centre de caméra, le rendu glisse par rapport au monde réel. Le sol ne s'adapte ni à sa hauteur réelle automatiquement ni au relief. Pas de SLAM, suivi visuel, géolocalisation, mesure de translation, correction de dérive, suivi des pas ou validation de promenade. Les tests JVM vérifient les maths, pas la synchronisation caméra/capteurs ni le fonctionnement matériel. Ces limites concernent V1 ; V2 ajoute l'estimation des déplacements, V3 demeure à faire.
+**Limites attendues :** aucune détection réelle du sol ; si l'utilisateur avance ou bouge son centre de caméra, le rendu glisse par rapport au monde réel. Le sol ne s'adapte ni à sa hauteur réelle automatiquement ni au relief. Pas de SLAM, suivi visuel, géolocalisation, mesure de translation, correction de dérive, suivi des pas ou validation de promenade. Les tests JVM vérifient les maths, pas la synchronisation caméra/capteurs ni le fonctionnement matériel. Ces limites concernent V1 ; V2 ajoute l'estimation des déplacements, V3 ajoute le correcteur visuel décrit ci-dessous.
 
 Références : [Camera preview](https://developer.android.com/media/camera/camera2/camera-preview), [SensorManager](https://developer.android.com/reference/android/hardware/SensorManager), [CameraCharacteristics](https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics), [SurfaceTexture](https://developer.android.com/reference/android/graphics/SurfaceTexture).
 
-## Architecture et recette V2 — après validation de V1
+## Architecture et recette V2 — historique, après validation de V1
 
 Le propriétaire a validé V1 et autorisé V2 le 9 décembre 2026. Il a également demandé de doubler le diamètre du compagnon partagé de 24 à **48 cm**, pelage compris, sans modifier le rayon de 3 m, ni les seuils et vitesses de locomotion. Les trois APK issus de la branche V2 utilisent désormais ce diamètre via PetTuning.DIAMETER ; les anciens APK restent inchangés.
 
@@ -54,6 +54,36 @@ Le propriétaire a validé V1 et autorisé V2 le 9 décembre 2026. Il a égaleme
 5. Pour calibrer le pas, marcher sur 10 m mesurés et diviser 10 par le nombre de pas détectés ; régler la longueur du pas. Observer un retour en sens inverse (se retourner avant de marcher), les erreurs de position et le placement de l'avatar.
 6. Tester refus de permission, pause/reprise et bouton Replacer. Ne pas marcher dans la circulation ni regarder l'écran en continu pendant un déplacement.
 
-Ne pas confondre les tests synthétiques avec la recette V2 réelle. AP-LITE-003 reste à faire après validation V2.
+Ne pas confondre les tests synthétiques avec la recette V2 réelle. Le propriétaire a essayé V2 puis autorisé V3 avec corrections ; aucune acceptation intégrale de V2 n'est présumée.
 
 Références : [capteurs de mouvement et détection de pas](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion), [vecteur de rotation jeu](https://developer.android.com/develop/sensors-and-location/sensors/sensors_position).
+
+## Architecture et recette V3 — retour utilisateur du 9 décembre 2026
+
+**Décisions du propriétaire :** ralentir les rebonds trop rapides et les promenades difficiles à suivre ; éviter les passages sur/à travers le propriétaire ; rayon de promenade autonome ramené de 3 à **2 m**. En déplacement, le compagnon accélère pour anticiper ou corriger un dépassement ; **ne jamais le masquer uniquement parce qu'il dépasse 2 m**. Le diamètre reste 48 cm. Les réglages numériques ci-dessous sont une proposition de réalisation à valider sur téléphone, pas des valeurs supplémentaires arbitrées par le propriétaire.
+
+### Moteur partagé
+
+- `PetTuning` : rayon 2 m, zone privilégiée 0,90–1,65 m ; rattrapage à 1,75 m, anticipé dès 1,45 m lorsque le propriétaire s'éloigne ; retour vers 1,25 m. Promenade normale 0,45 m/s (au lieu de 0,72), période de rebond 0,95 s (au lieu de 0,48). Rattrapage jusqu'à 2,25 m/s, période 0,75 s (au lieu de 0,32). Excursions autonomes d'au plus 0,80 m par destination, pauses de 2,6–5,2 s et repos de 3–8 s.
+- `PersonalSpace` teste toute la trajectoire, pas seulement la destination. Distance minimale centre-à-centre de 0,90 m, compte tenu du gabarit du compagnon ; anticipation de retrait à 1,25 m lorsque le propriétaire approche, avec préférence latérale si possible. Mémoire courte de direction de 0,55 s entre deux pas. En cas de chevauchement déjà subi (par exemple déplacement soudain du propriétaire), retrait progressif et masquage de proximité uniquement tant que le centre est dans la zone d'exclusion. Jamais de masquage à cause du rayon supérieur, jamais de téléportation systématique.
+- Ces règles sont évaluées dans le repère estimé : elles ne garantissent pas une distance métrique ni une collision physique réelle. Le compagnon peut sortir du champ de caméra et, temporairement, dépasser 2 m lorsque le propriétaire avance plus vite que lui ; son rattrapage reste visible si la caméra le cadre et si le suivi/sol sont fiables.
+
+### Correction visuelle locale
+
+- `VisualFrameReader` prélève uniquement l'image réelle, avant dessin du compagnon, via une texture OpenGL de 128×192 pixels convertie en gris. Au plus un prélèvement tous les 140 ms, un calcul à la fois sur un worker dédié (`VisualWorker`), sans file d'attente d'images. Calcul interrompu et données transitoires libérées à la pause/réinitialisation. Aucune sauvegarde ni transmission des images.
+- `GroundFlow` sélectionne des points texturés répartis sur l'image, les apparie entre deux images par comparaison locale, utilise l'orientation capteur et la géométrie du sol supposé pour compenser les rotations, rejette les correspondances ambiguës par contrôle inverse et consensus spatial. Repli si sol uniforme, images trop différentes, mouvement excessif ou données périmées.
+- `VisualOdometry` corrige l'écart de translation entre vision et pas lorsque la mesure est fiable : gain expérimental 82 %, erreur par observation bornée à 0,65 m, correction affichée limitée à 0,80 m/s. Sans mesure fiable, les pas servent de secours ; aucune position absolue, carte, relocalisation persistante, fermeture de boucle ou SLAM. La hauteur du téléphone est supposée constante ; les changements de hauteur, obstacles, motifs répétés et éclairage peuvent fausser l'estimation. Synchronisation et performance matérielles à éprouver.
+- `LiteRenderer` utilise le repère corrigé pour la caméra et le contrôleur. Diagnostic : distance estimée / 2 m, état, pas, nombre de repères visuels fiables ou indication de repli. Interrupteur Correction visuelle pour comparer avec les pas seuls. Pas de nouvelle permission, ni d'ARCore ou GPS.
+
+### Vérification V3 sur le Redmi
+
+1. Installer `arpet-lite-v3.apk` (package identique aux versions Lite précédentes, versionCode 4). Caméra et activité physique facultative comme V2. Si signature debug différente, désinstaller seulement l'ancien Lite.
+2. Sur un sol plat texturé et dégagé, ajuster la hauteur ; rester immobile, observer la vitesse des rebonds et la distance. Viser initialement à environ 1–1,6 m.
+3. Tourner sur place, puis marcher lentement quelques mètres dans une zone sûre en gardant la hauteur du téléphone stable. Observer les repères visuels et comparer la dérive avec correction activée/désactivée ; s'arrêter pour regarder l'écran.
+4. S'approcher du compagnon : il doit préférer s'écarter et ne pas traverser le disque personnel estimé. Vérifier la réaction en cas de contact subi.
+5. S'éloigner du compagnon : il accélère avant 2 m ; si temporairement au-delà, il reste dessiné lorsqu'il est dans le champ et le suivi est fiable, puis revient. Ne pas confondre hors champ, masquage de proximité et perte de suivi.
+6. Tester une surface peu texturée, une interruption d'application et Replacer. Contrôler chauffe, fluidité et stabilité. Noter les éventuelles dérives, sans enregistrer ni partager de coordonnées/images de tiers.
+
+### Preuve logicielle
+
+[CI du commit cd6c615](https://github.com/goldaj/arpet/actions/runs/48415700160) : 50 contrats JVM réussis (20 core, 5 simulation, 4 pelage, 7 V1, 6 V2, 8 V3). Dans le scénario synthétique de marche de 60 s à pas de 0,70 m toutes les 0,50 s, 1 200/1 200 échantillons dans le rayon de 2 m ; séparation maximale 1,48 m. Un autre scénario force un dépassement et vérifie que le compagnon reste visible, revient et ne se téléporte pas. Les images synthétiques testent translation, rotation, points aberrants, absence de texture et correction progressive ; 31 repères cohérents sur le cas de translation. Ce ne sont pas des mesures du Redmi. AP-LITE-003 reste en validation physique ; POC ARCore toujours non validé sur Pixel 8a.

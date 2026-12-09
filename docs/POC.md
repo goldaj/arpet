@@ -17,7 +17,7 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | POC-Q03 | Animations | Six intentions validées : rebonds normaux et rapides, respiration, clignement, tassement et aplatissement au repos. Les rythmes, vitesses et transitions détaillées restent à préciser et tester. |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
-| POC-Q06 | Déplacement | Rayon cible horizontal de 3 m autour de la position physique du propriétaire, indépendamment de l'orientation de la caméra. Zone préférentielle 0,7 à 2 m ; rattrapage dès 2,5 m ; retour au régime normal vers 1,5 m. Voir contrat en section 2 bis. |
+| POC-Q06 | Déplacement | Rayon cible horizontal de 2 m autour de la position physique du propriétaire, indépendamment de l'orientation de la caméra. Zone préférentielle 0,9 à 1,65 m ; rattrapage dès 1,75 m (anticipé dès 1,45 m en marche) ; retour vers 1,25 m. Valeurs proposées pour la recette. Voir contrat en section 2 bis. |
 | POC-Q07 | Compréhension physique | Détection du sol uniquement. |
 | POC-Q08 | Autres éléments du monde réel | Aucun pour le POC. |
 | POC-Q09 | Comportement | Quatre comportements simples prédéfinis : attente, promenade, rattrapage et repos. Sélection aléatoire compatible avec les états ; priorité au suivi du propriétaire. Aucune IA comportementale. |
@@ -32,16 +32,17 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 
 ## 2 bis. Dimensions et comportement du compagnon — AP-POC-004
 
-**Orientations validées par le propriétaire le 9 décembre 2026, révisables.** Diamètre nominal initial proposé : 12 cm, puis 24 cm. Après validation de Lite V1, le propriétaire demande un nouveau doublement : **48 cm au repos, pelage compris**, pour le compagnon partagé. Rayon et règles de déplacement inchangés.
+**Orientations du propriétaire au 9 décembre 2026, révisables.** Diamètre nominal 48 cm au repos, pelage compris ; rayon autonome de 2 m (anciennement 3 m). Après essai Lite V2 : rebonds plus calmes, pas de passage à travers le propriétaire et rattrapage visible si dépassement temporaire. Les autres valeurs de réglage ci-dessous sont proposées pour la recette.
 
 | Paramètre | Valeur de référence actuelle |
 | --- | --- |
 | Diamètre / hauteur approximative au repos | 0,48 m, pelage compris ; dimension du corps au repos, et non hauteur maximale d'un rebond |
-| Rayon cible horizontal | 3,0 m autour de la position physique du propriétaire |
-| Zone de promenade privilégiée | 0,7 à 2,0 m |
-| Déclenchement du rattrapage | À partir de 2,5 m |
-| Retour au comportement normal | Vers 1,5 m |
-| Allures | Petits rebonds normaux et rebonds rapides |
+| Rayon cible horizontal | 2,0 m autour de la position physique du propriétaire |
+| Zone de promenade privilégiée | 0,9 à 1,65 m |
+| Déclenchement du rattrapage | À partir de 1,75 m, anticipé dès 1,45 m si le propriétaire s'éloigne (réglages initiaux) |
+| Retour au comportement normal | Vers 1,25 m (réglage initial) |
+| Espace personnel | 0,90 m entre centres (réglage initial) ; anticiper un retrait si le propriétaire approche |
+| Allures | Rebonds normaux plus calmes, période 0,95 s ; rattrapage 0,75 s (réglages expérimentaux) |
 | Pauses | Variables, de quelques secondes ; durées détaillées non fixées |
 
 Les dimensions sont des références fonctionnelles modifiables ; les tolérances de mesure et de rendu restent à établir. Le rayon est centré sur le propriétaire et non sur la direction de la caméra. Les distances concernent le plan de déplacement local, pas la distance à l'objectif photographique ni la longueur du trajet GPS.
@@ -52,14 +53,14 @@ Les dimensions sont des références fonctionnelles modifiables ; les tolérance
 | --- | --- |
 | Observation / attente | Reste au sol quelques secondes, respire, cligne des yeux et peut tourner son regard vers le propriétaire. |
 | Promenade | Choisit une destination locale aléatoire dans sa zone privilégiée et avance par petits rebonds sur le sol détecté. |
-| Rattrapage | Si le propriétaire s'éloigne ou si la créature atteint le seuil de 2,5 m, interrompt l'attente, le repos ou la promenade ; rebondit plus rapidement vers une cible proche du propriétaire. Retour au régime normal vers 1,5 m. |
+| Rattrapage | Si le propriétaire s'éloigne ou si la créature atteint le seuil de 1,75 m, interrompt l'attente, le repos ou la promenade ; rebondit plus rapidement vers une cible proche du propriétaire. Retour au régime normal vers 1,25 m. |
 | Repos | Parfois, se tasse ou s'aplatit au sol lorsqu'il n'est pas nécessaire de suivre le propriétaire ; reprend ses activités automatiquement. |
 
 Règles validées à date :
 
 - La sélection des comportements est simple et aléatoire dans les états compatibles ; la nécessité de suivre le propriétaire est toujours prioritaire. Pas d'IA, de personnalité évolutive, de mémoire, d'interaction ni de recherche de chemin complexe.
 - Les six animations du [brief artistique](DIRECTION_ARTISTIQUE_POC.md) restent utilisées : respiration et clignement peuvent se superposer aux états compatibles ; deux allures de rebond ; deux poses de repos.
-- Le seuil de rattrapage de 2,5 m et la cible de retour de 1,5 m évitent des changements d'état incessants. Le rayon de 3 m est une limite de planification : un déplacement brusque du propriétaire ou une perte du suivi peut provoquer un dépassement temporaire, sans que cela autorise une promenade volontaire hors du rayon.
+- Rayon de 2 m : limite de promenade autonome et cible à maintenir en déplacement. Rattrapage prioritaire, anticipé si le propriétaire s'éloigne. Un dépassement temporaire est possible ; le compagnon reste visible dans le champ tant que le suivi est fiable, et accélère pour revenir sans téléportation. Le rayon n'est jamais une limite d'affichage.
 - Lorsque le sol ou le suivi spatial n'est pas exploitable, suspendre les déplacements. La stratégie détaillée de masquage, de relocalisation et de réapparition reste à préciser dans AP-POC-022 ; ne pas inventer une position fiable ni recourir à des sauts visibles comme comportement normal.
 - Une rotation du téléphone sans déplacement ne doit pas provoquer de rattrapage ni faire tourner la position de l'animal autour du propriétaire. L'évitement des murs et objets reste hors périmètre.
 - Fonctionnement au premier plan uniquement. Aucun état de comportement ne progresse en arrière-plan pour satisfaire le POC.
@@ -105,7 +106,7 @@ Les cinq critères suivants sont ceux sélectionnés par le propriétaire dans P
 | --- | --- | --- |
 | POC-V01 | L'animal donne réellement l'impression d'être présent. | Évaluer en intérieur et extérieur : fidélité à la maquette, diamètre de 48 cm environ, pelage, contact au sol et déplacement crédible ; tolérances d'occlusion et de traversée d'obstacles à préciser. |
 | POC-V02 | Ses animations paraissent naturelles. | Observer les six animations approuvées, leurs transitions et la cohérence entre rebonds, postures et sol, sans glissement gênant. |
-| POC-V03 | Il accompagne correctement le propriétaire pendant une promenade de 10 minutes. | Essai sur le Pixel 8a cible : rayon 3 m, zone 0,7–2 m, rattrapage dès 2,5 m et fin vers 1,5 m ; observer suivi et reprises sans inventer de tolérance supplémentaire. |
+| POC-V03 | Il accompagne correctement le propriétaire pendant une promenade de 10 minutes. | Essai sur le Pixel 8a cible : rayon 2 m, zone 0,9 à 1,65 m, rattrapage dès 1,75 m et fin vers 1,25 m ; observer suivi et reprises sans inventer de tolérance supplémentaire. |
 | POC-V04 | Le positionnement reste stable lorsque la caméra bouge. | Bouger et tourner le téléphone, revenir vers l'animal ; évaluer dérive, sauts de position et perte de suivi. Seuils et conditions de test à définir. |
 | POC-V05 | L'application reste fluide et stable. | Observer la fluidité et les interruptions durant la recette ; aucun FPS minimal, budget de latence ou taux d'échec chiffré n'est encore validé. |
 
@@ -118,12 +119,14 @@ Les règles comportementales ci-dessus sont approuvées ; ces scénarios sont le
 | ID | Situation | Résultat attendu |
 | --- | --- | --- |
 | POC-R01 | Animal immobile, au sol, dans la zone préférentielle | Échelle nominale 48 cm ; attente, respiration et clignement crédibles, sans glissement. |
-| POC-R02 | Propriétaire immobile, suivi fiable | L'animal alterne des comportements prédéfinis et planifie ses promenades dans la zone privilégiée, sans cible volontaire hors du rayon de 3 m. |
-| POC-R03 | Le propriétaire s'éloigne et la distance atteint 2,5 m | Le rattrapage prime sur attente/promenade/repos ; rebonds rapides vers la proximité du propriétaire. |
-| POC-R04 | La distance revient vers 1,5 m | Le comportement normal reprend sans alternance intempestive ; tolérance de mesure à affiner. |
+| POC-R02 | Propriétaire immobile, suivi fiable | L'animal alterne des comportements prédéfinis et planifie ses promenades dans la zone privilégiée, sans cible volontaire hors du rayon de 2 m. |
+| POC-R03 | Le propriétaire s'éloigne et la distance atteint 1,75 m | Le rattrapage prime sur attente/promenade/repos ; rebonds rapides vers la proximité du propriétaire. |
+| POC-R04 | La distance revient vers 1,25 m | Le comportement normal reprend sans alternance intempestive ; tolérance de mesure à affiner. |
 | POC-R05 | Rotation de la caméra, propriétaire immobile | Le changement de direction de la caméra ne déplace pas à lui seul l'animal dans le monde ni ne déclenche un rattrapage. |
 | POC-R06 | Perte de suivi ou de sol fiable | Déplacements suspendus ; reprise propre à qualifier selon le contrat AP-POC-022. |
 | POC-R07 | Promenade de dix minutes sur Pixel 8a | Accompagnement crédible, transitions et rattrapage observables ; relever pertes, écarts, dérive et fluidité. |
+| POC-R09 | Dépassement transitoire des 2 m en marchant | Le compagnon accélère pour revenir, reste visible s'il est cadré et le suivi fiable ; aucun masquage pour le seul dépassement. |
+| POC-R10 | Propriétaire qui s'approche / trajectoire autonome | Pas de trajet à travers le propriétaire estimé ; retrait préventif, traitement de proximité en cas de contact subi. |
 | POC-R08 | Passage à une autre application puis retour, ou nouveau lancement | Suspension en quittant le premier plan, reprise sûre ; nouveau lancement réinitialisé conformément à Q11. |
 
 Les seuils d'acceptation chiffrés de dérive, FPS, latence, pertes de suivi, temps de récupération et écarts de distance ne sont pas encore validés. Les tests devront distinguer positions simulées de mesures sur appareil réel.
@@ -132,7 +135,7 @@ Les seuils d'acceptation chiffrés de dérive, FPS, latence, pertes de suivi, te
 
 - Diamètre de 48 cm environ et maquette validés ; paramètres techniques du pelage et du rendu, provenance, licences et critères de qualité mesurables restent ouverts.
 - Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
-- Rayon 3 m, zone 0,7–2 m, seuils 2,5/1,5 m et quatre états validés ; vitesses, amplitudes, temporisations exactes, apparition et politique détaillée de reprise restent à préciser.
+- Rayon 2 m, quatre états validés ; zone 0,9 à 1,65 m et seuils 1,75/1,25 m proposés pour la recette ; vitesses, amplitudes, temporisations exactes, apparition et politique détaillée de reprise restent à préciser.
 - Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
 - Besoin réel de connexion Internet et gestion des interruptions ou changements de réseau.
 - Niveau acceptable de crédibilité en l'absence de détection d'obstacles ; mesures, seuils et protocole de recette détaillés.
@@ -165,4 +168,8 @@ Le propriétaire autorise le démarrage des développements. Voir [ADR-001](arch
 
 ### Révision du diamètre — après validation de Lite V1 (9 décembre 2026)
 
-Le propriétaire fixe le diamètre nominal à 48 cm (0,48 m), pelage compris. Les dimensions précédentes de 12 et 24 cm sont historiques. Le rayon de 3 m et les seuils 0,7–2 / 2,5 / 1,5 m, mesurés entre centres, demeurent inchangés. Le moteur de rendu partagé applique cette échelle aux trois variantes ; amplitude, vitesse et rythme des rebonds ne sont pas modifiés.
+Historique Lite V2 : diamètre doublé de 24 à 48 cm, rayon alors inchangé à 3 m. Depuis la révision Lite V3, la référence courante est 2 m de rayon ; voir ci-dessous.
+
+### Révision Lite V3 — 9 décembre 2026
+
+Le propriétaire fixe le rayon de promenade à 2 m, demande des rebonds moins rapides et l'évitement de sa position. Il précise que le dépassement transitoire en marche ne doit pas provoquer la disparition du compagnon : il doit se dépêcher de revenir. Voir [AR_LITE.md](AR_LITE.md) pour les réglages de réalisation, les tests et leurs limites. Diamètre 48 cm inchangé. Pas d'ajout de collision avec des obstacles du décor.

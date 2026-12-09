@@ -7,7 +7,7 @@
 | Bloc | Fichiers / modules | État |
 | --- | --- | --- |
 | Architecture | architecture/ADR-001.md ; Gradle multi-module | Choix initial révisable : Java 17, ARCore, OpenGL ES ; aucune dépendance serveur |
-| Modèle de comportement | core/PetController, PetTuning, Ground, Vec2 | Quatre états, rayon 3 m, annulus 0,7–2 m, rattrapage 2,5→1,5 m, blocage sur sol non fiable, rebase de repère |
+| Modèle de comportement | core/PetController, PetTuning, Ground, Vec2 | Quatre états, rayon 2 m, annulus 0,9 à 1,65 m, rattrapage 1,75→1,25 m, blocage sur sol non fiable, rebase de repère |
 | Animations | core/PetPose, app/render/PetRenderer | Respiration, clignement, rebonds deux allures, tassement/aplatissement |
 | AR | app/ar/ArRenderer, FloorTracker, render/CameraBackground | Flux OES, pose 6DoF, surfaces horizontales, ancre locale, changement d'ancre, masquage/reprise |
 | GPS | app/location/ForegroundLocation, core/GeoFix | Acquisition premier plan, fraîcheur/qualité comme contexte ; aucune injection de coordonnées GPS dans la pose locale |
@@ -49,3 +49,7 @@ La recette doit comparer visuellement les trois niveaux, vérifier les transitio
 ## AR Lite V2 et dimension partagée
 
 V1 approuvée par le propriétaire ; V2 autorisée. Branche empilée `feat/ar-lite-v2`, trois APK, diamètre 48 cm dans PetTuning (contre 24 cm dans les builds antérieurs). Odométrie piétonne locale, source de pas matérielle ou accéléromètre filtré, interpolation sans extrapolation, intégration avec le contrôleur existant. Tests et limites dans [AR_LITE.md](AR_LITE.md). Pas de preuve de promenade physique ni correction visuelle en V2.
+
+## AR Lite V3 et locomotion partagée
+
+Retour utilisateur V2 : rebonds trop rapides et passages sur le propriétaire. Nouveau rayon autonome/cible 2 m ; dépassement transitoire visible, rattrapage anticipé, zone personnelle estimée et contrôle des segments. Correction visuelle locale avec capture GL basse résolution, traitement asynchrone, compensation orientation et fusion des pas. Les 50 tests synthétiques sont réussis sur cd6c615 ; voir AR_LITE.md pour les preuves et limites. Pas de validation sur Redmi de V3 ni sur Pixel.

@@ -10,7 +10,7 @@ Dans l'onglet Actions, ouvrir une exécution réussie et télécharger l'artefac
 
 - **Autonome** : les quatre états et distances sont ceux du module core.
 - **Marcher / Arrêter** : déplacement du propriétaire synthétique à 1,2 m/s ; **+3,5 m** : déplacement instantané synthétique pour provoquer le rattrapage.
-- **Vue large / Gros plan** : observer le périmètre autour du propriétaire (cercles 0,7 / 1,5 / 2 / 2,5 / 3 m) ou inspecter le compagnon de près. Glisser horizontalement pour tourner la vue ; curseur de distance.
+- **Vue large / Gros plan** : observer le périmètre autour du propriétaire (cercles 0,90 / 1,25 / 1,65 / 1,75 / 2 m) ou inspecter le compagnon de près. Glisser horizontalement pour tourner la vue ; curseur de distance.
 - **Perdre sol / Rétablir sol** : masquer et suspendre le compagnon lorsque le sol n'est pas exploitable.
 - **Sélecteur d'animations** : six aperçus paramétriques sur place, avec le même PetPose et PetRenderer que la version AR. L'aperçu ne modifie pas l'état autonome ; revenir à Autonome pour tester les transitions réelles.
 - **GPS réel** : autorisation facultative, précision et fraîcheur affichées, sans coordonnées, réseau applicatif, ni sauvegarde.

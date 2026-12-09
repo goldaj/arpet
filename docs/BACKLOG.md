@@ -138,7 +138,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation et état courant :**
 
-- **Cadrage validé le 9 décembre 2026 :** diamètre nominal 48 cm, rayon cible 3 m, zone privilégiée 0,7 à 2 m, rattrapage dès 2,5 m, retour vers 1,5 m ; quatre comportements simples attente, promenade, rattrapage, repos, suivi prioritaire ; suspension des déplacements si sol/suivi indisponible. Voir [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
+- **Cadrage validé le 9 décembre 2026 :** diamètre nominal 48 cm, rayon autonome/cible 2 m ; réglages initiaux : zone privilégiée 0,9 à 1,65 m, rattrapage dès 1,75 m, retour vers 1,25 m ; quatre comportements simples attente, promenade, rattrapage, repos, suivi prioritaire ; suspension des déplacements si sol/suivi indisponible. Voir [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
 - Les cinq critères de réussite POC-V01 à V05 sont validés ; les scénarios POC-R01 à R08 du cadrage détaillent les vérifications proposées (intérieur/extérieur, taille, comportement, seuils, suivi, promenade de dix minutes, cycle de vie).
 - **Reste à compléter :** vitesse et amplitude/fréquence des rebonds, temporisations, placement initial, tolérances sans obstacles, perte/reprise, seuils quantifiés de dérive, sauts, fluidité et récupération. À instruire avec les experts techniques/QA ; les propositions ne sont pas des seuils approuvés et aucun test matériel n'est effectué.
 
@@ -335,8 +335,8 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Zone privilégiée 0,7–2 m dans un rayon horizontal cible de 3 m autour du propriétaire ; déplacements par rebonds et pauses automatiques ; pas de pilotage utilisateur.
-- Suivre le déplacement réel du propriétaire, sans réagir à la seule rotation de la caméra. Rattrapage dès 2,5 m et retour vers 1,5 m ; en cas de dépassement temporaire de 3 m, revenir dès que sol et suivi sont fiables sans téléportation visible.
+- Zone privilégiée 0,9 à 1,65 m dans un rayon horizontal cible de 2 m autour du propriétaire ; déplacements par rebonds et pauses automatiques ; pas de pilotage utilisateur.
+- Suivre le déplacement réel du propriétaire, sans réagir à la seule rotation de la caméra. Rattrapage dès 1,75 m et retour vers 1,25 m ; en cas de dépassement temporaire de 2 m, accélérer pour revenir sans téléportation ni masquage causé par le dépassement. Tester le trajet entier et l'évitement de la zone personnelle du propriétaire estimé.
 - Essais des scénarios arrêt/marche/virage/reprise, avec anomalies documentées.
 
 ### AP-POC-021
@@ -443,7 +443,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Vérifier intérieur/extérieur, modèle final, six animations, échelle de 48 cm, rayon 3 m et seuils 0,7–2 / 2,5 / 1,5 m, quatre comportements, mouvements de caméra, promenade de dix minutes dans des conditions sûres.
+- Vérifier intérieur/extérieur, modèle final, six animations, échelle de 48 cm, rayon 2 m et seuils 0,9–1,65 / 1,75 / 1,25 m, quatre comportements, mouvements de caméra, promenade de dix minutes dans des conditions sûres.
 - Tester suspension lors du passage à une autre application, reprise sans exigence d'accompagnement en arrière-plan, réinitialisation, Wi-Fi/réseau mobile, refus de permissions et pertes de suivi.
 - PV pour chaque cas réussi/échoué/non testé, preuve non identifiante et anomalies ; aucune réussite déclarée sans essai réel.
 
@@ -504,7 +504,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | POC-Q03 : six animations | 016–019, 029 |
 | POC-Q04 : intérieur et extérieur | 009–012, 021–022, 029 |
 | POC-Q05 : AR locale et GPS | 008–012, 022 |
-| POC-Q06 : rayon 3 m et règles de suivi | 004, 012, 020 |
+| POC-Q06 : rayon 2 m et règles de suivi | 004, 012, 020 |
 | POC-Q07 : sol seul | 009, 012, 021–022 |
 | POC-Q08 : aucun autre élément environnemental | 004, 021, 029 |
 | POC-Q09 : quatre comportements prédéfinis et rattrapage prioritaire | 019–020 |
@@ -574,11 +574,13 @@ Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure
 | Ticket | Priorité dans le chantier | Dépendances | Statut |
 | --- | --- | --- | --- |
 | AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | Terminé (V1 validée par le propriétaire) |
-| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | En validation (odométrie et comportement codés ; CI/recette à vérifier) |
-| AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | À faire |
+| AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | Essayé par le propriétaire ; retours traités en V3 |
+| AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | En validation (implémenté, tests synthétiques passés, recette Redmi ouverte) |
 
 Le POC ARCore reste à valider sur Pixel 8a. Ne pas clôturer AP-POC-008–012/029 sur une preuve Lite.
 
-Révision du 9 décembre 2026 : diamètre 48 cm validé (au lieu de 24 cm) ; impact AP-POC-003/004/014/015/021/029 et variantes partagées. Rayon 3 m et seuils inchangés. Contrôle visuel à refaire, sans rouvrir le cadrage artistique.
+Révision du 9 décembre 2026 : diamètre 48 cm validé (au lieu de 24 cm) ; impact AP-POC-003/004/014/015/021/029 et variantes partagées. Rayon alors maintenu à 3 m (historique, remplacé par 2 m en V3). Contrôle visuel à refaire, sans rouvrir le cadrage artistique.
 
-9 décembre 2026 : validation utilisateur de V1, démarrage V2 sur branche dédiée, diamètre partagé 48 cm. AP-LITE-003 non commencé ; l'odométrie V2 ne constitue pas un suivi visuel.
+9 décembre 2026 : validation utilisateur de V1, démarrage V2 sur branche dédiée, diamètre partagé 48 cm. À ce stade (historique) AP-LITE-003 non commencé ; l'odométrie V2 ne constitue pas un suivi visuel.
+
+9 décembre 2026 — révision Lite V3 : 2 m de rayon au lieu de 3, 48 cm inchangé, rebonds ralentis et évitement de la personne ; aucun masquage au seul dépassement. AP-POC-004/017/019/020/022/027/029 et AP-LITE-003 concernés. Tests synthétiques verts sur cd6c615 ; recette matérielle V3 ouverte, voir AR_LITE.md.
