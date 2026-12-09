@@ -14,3 +14,8 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
   app/src/main/java/fr/arpet/app/render/FurGeometry.java \
   tools/tests/fr/arpet/app/render/FurGeometryTest.java
 java -cp "$tmp" fr.arpet.app.render.FurGeometryTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/LiteGeometry.java \
+  app/src/lite/java/fr/arpet/app/lite/LiteWorld.java \
+  tools/tests/fr/arpet/app/lite/LiteGeometryTest.java
+java -cp "$tmp" fr.arpet.app.lite.LiteGeometryTest

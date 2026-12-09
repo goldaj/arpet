@@ -14,6 +14,11 @@ android {
         ar {
             dimension 'experience'
         }
+        lite {
+            dimension 'experience'
+            applicationIdSuffix '.lite'
+            versionNameSuffix '-lite-v1'
+        }
         simulation {
             dimension 'experience'
             applicationIdSuffix '.simulation'

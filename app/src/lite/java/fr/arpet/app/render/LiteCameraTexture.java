@@ -1,0 +1,62 @@
+package fr.arpet.app.render;
+
+import android.graphics.SurfaceTexture;
+import android.opengl.GLES11Ext;
+import android.opengl.GLES20;
+import android.os.Handler;
+import android.os.Looper;
+import fr.arpet.app.lite.LiteGeometry;
+import java.nio.FloatBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Direct camera-to-GPU preview. No bitmap conversion, recording, or network. */
+public final class LiteCameraTexture {
+    private static final float[] QUAD={-1,-1,1,-1,-1,1,1,1};
+    private final FloatBuffer vertices=Gl.buffer(QUAD),uv=Gl.buffer(new float[8]);
+    private final float[] transform=new float[16];
+    private final AtomicBoolean pending=new AtomicBoolean();
+    private final SurfaceTexture surfaceTexture;
+    private final int texture,program,position,texCoord,sampler,transformUniform;
+    private long lastFrameNanos;
+    private long timestamp;
+    public LiteCameraTexture(){
+        int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);texture=ids[0];
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+        program=Gl.program(
+            "attribute vec2 aPos;attribute vec2 aUv;uniform mat4 uTex;varying vec2 vUv;void main(){vUv=(uTex*vec4(aUv,0.,1.)).xy;gl_Position=vec4(aPos,0.,1.);}",
+            "#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying vec2 vUv;uniform samplerExternalOES uCamera;void main(){gl_FragColor=texture2D(uCamera,vUv);}");
+        position=GLES20.glGetAttribLocation(program,"aPos");texCoord=GLES20.glGetAttribLocation(program,"aUv");
+        sampler=GLES20.glGetUniformLocation(program,"uCamera");transformUniform=GLES20.glGetUniformLocation(program,"uTex");
+        surfaceTexture=new SurfaceTexture(texture);
+        surfaceTexture.setOnFrameAvailableListener(t->pending.set(true),new Handler(Looper.getMainLooper()));
+    }
+    public SurfaceTexture surfaceTexture(){return surfaceTexture;}
+    public void resetFrames(){timestamp=0;lastFrameNanos=0;pending.set(false);}
+    public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}
+    public boolean draw(LiteGeometry.Crop crop,long now){
+        if(pending.getAndSet(false)){
+            surfaceTexture.updateTexImage();
+            timestamp=surfaceTexture.getTimestamp();
+            if(timestamp!=0){surfaceTexture.getTransformMatrix(transform);lastFrameNanos=now;}
+        }
+        if(timestamp==0)return false;
+        int producer=LiteGeometry.producerRotation(transform);
+        uv.clear();uv.put(LiteGeometry.textureCoordinates(crop,producer)).position(0);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);
+        GLES20.glUseProgram(program);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
+        GLES20.glUniform1i(sampler,0);GLES20.glUniformMatrix4fv(transformUniform,1,false,transform,0);
+        vertices.position(0);uv.position(0);
+        GLES20.glVertexAttribPointer(position,2,GLES20.GL_FLOAT,false,0,vertices);
+        GLES20.glVertexAttribPointer(texCoord,2,GLES20.GL_FLOAT,false,0,uv);
+        GLES20.glEnableVertexAttribArray(position);GLES20.glEnableVertexAttribArray(texCoord);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+        GLES20.glDisableVertexAttribArray(position);GLES20.glDisableVertexAttribArray(texCoord);
+        GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        return fresh(now);
+    }
+}

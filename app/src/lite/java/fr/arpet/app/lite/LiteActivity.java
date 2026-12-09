@@ -1,0 +1,124 @@
+package fr.arpet.app.lite;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.opengl.GLSurfaceView;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import java.util.Locale;
+
+/** Experimental V1: stationary camera centre, real rotations, assumed ground. */
+public final class LiteActivity extends Activity {
+    private static final int CAMERA_REQUEST=63;
+    private GLSurfaceView surface;
+    private LiteRenderer renderer;
+    private LitePoseSource poseSource;
+    private LiteCamera camera;
+    private SurfaceTexture texture;
+    private TextView status,heightLabel;
+    private boolean foreground,destroyed,permissionAsked,orientationAvailable;
+    @Override public void onCreate(Bundle bundle){
+        super.onCreate(bundle);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        FrameLayout root=new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
+        });
+        poseSource=new OrientationPoseSource(this);camera=new LiteCamera(this);
+        surface=new GLSurfaceView(this);
+        surface.setEGLContextClientVersion(2);surface.setEGLConfigChooser(8,8,8,8,16,0);
+        surface.setPreserveEGLContextOnPause(true);
+        renderer=new LiteRenderer(poseSource,t->runOnUiThread(()->textureReady(t)),
+            text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
+        surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
+        TextView title=label("AR Pet · Lite V1",17);top.addView(title);
+        status=label("Initialisation…",13);top.addView(status);
+        root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);
+        heightLabel=label("Hauteur estimée : 1,25 m",13);bottom.addView(heightLabel);
+        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(controls);
+        SeekBar height=new SeekBar(this);height.setMax(24);height.setProgress(12);
+        controls.addView(height,new LinearLayout.LayoutParams(0,dp(44),1));
+        height.setContentDescription("Hauteur du téléphone au-dessus du sol");
+        height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
+                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur estimée : %.2f m",metres));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s){}
+            @Override public void onStopTrackingTouch(SeekBar s){double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}
+        });
+        Button reset=new Button(this);reset.setText("Replacer");reset.setAllCaps(false);
+        controls.addView(reset,new LinearLayout.LayoutParams(-2,dp(46)));
+        reset.setOnClickListener(v->{
+            if(!foreground)return;
+            if(!hasCamera()){askCamera();return;}
+            if(!orientationAvailable)orientationAvailable=poseSource.start();
+            surface.queueEvent(renderer::recenter);
+            if(!camera.running())startCamera();
+        });
+        root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        setContentView(root);root.requestApplyInsets();
+    }
+    private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+    private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
+    private void show(String s){if(status!=null)status.setText(s);}
+    private boolean hasCamera(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
+    private void askCamera(){permissionAsked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);}
+    private void textureReady(SurfaceTexture next){
+        if(destroyed){next.release();return;}
+        if(texture!=next){
+            camera.stop();renderer.optics(null);
+            if(texture!=null)texture.release();texture=next;
+        }
+        if(foreground&&hasCamera())startCamera();
+    }
+    private void startCamera(){
+        if(!foreground||texture==null||!hasCamera()||camera.running())return;
+        renderer.active(true);
+        if(!orientationAvailable)show("Aucun capteur d'orientation compatible ; aperçu seulement.");
+        camera.start(texture,new LiteCamera.Listener(){
+            @Override public void optics(LiteGeometry.Optics optics){renderer.optics(optics);}
+            @Override public void error(String message){renderer.cameraError(message);show(message+" · touche Replacer");}
+        });
+    }
+    @Override protected void onResume(){
+        super.onResume();foreground=true;
+        orientationAvailable=poseSource.start();
+        renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
+        renderer.active(hasCamera());surface.onResume();surface.queueEvent(renderer::resetSession);
+        if(hasCamera())startCamera();
+        else if(!permissionAsked)askCamera();
+        else show("Autorise la caméra via Replacer pour tester.");
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==CAMERA_REQUEST){
+            if(hasCamera()&&foreground){renderer.active(true);startCamera();}else show("Caméra refusée · touche Replacer pour réessayer");
+        }
+    }
+    @Override protected void onPause(){
+        foreground=false;renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        super.onPause();
+    }
+    @Override protected void onDestroy(){
+        destroyed=true;camera.stop();poseSource.stop();
+        if(texture!=null){texture.release();texture=null;}
+        super.onDestroy();
+    }
+}

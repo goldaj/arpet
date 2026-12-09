@@ -24,6 +24,19 @@ public final class PetController {
     public boolean hasPosition() { return position != null; }
     public Vec2 position() { return position; }
 
+    /** Optional explicit initial placement, used by experimental camera backends.
+     *  Never changes an existing companion or bypasses the approved spawn range.
+     */
+    public boolean spawnAt(Vec2 owner, Vec2 point, Ground ground) {
+        if (position != null || owner == null || point == null || ground == null) return false;
+        double d=point.distance(owner);
+        if(d<PetTuning.PREFERRED_MIN || d>PetTuning.PREFERRED_MAX || !ground.supports(point)) return false;
+        position=point;
+        idle();
+        visible=true;
+        return true;
+    }
+
     /** Re-express state in a new anchor coordinate frame, without changing its world position. */
     public void rebase(UnaryOperator<Vec2> transform) {
         if (position == null) return;
