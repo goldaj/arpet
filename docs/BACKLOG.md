@@ -53,9 +53,9 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | --- | --- | --- | --- | --- | --- | --- |
 | AP-POC-001 | P0 | AR / Android | Spike | [Qualifier le téléphone cible](#ap-poc-001) | Aucune | En validation (GO documentaire conditionnel) |
 | AP-POC-002 | P0 historique | Android / Produit | Arbitrage / spike | [Cadrer et qualifier l'arrière-plan](#ap-poc-002) | AP-POC-001 | Reporté (hors POC) |
-| AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | Terminé (brief artistique) |
-| AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | En validation (règles validées, recette technique à préciser) |
-| AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001 (GO documentaire), AP-POC-003, AP-POC-004 (règles validées) | Prêt (étude) |
+| AP-POC-003 | P0 | Art 3D / Produit | Arbitrage | [Cadrer l'animal unique du POC](#ap-poc-003) | Aucune | Terminé (cadrage) |
+| AP-POC-004 | P0 | Produit / QA | Arbitrage | [Définir les règles de déplacement et le contrat de recette](#ap-poc-004) | AP-POC-001, AP-POC-003 | En cours (comportements validés ; recette technique à compléter) |
+| AP-POC-005 | P0 | Architecture | Étude / décision | [Comparer les approches et soumettre l'architecture](#ap-poc-005) | AP-POC-001, AP-POC-003, AP-POC-004 (cadrage fonctionnel suffisant pour étude) | Prêt (étude) |
 | AP-POC-006 | P0 | Android / DevOps | Enabler | [Créer le socle installable](#ap-poc-006) | AP-POC-005 | À faire |
 | AP-POC-007 | P0 | Android / Sécurité | Enabler | [Gérer les permissions et le cycle de vie](#ap-poc-007) | AP-POC-006 | À faire |
 | AP-POC-008 | P0 | AR | Story technique | [Afficher la caméra et suivre sa pose](#ap-poc-008) | AP-POC-007 | À faire |
@@ -117,27 +117,33 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ### AP-POC-003
 
-**Cadrer l'animal unique du POC** — P0 · Art 3D / Produit · Arbitrage · Terminé (brief artistique)
+**Cadrer l'animal unique du POC** — P0 · Art 3D / Produit · Arbitrage · Terminé (cadrage)
 
-**Dépendances :** Aucune (autorisation de la phase toujours requise).
+**Dépendances :** Aucune.
 
-**Critères d'acceptation proposés :**
+**Critères d'acceptation et résultat du cadrage :**
 
-- Direction acquise : boule de poils fictive, sans pieds, oreilles ni queue, locomotion par rebonds, inspiration Noiraudes/Miyazaki sans reproduction. [Maquette minimaliste en réaliste doux approuvée](DIRECTION_ARTISTIQUE_POC.md) : couleur noire, grands yeux, fourrure perceptible ; six intentions adaptées à la morphologie retenues.
-- Critères de qualité du brief : fidélité à la maquette approuvée, silhouette, pelage visible, naturel des six animations et diamètre nominal de 24 cm environ. Coût et licences à instruire dans AP-POC-014 avant acquisition/production ; budgets et technique de rendu dans AP-POC-005/026.
-- [Brief approuvé](DIRECTION_ARTISTIQUE_POC.md) pour un seul animal du POC, sans figer la vision finale. Clôture de l'arbitrage artistique uniquement : aucun asset 3D produit, maquette image encore non déposée. Le contrôle des licences et coûts est explicitement porté par 014, pas supprimé.
+- Direction et maquette approuvées : boule de poils noire/anthracite, minimaliste en réaliste doux, grands yeux, fourrure visible, sans pieds, oreilles ni queue. Locomotion par rebonds ; six intentions d'animation adaptées.
+- Échelle nominale de 24 cm au repos, pelage compris, validée le 9 décembre 2026. Qualité attendue : fidélité à la maquette, proportions, silhouette, rendu du pelage, contact au sol et naturel.
+- [Brief artistique](DIRECTION_ARTISTIQUE_POC.md) approuvé pour un seul animal du POC, sans figer la vision finale.
+
+**Clôture du cadrage :** les choix du propriétaire sont documentés. Les travaux qui relevaient de l'acquisition (coût, droits/licences et provenance des assets) sont suivis dans AP-POC-014, déjà responsable de ces critères ; aucun coût ou licence n'est déclaré validé. Technique et budgets de rendu restent à instruire en 005/026. Aucun modèle 3D n'a été livré ni vérifié ; le fichier image original de la maquette n'est pas encore versé.
+
 
 ### AP-POC-004
 
-**Définir les règles de déplacement et le contrat de recette** — P0 · Produit / QA · Arbitrage · En validation (règles validées, recette technique à préciser)
+**Définir les règles de déplacement et le contrat de recette** — P0 · Produit / QA · Arbitrage · En cours (comportements validés ; recette technique à compléter)
 
-**Dépendances :** AP-POC-001, AP-POC-003 (autorisation de la phase toujours requise).
+**Dépendances :** AP-POC-001 (GO documentaire conditionnel), AP-POC-003 (cadrage terminé).
 
-**Critères d'acceptation proposés :**
+**Critères d'acceptation et état courant :**
 
-- **Validé :** diamètre nominal 24 cm environ, rayon cible 3 m, zone privilégiée 0,7–2 m, rattrapage à 2,5 m et retour vers 1,5 m ; attente, promenade, rattrapage, repos ; priorité au suivi, suspension des déplacements si sol/suivi non fiables. Voir le [contrat comportemental et les cas de recette](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
-- Critères POC-V01 à V05 et cas de recette fonctionnelle tracés. À détailler : apparition, vitesses/amplitudes/temporisations, politique de reprise, tolérances sans obstacles, métriques et seuils de dérive, sauts, fluidité et reprise, avec AP-POC-005/012/022/026/029.
-- Règles validées par le propriétaire ; la grille détaillée avec seuils techniques reste à faire approuver. Le ticket reste en validation ; cette réserve n'empêche pas de commencer l'étude AP-POC-005.
+- **Cadrage validé le 9 décembre 2026 :** diamètre nominal 24 cm, rayon cible 3 m, zone privilégiée 0,7 à 2 m, rattrapage dès 2,5 m, retour vers 1,5 m ; quatre comportements simples attente, promenade, rattrapage, repos, suivi prioritaire ; suspension des déplacements si sol/suivi indisponible. Voir [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
+- Les cinq critères de réussite POC-V01 à V05 sont validés ; les scénarios POC-R01 à R08 du cadrage détaillent les vérifications proposées (intérieur/extérieur, taille, comportement, seuils, suivi, promenade de dix minutes, cycle de vie).
+- **Reste à compléter :** vitesse et amplitude/fréquence des rebonds, temporisations, placement initial, tolérances sans obstacles, perte/reprise, seuils quantifiés de dérive, sauts, fluidité et récupération. À instruire avec les experts techniques/QA ; les propositions ne sont pas des seuils approuvés et aucun test matériel n'est effectué.
+
+**Décision de séquencement PO proposée :** ne pas bloquer l'étude d'architecture AP-POC-005 sur les mesures qui nécessitent justement une solution technique et un appareil réel. Le cadrage fonctionnel de 004 est suffisant pour démarrer la comparaison ; finaliser la grille de recette en parallèle, au plus tard avant les validations concernées. Le ticket reste en cours jusqu'au contrat de recette détaillé ; aucun critère n'est supprimé.
+
 
 ### AP-POC-005
 
@@ -147,7 +153,7 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 **Critères d'acceptation proposés :**
 
-- Comparer options selon compatibilité, AR locale, sol, GPS, animation, cycle de vie au premier plan, performances, coûts, licences et maintenabilité.
+- Comparer options selon compatibilité Pixel 8a, AR locale, sol, GPS, animation simple par rebonds et déformations, rendu de fourrure réaliste doux, cycle de vie au premier plan, performances, coûts, licences et maintenabilité. Inclure la testabilité sans appareil, puis la mesure réelle à réception.
 - Décrire responsabilités et interfaces entre positionnement, comportement, animation, rendu et cycle de session ; justifier toute dépendance réseau, sans présumer de serveur.
 - Dossier comparatif, recommandation argumentée, risques et décision PO tracée avant développement ; préciser les paramètres/seuils de recette dépendant de l'architecture, sans les présenter comme approuvés. Si nécessaire, proposer un essai technique borné.
 
@@ -498,12 +504,12 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | POC-Q03 : six animations | 016–019, 029 |
 | POC-Q04 : intérieur et extérieur | 009–012, 021–022, 029 |
 | POC-Q05 : AR locale et GPS | 008–012, 022 |
-| POC-Q06 : rayon limité | 004, 012, 020 |
+| POC-Q06 : rayon 3 m et règles de suivi | 004, 012, 020 |
 | POC-Q07 : sol seul | 009, 012, 021–022 |
 | POC-Q08 : aucun autre élément environnemental | 004, 021, 029 |
-| POC-Q09 : prédéfini aléatoire | 019–020 |
+| POC-Q09 : quatre comportements prédéfinis et rattrapage prioritaire | 019–020 |
 | POC-Q10 : observation sans interaction | 019, 025, 029 |
-| POC-Q11 : réinitialisation | 002, 023, 029 |
+| POC-Q11 : réinitialisation | 023, 029 |
 | POC-Q12 : premier plan uniquement, suspension/reprise | 007, 022–023, 025, 029 ; 002 et 013 reportés |
 | POC-Q13 : solo | 005, 025, 029 |
 | POC-Q14 : Internet par tout réseau approprié | 005, 024, 028–029 |
@@ -556,3 +562,4 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 | 2026-12-09 | AP-POC-003 : maquette noire minimaliste / réaliste doux approuvée ; six intentions d'animation retenues. | En cours pour taille, coût et licences ; budgets techniques et performances non validés. |
 | 2026-12-09 | AP-POC-004 : hauteur de cheville et rayon 3 m retenus ; quatre comportements simples et paramètres de départ proposés dans POC.md. | En cours ; diamètre précis, transitions et recette à arbitrer. |
 | 2026-12-09 | Maquette confirmée, diamètre doublé à 24 cm, rayon 3 m conservé ; quatre états, distances et priorités de comportement validés. Critères des tickets liés alignés. | 003 terminé (arbitrage artistique), 004 en validation pour recette technique, 005 prêt pour étude ; aucune implémentation réalisée. |
+| 2026-12-09 | Validation du personnage à 24 cm (doublement de la taille seule), des quatre comportements et des règles de distance. Ajout des scénarios QA proposés dans POC.md. | 003 terminé pour le cadrage ; 004 en cours (contrat de recette à compléter) ; 005 prêt pour étude ; 014 conserve coût/licences. 001 reste en validation physique différée. |
