@@ -39,6 +39,8 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
     private PetRenderer creature;
     private int width,height,textureBound=-1,previousRotation=-1,previousWidth=-1,previousHeight=-1;
     private long lastFrame;
+    private long hiddenSinceMillis=-1, statsSinceMillis=-1, renderSamples;
+    private double renderMillisSum;
     private volatile boolean active;
     private String lastMessage="";
 
@@ -46,7 +48,7 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
         this.rotation=rotation;this.geo=geo;this.elapsedMillis=elapsedMillis;this.message=message;
     }
     public void attach(Session session){this.session=session;pet.reset();textureBound=-1;previousRotation=-1;}
-    public void begin(){active=true;lastFrame=0;textureBound=-1;lastMessage="";}
+    public void begin(){active=true;lastFrame=0;textureBound=-1;lastMessage="";hiddenSinceMillis=-1;statsSinceMillis=-1;renderSamples=0;renderMillisSum=0;}
     public void end(){active=false;lastFrame=0;pet.suspend();}
     public void release(){active=false;if(anchor!=null){anchor.detach();anchor=null;}pet.reset();session=null;}
 
@@ -62,11 +64,32 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
     @Override public void onSurfaceChanged(GL10 unused,int width,int height){
         this.width=width;this.height=height;GLES20.glViewport(0,0,width,height);
     }
+    private void recordFrame(long started){
+        long now=elapsedMillis.getAsLong();
+        if(statsSinceMillis<0)statsSinceMillis=now;
+        renderSamples++;renderMillisSum+=Math.max(0,now-started);
+        if(now-statsSinceMillis>=5000){
+            // Approximate draw-call cadence and CPU wall time, not measured GPU FPS.
+            android.util.Log.d("ARPet",String.format(java.util.Locale.ROOT,"AR draw cadence %.1f/s, mean callback %.1f ms",renderSamples*1000.0/(now-statsSinceMillis),renderMillisSum/renderSamples));
+            statsSinceMillis=now;renderSamples=0;renderMillisSum=0;
+        }
+    }
+    private boolean recoverAfterHidden(Pose cameraPose){
+        long now=elapsedMillis.getAsLong();
+        if(hiddenSinceMillis<0){hiddenSinceMillis=now;return false;}
+        if(now-hiddenSinceMillis<1500)return false; // provisional tuning, not acceptance threshold
+        Anchor replacement=floor.initialAnchor(cameraPose);
+        if(replacement==null)return false;
+        if(anchor!=null)anchor.detach();
+        anchor=replacement;pet.reset();lastFrame=0;hiddenSinceMillis=-1;
+        return true;
+    }
     private void status(String text){if(!text.equals(lastMessage)){lastMessage=text;message.accept(text);}}
     @Override public void onDrawFrame(GL10 unused){
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         if(!active||session==null||width==0||height==0)return;
         if(background==null||creature==null){status("Suivi interrompu : rendu indisponible.");return;}
+        long drawStarted=elapsedMillis.getAsLong();
         try {
             if(textureBound!=background.texture()){
                 session.setCameraTextureName(background.texture());textureBound=background.texture();
@@ -77,9 +100,10 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             }
             Frame frame=session.update();
             background.draw(frame);
+            if(frame.getTimestamp()==0){pet.suspend();lastFrame=0;return;}
             Camera camera=frame.getCamera();
             if(camera.getTrackingState()!=TrackingState.TRACKING){
-                pet.suspend();lastFrame=0;status("Recherche du suivi spatial…");return;
+                pet.suspend();lastFrame=0;hiddenSinceMillis=-1;status("Recherche du suivi spatial…");return;
             }
             // GPS freshness is a diagnostic only, never a correction of the metre-scale pose.
             GeoFix fix=geo.get();
@@ -95,7 +119,9 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             }
             if(anchor==null)anchor=floor.initialAnchor(cameraPose);
             if(anchor==null||anchor.getTrackingState()!=TrackingState.TRACKING){
-                pet.suspend();lastFrame=0;status("Cherchez un sol dégagé et déplacez doucement le téléphone.");return;
+                pet.suspend();lastFrame=0;
+                if(anchor!=null)recoverAfterHidden(cameraPose);
+                status("Cherchez un sol dégagé et déplacez doucement le téléphone.");return;
             }
             Pose origin=anchor.getPose();
             if(pet.hasPosition() && pet.position().length()>4.0){
@@ -111,8 +137,11 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             double dt=lastFrame==0||now<=lastFrame?0:(now-lastFrame)*1e-9;lastFrame=now;
             PetController.Snapshot s=pet.tick(dt,owner,floor.ground(origin));
             if(!s.visible()){
+                // The old plane can disappear during a long walk. Reacquire only while hidden.
+                if(pet.hasPosition())recoverAfterHidden(cameraPose);
                 status("Sol ou suivi insuffisant. Cherchez une zone dégagée.");return;
             }
+            hiddenSinceMillis=-1;
             status("");
             camera.getViewMatrix(view,0);camera.getProjectionMatrix(projection,0,.05f,50);
             origin.toMatrix(anchorMatrix,0);
@@ -121,7 +150,7 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
                 light=Math.max(.65f,Math.min(1.45f,frame.getLightEstimate().getPixelIntensity()));
             creature.draw(view,projection,anchorMatrix,s,PetPose.from(s),owner,light);
         } catch(CameraNotAvailableException|RuntimeException e){
-            lastFrame=0;pet.suspend();status("Suivi interrompu. Revenez dans l'application pour réessayer.");
-        }
+            lastFrame=0;pet.suspend();status("Suivi interrompu. Touchez pour réessayer.");
+        } finally { recordFrame(drawStarted); }
     }
 }
