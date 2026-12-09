@@ -9,6 +9,17 @@ android {
         versionCode 1
         versionName '0.1.0-dev'
     }
+    flavorDimensions += 'experience'
+    productFlavors {
+        ar {
+            dimension 'experience'
+        }
+        simulation {
+            dimension 'experience'
+            applicationIdSuffix '.simulation'
+            versionNameSuffix '-simulation'
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -19,5 +30,5 @@ android {
 }
 dependencies {
     implementation project(':core')
-    implementation 'com.google.ar:core:1.48.0'
+    arImplementation 'com.google.ar:core:1.48.0'
 }

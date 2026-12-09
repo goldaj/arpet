@@ -1,0 +1,79 @@
+package fr.arpet.app.simulation;
+
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+import fr.arpet.app.render.PetRenderer;
+import fr.arpet.app.render.SimulationStage;
+import fr.arpet.core.PetController;
+import fr.arpet.core.Vec2;
+import java.util.Locale;
+import java.util.function.Consumer;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+/** GL-thread-only renderer. Never constructs or references an ARCore session. */
+final class SimulationRenderer implements GLSurfaceView.Renderer {
+    private final Consumer<String> report;
+    private final SimulationWorld world=new SimulationWorld();
+    private final float[] view=new float[16],projection=new float[16],identity=new float[16];
+    private PetRenderer pet;
+    private SimulationStage stage;
+    private long lastFrame,lastReport,frames;
+    private boolean overview;
+    private double yaw,zoom=1;
+    private int width,height;
+    SimulationRenderer(Consumer<String> report){this.report=report;}
+    void reset(){world.reset();overview=false;yaw=0;zoom=1;}
+    void walking(boolean value){world.setWalking(value);}
+    void floor(boolean value){world.setFloor(value);}
+    void advance(){world.advanceOwner();}
+    void preview(SimulationWorld.Preview value){world.setPreview(value);}
+    void overview(boolean value){overview=value;}
+    void orbit(float delta){yaw+=delta*.012;}
+    void zoom(double value){zoom=Math.max(.65,Math.min(2.5,value));}
+    void resumeClock(){lastFrame=0;lastReport=0;frames=0;}
+    @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
+        GLES20.glClearColor(.79f,.81f,.82f,1);
+        try{stage=new SimulationStage();pet=new PetRenderer();}
+        catch(RuntimeException e){pet=null;stage=null;report.accept("Erreur de rendu GL : "+e.getClass().getSimpleName());}
+        Matrix.setIdentityM(identity,0);resumeClock();
+    }
+    @Override public void onSurfaceChanged(GL10 unused,int w,int h){
+        width=w;height=h;GLES20.glViewport(0,0,w,h);
+    }
+    @Override public void onDrawFrame(GL10 unused){
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
+        if(pet==null||stage==null||width==0||height==0)return;
+        long now=System.nanoTime();double dt=lastFrame==0?0:(now-lastFrame)*1e-9;lastFrame=now;
+        PetController.Snapshot s=world.tick(dt);
+        Vec2 owner=world.owner(),position=s.position()==null?owner:s.position();
+        boolean close=!overview||world.preview()!=SimulationWorld.Preview.AUTO;
+        Vec2 focus=close?position:owner;
+        double distance=(close?.65:5.5)*zoom;
+        double heading=0;
+        if(close){
+            Vec2 toward=owner.minus(position);
+            heading=s.moving()?s.heading():Math.atan2(toward.x(),toward.z());
+        }
+        double angle=yaw+heading;
+        float fx=(float)focus.x(),fz=(float)focus.z(),h=close?.36f:5.7f;
+        Matrix.setLookAtM(view,0,fx+(float)(distance*Math.sin(angle)),h*(float)zoom,
+            fz+(float)(distance*Math.cos(angle)),fx,close?.12f:0,fz,0,1,0);
+        Matrix.perspectiveM(projection,0,43f,(float)width/height,.035f,100f);
+        stage.draw(view,projection,owner,!close,world.floor());
+        if(s.visible())pet.draw(view,projection,identity,s,world.pose(s),owner,1.10f);
+        frames++;
+        if(lastReport==0){lastReport=now;frames=0;}
+        else if(now-lastReport>=500_000_000L){
+            String state=switch(s.state()){
+                case IDLE -> "Attente";case WANDER -> "Promenade";case CATCH_UP -> "Rattrapage";case REST -> "Repos";
+            };
+            String mode=world.preview()==SimulationWorld.Preview.AUTO?state:"Aperçu animation";
+            double d=s.position()==null?0:s.position().distance(owner);
+            report.accept(String.format(Locale.FRANCE,"%s · %.2f m · %.0f images/s%s",mode,d,frames*1e9/(now-lastReport),
+                s.visible()?"":" · masqué (sol absent)"));
+            frames=0;lastReport=now;
+        }
+    }
+}
