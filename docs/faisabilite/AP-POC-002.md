@@ -1,6 +1,6 @@
 # AP-POC-002 — Continuité en arrière-plan
 
-9 décembre 2026 — étude documentaire et proposition fonctionnelle, en cours. Cible prévue : Google Pixel 8a, pas encore disponible pour les essais. Aucun comportement ci-dessous n'est présenté comme testé ou arbitré par le propriétaire sauf le besoin POC-Q12 (continuer lorsque l'utilisateur utilise une autre application).
+9 décembre 2026 — **REPORTÉ, hors périmètre du POC.** Le propriétaire a ensuite décidé que le POC fonctionne uniquement au premier plan. Le contenu qui suit est conservé comme étude historique pour le produit final et ne constitue plus une exigence ni un blocage du POC. Cible prévue : Google Pixel 8a, pas encore disponible pour les essais. Aucun comportement ci-dessous n'est présenté comme testé ou arbitré par le propriétaire selon l'ancienne orientation POC-Q12, désormais révisée.
 
 ## Enjeu
 
@@ -41,4 +41,8 @@ Il s'agit d'une recommandation de contrat, pas d'un choix d'architecture. Les so
 - Sur Pixel 8a : session visible, passage à une autre application pendant déplacement, retour à AR Pet, vérification de continuité et reprise ; interruption caméra, permissions, localisation faible, arrêt puis nouveau lancement ; mesures de chauffe/consommation et continuité lors de la promenade de dix minutes.
 - Échec de la continuité ou de la reprise : retour au PO, sans suppression implicite du besoin.
 
-Verdict documentaire : **piste plausible sous conditions, GO pour étude et implémentation préparatoire après arbitrages ; validation physique ouverte.** AP-POC-002 reste en cours.
+Verdict documentaire : **piste plausible sous conditions, GO pour étude et implémentation préparatoire après arbitrages ; validation physique ouverte.** Ce verdict est historique ; AP-POC-002 est reporté et n'est plus sur le chemin critique.
+
+## Décision actuelle
+
+Le POC n'exige aucune activité métier en arrière-plan (caméra, GPS, simulation, rendu). Gérer uniquement la suspension sûre et la reprise au premier plan dans AP-POC-007 et AP-POC-023. Les modalités précises de reprise restent à arbitrer ; AP-POC-013 est également reporté. L'arrière-plan reste dans la vision produit.
