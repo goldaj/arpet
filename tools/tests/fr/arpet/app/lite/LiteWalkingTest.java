@@ -64,7 +64,7 @@ public final class LiteWalkingTest {
             s=world.step(.05,owner,null,true);
             if(s.state()==PetController.State.CATCH_UP)catchup=true;
             else if(catchup)release=true;
-            max=Math.max(max,s.position().distance(owner));
+            max=Math.max(max,s.position().distance(owner));if(s.visible())check(s.position().distance(owner)<=2.00001&&s.position().distance(owner)>=.89999,"visible outside annulus");
         }
         check(catchup&&release,"shared follow rules not exercised");
         check(max<3.6,"simulation diverged: "+max);
@@ -72,7 +72,7 @@ public final class LiteWalkingTest {
         for(int i=0;i<120;i++)s=world.step(.05,stopped,null,true);
         check(s.state()!=PetController.State.CATCH_UP,"never released after walking stopped");
         near(o.position(now+10000*MS).distance(stopped),0);
-        near(PetTuning.DIAMETER,.48);near(PetTuning.RADIUS,3);
+        near(PetTuning.DIAMETER,.48);near(PetTuning.RADIUS,2);
         System.out.println("PASS end-to-end synthetic steps, companion catch-up and stop with 48 cm avatar");
         System.out.println("Lite V2 walking contracts: 6 passed");
     }

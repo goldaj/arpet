@@ -15,19 +15,19 @@ public final class CoreContractTest {
     private static void test(String name,Runnable r) { r.run(); cases++; System.out.println("PASS "+name); }
     public static void main(String[] args) {
         test("validated constants",()->{
-            near(PetTuning.DIAMETER,.48);near(PetTuning.RADIUS,3);
-            near(PetTuning.CATCH_AT,2.5);near(PetTuning.RELEASE_AT,1.5);
-            near(PetTuning.PREFERRED_MIN,.7);near(PetTuning.PREFERRED_MAX,2);
+            near(PetTuning.DIAMETER,.48);near(PetTuning.RADIUS,2);
+            near(PetTuning.CATCH_AT,1.75);near(PetTuning.RELEASE_AT,1.25);
+            near(PetTuning.PREFERRED_MIN,.9);near(PetTuning.PREFERRED_MAX,1.65);near(PetTuning.PERSONAL_SPACE,.9);
         });
         test("no floor means no spawn",()->{
             var p=new PetController(new Random(1));check(!p.tick(.1,ORIGIN,q->false).visible(),"spawned");
         });
         test("spawn in preferred annulus",()->{
-            double d=newPet().position().length();check(d>=.7 && d<=2,"spawn distance");
+            double d=newPet().position().length();check(d>=.9 && d<=1.65,"spawn distance");
         });
         test("fixed owner, no voluntary excursion",()->{
             var p=newPet();for(int i=0;i<6000;i++){
-                var s=p.tick(.1,ORIGIN,FLAT);check(s.position().length()<=3.00001,"outside");
+                var s=p.tick(.1,ORIGIN,FLAT);check(s.position().length()<=2.00001&&s.position().length()>=.89999,"outside safe annulus");
             }
         });
         test("catch-up priority and hysteresis",()->{
@@ -37,12 +37,12 @@ public final class CoreContractTest {
             check(p.position().distance(owner)<before,"no approach");
             for(int i=0;i<40;i++)p.tick(.1,owner,FLAT);
             check(p.snapshot().state()!=PetController.State.CATCH_UP,"never released");
-            check(p.position().distance(owner)<2.5,"release distance");
+            check(p.position().distance(owner)<=1.25+.001,"release distance");
         });
         test("walking for ten simulated minutes",()->{
             var p=newPet();double max=0;for(int i=0;i<6000;i++){
-                var owner=new Vec2(i*.12,0);var s=p.tick(.1,owner,FLAT);max=Math.max(max,s.position().distance(owner));
-            }check(max<3.2,"simulated range "+max);
+                var owner=new Vec2(i*.12,0);var s=p.tick(.1,owner,FLAT);max=Math.max(max,s.position().distance(owner));if(s.visible())check(s.position().distance(owner)<=2.00001&&s.position().distance(owner)>=.89999,"visible outside annulus");
+            }check(max<3.2,"simulated recovery range "+max);
         });
         test("unreliable ground freezes time and position",()->{
             var p=newPet();var s=p.snapshot();var n=p.tick(99,ORIGIN,q->false);
@@ -73,6 +73,34 @@ public final class CoreContractTest {
             var p=newPet();for(int i=0;i<1000;i++){var pose=PetPose.from(p.tick(.05,ORIGIN,FLAT));
                 check(pose.elevation()>=0 && pose.verticalScale()>0 && pose.horizontalScale()>0 && pose.eyeOpen()>=0,"pose");
             }
+        });
+        test("no chord through the owner",()->{
+            check(!PersonalSpace.allows(new Vec2(-1.3,0),new Vec2(1.3,0),ORIGIN),"through centre");
+            check(!PersonalSpace.allows(new Vec2(-1,.4),new Vec2(1,.4),ORIGIN),"through exclusion disk");
+            check(PersonalSpace.allows(new Vec2(-1.1,1),new Vec2(1.1,1),ORIGIN),"valid bypass rejected");
+        });
+        test("owner steps onto pet, hidden retreat rather than crossing",()->{
+            var p=newPet();Vec2 owner=p.position();
+            var s=p.tick(.1,owner,FLAT);check(!s.visible(),"contact rendered");
+            check(s.position().distance(owner)>0,"stuck at centre");
+            double previous=s.position().distance(owner);
+            for(int i=0;i<30&&previous<.9;i++){
+                s=p.tick(.1,owner,FLAT);check(s.position().distance(owner)>=previous,"retreat reversed");previous=s.position().distance(owner);
+                if(previous<.9)check(!s.visible(),"rendered in personal space");
+            }
+            check(previous>=.9,"never escaped");
+        });
+        test("strict visible 2 m range and recover without teleport",()->{
+            var p=newPet();Vec2 old=p.position(),owner=old.plus(new Vec2(4,0));
+            var s=p.tick(.1,owner,FLAT);check(!s.visible(),"visible outside radius");
+            check(s.position().distance(old)<=PetTuning.FAST_SPEED*.1+1e-6,"teleport");
+            boolean returned=false;
+            for(int i=0;i<50;i++){s=p.tick(.1,owner,FLAT);if(s.visible()){check(s.position().distance(owner)<=2.00001,"radius");returned=true;}}
+            check(returned,"no recovery");
+        });
+        test("slower hop timing and smaller wandering excursions",()->{
+            check(PetTuning.NORMAL_PERIOD>=.9&&PetTuning.FAST_PERIOD>=.65,"rapid hops");
+            check(PetTuning.NORMAL_SPEED<=.5&&PetTuning.WANDER_MAX_DISTANCE<=.8,"wandering too fast");
         });
         test("GPS freshness and privacy",()->{
             var fix=new GeoFix(0,0,9,1000);check(fix.usable(1500,1000,10),"fix");

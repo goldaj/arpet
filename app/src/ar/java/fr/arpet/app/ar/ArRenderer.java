@@ -138,7 +138,7 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             PetController.Snapshot s=pet.tick(dt,owner,floor.ground(origin));
             if(!s.visible()){
                 // The old plane can disappear during a long walk. Reacquire only while hidden.
-                if(pet.hasPosition())recoverAfterHidden(cameraPose);
+                if(pet.hasPosition() && !floor.ground(origin).supports(pet.position()))recoverAfterHidden(cameraPose);
                 status("Sol ou suivi insuffisant. Cherchez une zone dégagée.");return;
             }
             hiddenSinceMillis=-1;

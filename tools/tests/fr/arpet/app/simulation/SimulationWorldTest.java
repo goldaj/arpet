@@ -9,7 +9,7 @@ public final class SimulationWorldTest {
     public static void main(String[] args){
         SimulationWorld w=new SimulationWorld();
         var first=w.tick(0);check(first.visible(),"initial spawn");
-        check(first.position().distance(w.owner())>=.7&&first.position().distance(w.owner())<=2,"spawn range");
+        check(first.position().distance(w.owner())>=.9&&first.position().distance(w.owner())<=1.65,"spawn range");
         w.advanceOwner();var moved=w.tick(.1);
         // The displacement has an arbitrary angle relative to the spawn; force catch-up if necessary.
         if(moved.state()!=PetController.State.CATCH_UP){w.advanceOwner();moved=w.tick(.1);}
