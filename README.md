@@ -33,6 +33,7 @@ Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, 
 
 - [Conception fonctionnelle, origine et questions ouvertes](docs/CONCEPTION.md)
 - [Cadrage du premier POC](docs/POC.md)
+- [Backlog priorisée du POC — 33 tickets, version initiale](docs/BACKLOG.md)
 - [Consignes pour les agents](AGENTS.md)
 
 Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement commencera lorsque le propriétaire le décidera.
