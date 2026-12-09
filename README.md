@@ -19,21 +19,21 @@ Ces orientations sont une photographie révisable des réponses du propriétaire
 
 ## Premier POC (9 décembre 2026)
 
-Périmètre révisable : un seul animal 3D de grande qualité, autonome dans un rayon limité, visible en AR locale avec GPS, en intérieur et extérieur. Détection du sol uniquement, animations prédéfinies, observation sans interaction, sans sauvegarde ni multijoueur. Fonctionnement en arrière-plan souhaité ; validation sur le téléphone Android du propriétaire. Une connexion Internet peut être obligatoire, via Wi-Fi, réseau mobile ou autre connexion appropriée, sans dépendance exclusive au Wi-Fi local. La réussite vise notamment la crédibilité de la présence et un accompagnement de dix minutes.
+Périmètre révisable : un seul animal 3D de grande qualité, autonome dans un rayon limité, visible en AR locale avec GPS, en intérieur et extérieur. Détection du sol uniquement, animations prédéfinies, observation sans interaction, sans sauvegarde ni multijoueur. Fonctionnement uniquement lorsque l'application est utilisée au premier plan ; arrière-plan reporté à la vision finale. Cible prévue : Google Pixel 8a, recette sur téléphone différée. Une connexion Internet peut être obligatoire, via Wi-Fi, réseau mobile ou autre connexion appropriée, sans dépendance exclusive au Wi-Fi local. La réussite vise notamment la crédibilité de la présence et un accompagnement de dix minutes.
 
-Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, questions ouvertes et risques. Ce cadrage ne constitue pas une autorisation de développer.
+Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, questions ouvertes et risques. Le propriétaire autorise à avancer les développements avant réception du téléphone, sans préjuger de la validation réelle.
 
 ## État du projet
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
-- Phase actuelle : conception fonctionnelle collaborative. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
+- Phase actuelle : cadrage et préparation de la réalisation autorisée. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
 - Ce dépôt est la source de vérité du projet, qui ne doit plus figurer parmi les idées actives de Notepad.
 
 ## Documentation
 
 - [Conception fonctionnelle, origine et questions ouvertes](docs/CONCEPTION.md)
 - [Cadrage du premier POC](docs/POC.md)
-- [Backlog priorisée du POC — 33 tickets, version initiale](docs/BACKLOG.md)
+- [Backlog priorisée du POC — 33 tickets historisés, 31 actifs](docs/BACKLOG.md)
 - [Consignes pour les agents](AGENTS.md)
 
-Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement commencera lorsque le propriétaire le décidera.
+Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement est autorisé dans le périmètre révisé du POC ; les choix encore ouverts restent à arbitrer.
