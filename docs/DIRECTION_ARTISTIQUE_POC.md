@@ -39,8 +39,12 @@ Silhouette ronde légèrement irrégulière par le pelage, yeux expressifs simpl
 
 Les six intentions et leur adaptation à la morphologie sont retenues à date par l'approbation de la maquette ; les paramètres précis, rythmes et transitions restent à définir. Ne pas réintroduire de pattes, oreilles ni queue dans le modèle.
 
+## Échelle physique — décision du 9 décembre 2026
+
+Hauteur au repos approximativement à la cheville d'un adulte de 1,80 m. Valeur de départ proposée : diamètre de 12 cm, pelage compris, à ajuster lors de la recette visuelle. Ne pas imposer cette valeur avant arbitrage. Rayon de promenade retenu : 3 m. Voir [cadrage des comportements](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
+
 ## Questions restantes
 
-Taille physique, longueur exacte des poils et détails du rendu, amplitude et rythme des rebonds, paramètres des deux poses de repos, coût et provenance/licences des assets. La palette noire, le réalisme doux et le visage simple sont retenus pour ce POC, sans préjuger des choix du produit final. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
+Diamètre physique exact (hauteur de cheville retenue), longueur exacte des poils et détails du rendu, amplitude et rythme des rebonds, paramètres des deux poses de repos, coût et provenance/licences des assets. La palette noire, le réalisme doux et le visage simple sont retenus pour ce POC, sans préjuger des choix du produit final. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
 
-AP-POC-003 : maquette et direction artistique approuvées ; le ticket reste en cours pour les critères encore ouverts (taille physique, coût et licences). Ne pas bloquer la préparation de AP-POC-004 sur les détails d'implémentation du pelage. AP-POC-004 définira les paramètres de déplacement et de recette ; AP-POC-005 instruira les choix techniques.
+AP-POC-003 : maquette et direction artistique approuvées ; le ticket reste en cours pour les critères encore ouverts (diamètre exact, coût et licences). Ne pas bloquer la préparation de AP-POC-004 sur les détails d'implémentation du pelage. AP-POC-004 définira les paramètres de déplacement et de recette ; AP-POC-005 instruira les choix techniques.
