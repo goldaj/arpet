@@ -39,12 +39,19 @@ Silhouette ronde légèrement irrégulière par le pelage, yeux expressifs simpl
 
 Les six intentions et leur adaptation à la morphologie sont retenues à date par l'approbation de la maquette ; les paramètres précis, rythmes et transitions restent à définir. Ne pas réintroduire de pattes, oreilles ni queue dans le modèle.
 
-## Échelle physique — décision du 9 décembre 2026
+## Échelle physique — décision révisée du 9 décembre 2026
 
-Le propriétaire a validé la référence initiale de 12 cm puis demandé de doubler la taille du personnage uniquement : **diamètre / hauteur nominale au repos d'environ 24 cm, pelage compris** (bas du tibia plutôt que hauteur de cheville). Les déformations de rebond et de repos ne doivent pas changer l'échelle nominale. Rayon de promenade inchangé : 3 m ; aucune multiplication des distances de comportement. Voir le [cadrage fonctionnel validé](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
+Le propriétaire a validé le compagnon et les propositions comportementales, puis demandé de doubler uniquement la taille du personnage. Le diamètre nominal au repos est désormais **24 cm (0,24 m), pelage compris**, soit le double de la proposition précédente de 12 cm. La hauteur de cheville initiale est donc remplacée par une créature arrivant approximativement au bas du tibia ; elle ne constitue plus une exigence concurrente. Le rayon cible de déplacement reste **3 m**, sans modification.
 
-## Questions restantes
+Voir le [contrat comportemental et les paramètres validés](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004).
 
-longueur exacte des poils et détails du rendu, amplitude et rythme des rebonds, paramètres des deux poses de repos, coût et provenance/licences des assets. La palette noire, le réalisme doux et le visage simple sont retenus pour ce POC, sans préjuger des choix du produit final. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
+## Critères fonctionnels du brief
 
-AP-POC-003 : **Terminé pour le cadrage artistique**. Maquette, morphologie, couleur, style, intentions d'animation et dimension nominale approuvés. Le choix technique du pelage et ses budgets relèvent de AP-POC-005 et AP-POC-026 ; l'acquisition/production, le coût et les licences des ressources relèvent de AP-POC-014. Aucune dépense autorisée par défaut. L'image de référence n'est pas encore versée au dépôt ; la description constitue le brief courant. AP-POC-004 consigne les comportements approuvés et la recette à détailler.
+- Un seul compagnon original, noir/anthracite, de forme ronde, sans appendices, yeux simples et expressifs, rendu réaliste doux.
+- Respect de la maquette approuvée en face, profil et dos ; pelage perceptible, silhouette stable, contact au sol cohérent ; diamètre nominal de 24 cm au repos.
+- Six intentions d'animation retenues, compatibles avec la morphologie simple. Aucun besoin de rig de membres, d'oreilles ou de queue.
+- Priorité à la qualité perceptible sur le téléphone cible et à la simplicité d'animation. Les nombres illustratifs de triangles, textures, mémoire ou FPS ne sont pas des objectifs approuvés.
+
+**AP-POC-003 : Terminé pour le cadrage artistique**. La maquette, la direction et l'échelle sont approuvées. La réalisation du modèle n'est pas terminée ni engagée par cette clôture. Coût, provenance, droits d'utilisation et redistribution des assets relèvent désormais d'AP-POC-014, qui ne pourra pas engager de dépense sans autorisation. Technique de pelage et budgets de rendu : AP-POC-005 et AP-POC-026 ; intégration et contrôle visuel : AP-POC-015 et AP-POC-021. Les paramètres détaillés des animations et des rebonds relèvent d'AP-POC-016 à 020.
+
+Le brief est révisable. La planche originale reste identifiée dans cette documentation mais son fichier image n'est pas versé au dépôt à ce stade. Aucun moteur ni technique de fourrure sélectionné, aucun achat engagé.
