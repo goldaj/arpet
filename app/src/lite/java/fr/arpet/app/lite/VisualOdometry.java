@@ -18,8 +18,11 @@ final class VisualOdometry {
     void observe(GroundFlow.Frame next){
         if(previous==null){previous=next;return;}
         GroundFlow.Result result=GroundFlow.estimate(previous,next);
-        Vec2 stepDelta=next.steps().minus(previous.steps());
-        previous=next;matched=result.matches();inliers=result.inliers();residual=result.residual();
+        GroundFlow.Frame old=previous;previous=next;accept(old,next,result);
+    }
+    void accept(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result){
+        Vec2 stepDelta=next.steps().minus(old.steps());
+        matched=result.matches();inliers=result.inliers();residual=result.residual();
         reliable=result.reliable();
         if(reliable)correct(result.delta(),stepDelta);
     }

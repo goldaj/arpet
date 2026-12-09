@@ -29,8 +29,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private PetRenderer creature;
     private VisualFrameReader reader;
     private final VisualOdometry visual=new VisualOdometry();
+    private final VisualWorker visualWorker=new VisualWorker();
     private final float[] groundView=new float[16];
-    private long lastCameraTimestamp,lastVisualTime;
+    private long lastCameraTimestamp,lastVisualTime,lastVisualResult;
     private boolean visualEnabled=true;
     private String visualUnavailable;
     private volatile LiteGeometry.Optics optics;
@@ -46,11 +47,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void optics(LiteGeometry.Optics optics){this.optics=optics;if(optics!=null)cameraError=null;}
     void cameraError(String error){cameraError=error;}
-    void active(boolean value){active=value;}
+    void active(boolean value){active=value;if(value)visualWorker.start();else visualWorker.stop();}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";visual.reset();lastCameraTimestamp=lastVisualTime=0;if(preview!=null)preview.resetFrames();}
-    void recenter(){world.reset();lastFrame=0;previousMessage="";visual.lose();lastVisualTime=0;}
-    void enableVisual(boolean value){visualEnabled=value;visual.lose();lastCameraTimestamp=lastVisualTime=0;}
+    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
+    void recenter(){world.reset();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void enableVisual(boolean value){visualEnabled=value;visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
     void cameraHeight(double metres){heightMetres=Math.max(.65,Math.min(1.85,metres));recenter();}
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     /** Direction hint for a pet outside the current camera field, not a relocation. */
@@ -76,29 +77,34 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         if(!active||preview==null||creature==null||width==0||height==0)return;
         LiteGeometry.Optics current=optics;
-        if(current==null){world.suspend();visual.lose();lastFrame=0;status(cameraError==null?"Ouverture de la caméra…":cameraError);return;}
+        if(current==null){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status(cameraError==null?"Ouverture de la caméra…":cameraError);return;}
         long now=SystemClock.elapsedRealtimeNanos();
         int rotation=displayDegrees;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,rotation);
-            if(!preview.draw(crop,now)){world.suspend();visual.lose();lastFrame=0;status("En attente d'une image caméra…");return;}
+            if(!preview.draw(crop,now)){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status("En attente d'une image caméra…");return;}
             LitePoseSource.Estimate estimate=poseSource.sample(now);
-            if(estimate==null){world.suspend();visual.lose();lastFrame=0;status("Orientation indisponible : attends les capteurs.");return;}
+            if(estimate==null){world.suspend();visual.lose();visualWorker.clear();lastFrame=0;status("Orientation indisponible : attends les capteurs.");return;}
             // The camera-only texture is sampled before any virtual geometry is rendered.
             long frameStamp=preview.timestamp();
             long captureTime=frameStamp>0 && frameStamp<=now && now-frameStamp<350_000_000L?frameStamp:now;
             LitePoseSource.Estimate framePose=poseSource.sampleAt(captureTime,now);
             if(framePose==null)framePose=estimate;
-            if(visualEnabled&&reader!=null&&frameStamp!=lastCameraTimestamp&&
+            VisualWorker.Measurement measurement=visualWorker.poll();
+            if(measurement!=null&&visualEnabled&&now-measurement.next().time()<650_000_000L){
+                visual.accept(measurement.old(),measurement.next(),measurement.result());lastVisualResult=now;
+            }
+            if(lastVisualResult!=0&&now-lastVisualResult>750_000_000L)visual.lose();
+            if(visualEnabled&&reader!=null&&visualWorker.canCapture()&&frameStamp!=lastCameraTimestamp&&
                (lastVisualTime==0||now-lastVisualTime>=140_000_000L)){
                 try{
                     LiteGeometry.view(framePose.deviceToEnu(),rotation,new Vec2(0,0),heightMetres,groundView);
                     byte[] grey=reader.capture(preview,crop);
-                    visual.observe(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
+                    visualWorker.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
                         groundView.clone(),crop,heightMetres,captureTime,framePose.owner()));
                     lastCameraTimestamp=frameStamp;lastVisualTime=now;
                 }catch(RuntimeException e){
-                    visual.lose();reader=null;visualUnavailable="capture indisponible";
+                    visual.lose();visualWorker.clear();reader=null;visualUnavailable="capture indisponible";
                 }
             }
             Vec2 owner=visual.owner(estimate.owner(),now);
@@ -125,7 +131,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     detail,d,motion.source(),motion.steps(),motion.distanceMetres(),vision));
             }
         }catch(RuntimeException e){
-            world.suspend();visual.lose();lastFrame=0;
+            world.suspend();visual.lose();visualWorker.clear();lastFrame=0;
             status("Aperçu interrompu · touche Replacer");
         }
     }

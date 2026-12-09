@@ -61,6 +61,7 @@ final class GroundFlow {
         // One textured feature per cell: limits CPU and avoids consensus from one small object.
         int gridX=5,gridY=7;
         for(int gy=0;gy<gridY;gy++)for(int gx=0;gx<gridX;gx++){
+            if(Thread.currentThread().isInterrupted())return Result.none(0);
             int left=5+gx*(prev.width()-10)/gridX,right=5+(gx+1)*(prev.width()-10)/gridX;
             int bottom=5+gy*(prev.height()-10)/gridY,top=5+(gy+1)*(prev.height()-10)/gridY;
             int px=0,py=0;double best=0;

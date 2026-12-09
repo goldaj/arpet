@@ -14,14 +14,14 @@ public final class PetController {
     private Vec2 retreatDirection=new Vec2(0,1);
     private State state = State.IDLE;
     private double heading, age, phase, remaining;
-    private boolean deepRest, visible, moving, retreating;
+    private boolean deepRest, visible, moving, retreating, ownerLeaving;
 
     public PetController(Random random) { this.random = Objects.requireNonNull(random); }
     public void reset() {
         position = destination = previousOwner = null;
         retreatDirection=new Vec2(0,1);
         state = State.IDLE; heading = age = phase = remaining = 0;
-        deepRest = visible = moving = retreating = false;
+        deepRest = visible = moving = retreating = ownerLeaving = false;
     }
     public void suspend() { visible = false; moving = false; }
     public boolean hasPosition() { return position != null; }
@@ -71,12 +71,13 @@ public final class PetController {
         Vec2 outward=position.minus(owner);
         if(outward.length()>.05)retreatDirection=outward.unit();
         boolean sweptContact=previousOwner!=null && PersonalSpace.segmentDistance(previousOwner,owner,position)<PetTuning.PERSONAL_SPACE;
+        ownerLeaving=previousOwner!=null&&distance-position.distance(previousOwner)>.012;
         previousOwner=owner;
         if(distance<PetTuning.PERSONAL_SPACE)retreating=true;
         if(retreating&&distance>=PetTuning.RELEASE_AT)idle();
-        if (distance >= PetTuning.CATCH_AT || retreating) {
+        if (distance >= PetTuning.CATCH_AT || (ownerLeaving&&distance>=PetTuning.PREFERRED_MAX-.10) || retreating) {
             if(state!=State.CATCH_UP){state=State.CATCH_UP;destination=null;phase=0;deepRest=false;}
-        } else if (state == State.CATCH_UP && distance >= PetTuning.PERSONAL_SPACE && distance <= PetTuning.RELEASE_AT) idle();
+        } else if (state == State.CATCH_UP && distance >= PetTuning.PERSONAL_SPACE && distance <= PetTuning.RELEASE_AT && !ownerLeaving) idle();
         moving = false;
         if (state == State.CATCH_UP) {
             // If the owner overtakes us, retreat radially instead of walking through them.
@@ -137,7 +138,7 @@ public final class PetController {
         double length = diff.length();
         if (length < .001) return;
         double speed = fast ? PetTuning.FAST_SPEED : PetTuning.NORMAL_SPEED;
-        if(fast&&position.distance(owner)>=PetTuning.PERSONAL_SPACE&&position.distance(owner)<PetTuning.RELEASE_AT+.22)
+        if(fast&&!ownerLeaving&&position.distance(owner)>=PetTuning.PERSONAL_SPACE&&position.distance(owner)<PetTuning.RELEASE_AT+.22)
             speed=Math.min(speed,.80);
         Vec2 next = position.plus(diff.times(Math.min(1, speed*dt/length)));
         // A moving owner may temporarily put us outside; never make that distance worse.
