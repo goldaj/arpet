@@ -1,0 +1,142 @@
+package fr.arpet.app.lite;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Size;
+import android.util.SizeF;
+import android.view.Surface;
+import java.util.Collections;
+
+/** Camera2 preview only. All camera lifecycle calls are serialized on the UI looper. */
+final class LiteCamera {
+    interface Listener {
+        void optics(LiteGeometry.Optics optics);
+        void error(String message);
+    }
+    private final Context context;
+    private final CameraManager manager;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private CameraDevice device;
+    private CameraCaptureSession session;
+    private Surface surface;
+    private int generation;
+    private boolean running;
+    LiteCamera(Context context){
+        this.context=context;
+        manager=(CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
+    }
+    boolean running(){return running;}
+    private record Choice(String id,CameraCharacteristics characteristics,Size size,LiteGeometry.Optics optics){}
+    private Choice choose() throws CameraAccessException {
+        if(manager==null)return null;
+        for(String id:manager.getCameraIdList()){
+            CameraCharacteristics c=manager.getCameraCharacteristics(id);
+            Integer facing=c.get(CameraCharacteristics.LENS_FACING);
+            if(facing==null||facing!=CameraCharacteristics.LENS_FACING_BACK)continue;
+            StreamConfigurationMap map=c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            if(map==null)continue;
+            Size[] sizes=map.getOutputSizes(SurfaceTexture.class);
+            if(sizes==null||sizes.length==0)continue;
+            Size best=null;double score=Double.POSITIVE_INFINITY;
+            for(Size s:sizes){
+                double pixels=(double)s.getWidth()*s.getHeight();
+                double cost=Math.abs(Math.log(pixels/921600.0))+
+                    .55*Math.abs((double)s.getWidth()/s.getHeight()-16.0/9.0);
+                if(pixels>1920*1080)cost+=3;
+                if(cost<score){score=cost;best=s;}
+            }
+            if(best==null)continue;
+            Integer orientation=c.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            double aspect=(double)best.getWidth()/best.getHeight();
+            double tx=.70,ty=tx/aspect; // conservative fallback: centered approximate field of view
+            SizeF physical=c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+            float[] focal=c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            if(physical!=null&&focal!=null&&focal.length>0&&focal[0]>0&&physical.getWidth()>0&&physical.getHeight()>0){
+                tx=physical.getWidth()/(2.0*focal[0]);ty=physical.getHeight()/(2.0*focal[0]);
+                double sensorAspect=physical.getWidth()/physical.getHeight();
+                if(aspect>sensorAspect)ty*=sensorAspect/aspect;
+                else tx*=aspect/sensorAspect;
+            }
+            if(!Double.isFinite(tx)||!Double.isFinite(ty)||tx<=0||ty<=0){tx=.70;ty=tx/aspect;}
+            return new Choice(id,c,best,new LiteGeometry.Optics(best.getWidth(),best.getHeight(),orientation==null?90:orientation,tx,ty));
+        }
+        return null;
+    }
+    void start(SurfaceTexture texture,Listener listener){
+        if(running)return;
+        if(context.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+            listener.error("Permission caméra nécessaire");return;
+        }
+        if(texture==null||texture.isReleased()){listener.error("Surface caméra indisponible");return;}
+        stop();
+        final int token=generation;
+        try{
+            Choice choice=choose();
+            if(choice==null){listener.error("Aucune caméra arrière disponible");return;}
+            texture.setDefaultBufferSize(choice.size().getWidth(),choice.size().getHeight());
+            surface=new Surface(texture);
+            listener.optics(choice.optics());
+            running=true;
+            manager.openCamera(choice.id(),new CameraDevice.StateCallback(){
+                @Override public void onOpened(CameraDevice camera){
+                    if(token!=generation||!running){camera.close();return;}
+                    device=camera;
+                    configure(choice,token,listener);
+                }
+                @Override public void onDisconnected(CameraDevice camera){
+                    camera.close();
+                    if(token==generation)fail("Caméra déconnectée",listener);
+                }
+                @Override public void onError(CameraDevice camera,int error){
+                    camera.close();
+                    if(token==generation)fail("Caméra indisponible ("+error+")",listener);
+                }
+            },handler);
+        }catch(CameraAccessException|RuntimeException e){fail("Impossible d'ouvrir la caméra arrière",listener);}
+    }
+    private void configure(Choice choice,int token,Listener listener){
+        try{
+            CaptureRequest.Builder request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            request.addTarget(surface);
+            int[] af=choice.characteristics().get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            if(contains(af,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO))
+                request.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+            if(Build.VERSION.SDK_INT>=31){
+                int[] modes=choice.characteristics().get(CameraCharacteristics.SCALER_AVAILABLE_ROTATE_AND_CROP_MODES);
+                if(contains(modes,CaptureRequest.SCALER_ROTATE_AND_CROP_NONE))
+                    request.set(CaptureRequest.SCALER_ROTATE_AND_CROP,CaptureRequest.SCALER_ROTATE_AND_CROP_NONE);
+            }
+            device.createCaptureSession(Collections.singletonList(surface),new CameraCaptureSession.StateCallback(){
+                @Override public void onConfigured(CameraCaptureSession s){
+                    if(token!=generation||!running){s.close();return;}
+                    session=s;
+                    try{s.setRepeatingRequest(request.build(),null,handler);}
+                    catch(CameraAccessException|RuntimeException e){fail("Aperçu caméra indisponible",listener);}
+                }
+                @Override public void onConfigureFailed(CameraCaptureSession s){
+                    s.close();if(token==generation)fail("Configuration caméra refusée",listener);
+                }
+            },handler);
+        }catch(CameraAccessException|RuntimeException e){if(token==generation)fail("Configuration caméra impossible",listener);}
+    }
+    private static boolean contains(int[] values,int target){if(values!=null)for(int v:values)if(v==target)return true;return false;}
+    private void fail(String message,Listener listener){stop();listener.optics(null);listener.error(message);}
+    void stop(){
+        generation++;running=false;
+        if(session!=null){session.close();session=null;}
+        if(device!=null){device.close();device=null;}
+        if(surface!=null){surface.release();surface=null;}
+    }
+}
