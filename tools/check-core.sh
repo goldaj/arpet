@@ -9,3 +9,8 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
   app/src/simulation/java/fr/arpet/app/simulation/SimulationWorld.java \
   tools/tests/fr/arpet/app/simulation/SimulationWorldTest.java
 java -cp "$tmp" fr.arpet.app.simulation.SimulationWorldTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/main/java/fr/arpet/app/render/FurQuality.java \
+  app/src/main/java/fr/arpet/app/render/FurGeometry.java \
+  tools/tests/fr/arpet/app/render/FurGeometryTest.java
+java -cp "$tmp" fr.arpet.app.render.FurGeometryTest

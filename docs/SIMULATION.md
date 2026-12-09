@@ -17,6 +17,18 @@ Dans l'onglet Actions, ouvrir une exécution réussie et télécharger l'artefac
 - **Réinitialiser** : remettre le monde synthétique à zéro.
 - Indicateurs : état, distance, cadence approximative des callbacks GL. Cette cadence n'est pas une mesure de temps GPU ni une performance ARCore.
 
+## Pelage V2
+
+Un sélecteur **Pelage** permet de comparer les trois niveaux sans changer le personnage ni son état autonome. Détaillé est le niveau par défaut dans les deux APK. Faire un gros plan (zoom, rotation), comparer la silhouette, la densité, les extrémités et la zone autour des yeux. Observer la cadence affichée quelques secondes après chaque changement, en vue identique ; comparer également les rebonds et les poses de repos. Les valeurs sont des mesures approximatives de cadence, pas une mesure GPU.
+
+| Niveau | Poils courts | Poils longs | Triangles du corps, hors yeux/ombre |
+| --- | ---: | ---: | ---: |
+| Léger | 1 100 | 420 | 9 888 |
+| Détaillé | 2 800 | 1 100 | 24 808 |
+| Très détaillé | 5 600 | 2 200 | 49 040 |
+
+Les poils sont des rubans croisés effilés et incurvés, répartis en deux couches, avec variation de longueur, inclinaison, teinte et densité apparente. La géométrie est déterministe et mise en cache par niveau, pas recalculée par image. Pas de physique de fourrure ; budgets expérimentaux non validés sur téléphone.
+
 ## Checklist Redmi
 
 1. Installer et lancer sans demande ARCore, vérifier l'apparition et les yeux/poils.

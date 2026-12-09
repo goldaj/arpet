@@ -39,3 +39,9 @@ Le propriétaire a demandé deux APK, dont un utilisable sur un appareil non cer
 6. Maintenir les tickets de la backlog ouverts jusqu'aux preuves adaptées ; revue du propriétaire et CI avant fusion de la branche, aucune livraison publique.
 
 Les essais de recette sont dans [RECETTE_POC.md](RECETTE_POC.md).
+
+## Itération V2 — rendu
+
+Demande utilisateur : augmenter le réalisme des poils après essai du premier APK. La géométrie pure Java `FurGeometry` et les budgets `FurQuality` sont séparés du rendu GL. Deux couches de rubans croisés, courbure, tonalités et éclairage dédiés ; géométrie générée à la sélection du niveau et réutilisée. Les deux APK partagent PetRenderer ; le sélecteur est exclusif à la simulation. Les tests JVM vérifient les budgets croissants, la reproductibilité, les normales, la variation de teinte et l'enveloppe nominale des poils. Aucun achat, asset externe, changement de gameplay ou prétention de validation physique. La V2 est identifiée par versionCode 2 / versionName 0.2.0-dev.
+
+La recette doit comparer visuellement les trois niveaux, vérifier les transitions et la fluidité sur Redmi puis refaire les mesures en AR sur Pixel. La qualité finale reste ouverte.
