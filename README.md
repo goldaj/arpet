@@ -19,14 +19,14 @@ Ces orientations sont une photographie révisable des réponses du propriétaire
 
 ## Premier POC (9 décembre 2026)
 
-Périmètre révisable : un seul animal 3D de grande qualité, autonome dans un rayon limité, visible en AR locale avec GPS, en intérieur et extérieur. Détection du sol uniquement, animations prédéfinies, observation sans interaction, sans sauvegarde ni multijoueur. Fonctionnement uniquement lorsque l'application est utilisée au premier plan ; arrière-plan reporté à la vision finale. Cible prévue : Google Pixel 8a, recette sur téléphone différée. Une connexion Internet peut être obligatoire, via Wi-Fi, réseau mobile ou autre connexion appropriée, sans dépendance exclusive au Wi-Fi local. La réussite vise notamment la crédibilité de la présence et un accompagnement de dix minutes.
+Périmètre révisable : une boule de poils noire 3D de grande qualité, en réaliste doux, sans appendices, d'environ 24 cm de diamètre, autonome par rebonds dans un rayon cible de 3 m, visible en AR locale avec GPS, en intérieur et extérieur. Zone de promenade privilégiée 0,7–2 m, rattrapage dès 2,5 m et fin vers 1,5 m. Quatre états : attente, promenade, rattrapage, repos ; six intentions d'animation. Détection du sol uniquement, observation sans interaction, sans sauvegarde ni multijoueur. Fonctionnement uniquement lorsque l'application est utilisée au premier plan ; arrière-plan reporté à la vision finale. Cible prévue : Google Pixel 8a, recette sur téléphone différée. Une connexion Internet peut être obligatoire, via Wi-Fi, réseau mobile ou autre connexion appropriée, sans dépendance exclusive au Wi-Fi local. La réussite vise notamment la crédibilité de la présence et un accompagnement de dix minutes.
 
 Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, questions ouvertes et risques. Le propriétaire autorise à avancer les développements avant réception du téléphone, sans préjuger de la validation réelle.
 
 ## État du projet
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
-- Phase actuelle : cadrage et préparation de la réalisation autorisée. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
+- Phase actuelle : brief artistique et règles comportementales validés ; prochaine action AP-POC-005, étude comparative d'architecture. Recette technique détaillée et preuve physique encore ouvertes ; réalisation autorisée avant réception du Pixel. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
 - Ce dépôt est la source de vérité du projet, qui ne doit plus figurer parmi les idées actives de Notepad.
 
 ## Documentation
