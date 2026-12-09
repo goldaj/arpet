@@ -33,6 +33,7 @@ Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, 
 
 - [Conception fonctionnelle, origine et questions ouvertes](docs/CONCEPTION.md)
 - [Cadrage du premier POC](docs/POC.md)
+- [Direction artistique du compagnon : boule de poils](docs/DIRECTION_ARTISTIQUE_POC.md)
 - [Backlog priorisée du POC — 33 tickets historisés, 31 actifs](docs/BACKLOG.md)
 - [Consignes pour les agents](AGENTS.md)
 
