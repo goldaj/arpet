@@ -8,10 +8,19 @@ Une application mobile affiche, via la caméra, un animal de compagnie virtuel a
 
 L'ambition est de faire cohabiter des animaux virtuels dans un même monde réel, plutôt que de limiter l'expérience à un animal affiché dans une application isolée.
 
+## Orientations actuelles (9 décembre 2026)
+
+- Un compagnon virtuel et une expérience sociale : personnalité évolutive, apprentissage de comportements, affection, interactions vocales, ordres, jeux et caresses.
+- Vie naturelle autour du propriétaire, sans entretien obligatoire ; déplacement dans un rayon limité et présence en arrière-plan souhaitée.
+- Réactions au monde réel ; visibilité par les utilisateurs à proximité quand le partage est activé ; rencontres, jeux, amitiés persistantes et activités communes entre animaux.
+- Priorité initiale : **Android uniquement**. Ambition de la première version : **un compagnon 3D autonome et crédible**.
+
+Ces orientations sont une photographie révisable des réponses du propriétaire, pas des exigences figées ni un périmètre de livraison exhaustif. Espèces, direction artistique, nombre d'animaux, fonctionnalités complémentaires et modèle économique restent ouverts.
+
 ## État du projet
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
-- Phase actuelle : conception fonctionnelle collaborative. Aucun code, prototype, choix de moteur, plateforme cible prioritaire ou modèle économique n'a été validé.
+- Phase actuelle : conception fonctionnelle collaborative. Aucun code, prototype, choix de moteur ou modèle économique n'a été validé. La priorité Android relève du cadrage fonctionnel courant.
 - Ce dépôt est la source de vérité du projet, qui ne doit plus figurer parmi les idées actives de Notepad.
 
 ## Documentation
@@ -19,4 +28,4 @@ L'ambition est de faire cohabiter des animaux virtuels dans un même monde réel
 - [Conception fonctionnelle, origine et questions ouvertes](docs/CONCEPTION.md)
 - [Consignes pour les agents](AGENTS.md)
 
-Les pistes de conception ne constituent pas des fonctionnalités validées. Le développement commencera lorsque le propriétaire le décidera.
+Les orientations retenues à date ne constituent pas des fonctionnalités implémentées ni une garantie de faisabilité. Les pistes ouvertes ne sont pas des décisions. Le développement commencera lorsque le propriétaire le décidera.
