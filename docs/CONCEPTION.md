@@ -90,7 +90,7 @@ Aucun moteur, serveur, fournisseur, méthode de géolocalisation ou architecture
 
 ## 4 bis. Premier POC
 
-Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Arbitrage ultérieur du 9 décembre : le POC fonctionne uniquement au premier plan, sur Google Pixel 8a prévu ; développements autorisés avant réception, validation physique différée. L'arrière-plan de Q11 reste dans la vision cible. Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
+Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Arbitrage ultérieur du 9 décembre : le POC fonctionne uniquement au premier plan, sur Google Pixel 8a prévu ; développements autorisés avant réception, validation physique différée. L'arrière-plan de Q11 reste dans la vision cible. Le compagnon du POC est une boule de poils noire minimaliste en réaliste doux, sans appendices, diamètre nominal 24 cm, rebonds, rayon 3 m, quatre comportements prédéfinis. Voir le [brief](DIRECTION_ARTISTIQUE_POC.md) et le [contrat de déplacement](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004). Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
 
 ## 5. Journal des décisions
 
@@ -103,6 +103,7 @@ Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétair
 | 2026-12-09 | Le propriétaire précise que ses réponses reflètent ses préférences du jour et peuvent évoluer dans le temps. | Règle de gestion du cadrage : versionner les changements et ne pas figer les réponses |
 | 2026-12-09 | Questionnaire du premier POC : 17 orientations révisables, dont la précision de connectivité (Wi-Fi, réseau mobile ou autre). | Périmètre de preuve de concept documenté séparément ; aucune technologie ni réalisation engagée. |
 | 2026-12-09 | POC : Pixel 8a prévu, développement autorisé avant réception, premier plan uniquement. | Décisions POC révisables ; vision cible inchangée. |
+| 2026-12-09 | POC : maquette noire minimaliste en réaliste doux, diamètre 24 cm, rayon 3 m et règles comportementales validées. | Décisions POC révisables ; choix techniques et recette détaillée encore ouverts. |
 
 ## 6. Méthode de collaboration
 
