@@ -4,6 +4,7 @@ import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import fr.arpet.app.render.PetRenderer;
+import fr.arpet.app.render.FurQuality;
 import fr.arpet.app.render.SimulationStage;
 import fr.arpet.core.PetController;
 import fr.arpet.core.Vec2;
@@ -18,6 +19,7 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
     private final SimulationWorld world=new SimulationWorld();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16];
     private PetRenderer pet;
+    private FurQuality quality=FurQuality.DEFAULT;
     private SimulationStage stage;
     private long lastFrame,lastReport,frames;
     private boolean overview;
@@ -25,6 +27,7 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
     private int width,height;
     SimulationRenderer(Consumer<String> report){this.report=report;}
     void reset(){world.reset();overview=false;yaw=0;zoom=1;}
+    void quality(FurQuality next){quality=next;if(pet!=null)pet.setQuality(next);resumeClock();}
     void walking(boolean value){world.setWalking(value);}
     void floor(boolean value){world.setFloor(value);}
     void advance(){world.advanceOwner();}
@@ -35,7 +38,7 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
     void resumeClock(){lastFrame=0;lastReport=0;frames=0;}
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         GLES20.glClearColor(.79f,.81f,.82f,1);
-        try{stage=new SimulationStage();pet=new PetRenderer();}
+        try{stage=new SimulationStage();pet=new PetRenderer(quality);}
         catch(RuntimeException e){pet=null;stage=null;report.accept("Erreur de rendu GL : "+e.getClass().getSimpleName());}
         Matrix.setIdentityM(identity,0);resumeClock();
     }

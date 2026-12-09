@@ -10,21 +10,33 @@ import java.nio.FloatBuffer;
 
 /** A lightweight procedural test companion, not the approved final art asset. */
 public final class PetRenderer {
-    private final Mesh fur=Mesh.sphere(18,28,true),eye=Mesh.sphere(12,18,false);
+    private Mesh fur;
+    private FurQuality quality;
+    private final Mesh eye=Mesh.sphere(12,18);
+    private final java.util.EnumMap<FurQuality,Mesh> coats=new java.util.EnumMap<>(FurQuality.class);
     private final float[] vp=new float[16],base=new float[16],model=new float[16],mvp=new float[16],scratch=new float[16];
-    private final int program,position,normal,shade,matrix,normalMatrix,color,light,gloss;
+    private final int program,position,normal,shade,matrix,normalMatrix,color,light,gloss,coat;
     private final int shadowProgram,shadowPosition,shadowMatrix,shadowAlpha;
     private final FloatBuffer shadowQuad=Gl.buffer(new float[]{-1,0,-1,1,0,-1,-1,0,1,1,0,1});
-    public PetRenderer(){
+    public PetRenderer(){this(FurQuality.DEFAULT);}
+    public PetRenderer(FurQuality initial){
+        setQuality(initial);
         program=Gl.program(
             "attribute vec3 aPos;attribute vec3 aNormal;attribute float aShade;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vNormal;varying float vShade;void main(){vNormal=normalize(mat3(uModel)*aNormal);vShade=aShade;gl_Position=uMvp*vec4(aPos,1.);}",
-            "precision mediump float;varying vec3 vNormal;varying float vShade;uniform vec3 uColor;uniform float uLight;uniform float uGloss;void main(){vec3 n=normalize(vNormal);float diffuse=max(dot(n,normalize(vec3(-.4,.85,.5))),0.);float highlight=pow(max(dot(n,normalize(vec3(-.3,.7,.6))),0.),14.)*uGloss;vec3 c=uColor*(.5+.65*diffuse)*vShade*uLight+vec3(highlight);gl_FragColor=vec4(c,1.);}");
+            "precision mediump float;varying vec3 vNormal;varying float vShade;uniform vec3 uColor;uniform float uLight;uniform float uGloss;uniform float uCoat;void main(){vec3 n=normalize(vNormal);vec3 key=normalize(vec3(-.45,.85,.5));float diffuse=max(dot(n,key),0.);float soft=.5+.5*dot(n,key);float rim=pow(max(dot(n,normalize(vec3(.6,.55,-.7))),0.),3.);float highlight=pow(max(dot(n,normalize(vec3(-.3,.7,.6))),0.),14.)*uGloss;vec3 standard=uColor*(.5+.65*diffuse)*vShade*uLight+vec3(highlight);vec3 fiber=uColor*(.40+.74*soft)*vShade*uLight+vec3(.025,.027,.030)*rim*vShade+vec3(highlight)*vShade;gl_FragColor=vec4(mix(standard,fiber,uCoat),1.);}");
         position=GLES20.glGetAttribLocation(program,"aPos");normal=GLES20.glGetAttribLocation(program,"aNormal");shade=GLES20.glGetAttribLocation(program,"aShade");
         matrix=GLES20.glGetUniformLocation(program,"uMvp");normalMatrix=GLES20.glGetUniformLocation(program,"uModel");
-        color=GLES20.glGetUniformLocation(program,"uColor");light=GLES20.glGetUniformLocation(program,"uLight");gloss=GLES20.glGetUniformLocation(program,"uGloss");
+        color=GLES20.glGetUniformLocation(program,"uColor");light=GLES20.glGetUniformLocation(program,"uLight");gloss=GLES20.glGetUniformLocation(program,"uGloss");coat=GLES20.glGetUniformLocation(program,"uCoat");
         shadowProgram=Gl.program("attribute vec3 aPos;uniform mat4 uMvp;varying vec2 v;void main(){v=aPos.xz;gl_Position=uMvp*vec4(aPos,1.);}",
             "precision mediump float;varying vec2 v;uniform float uAlpha;void main(){float a=1.-smoothstep(.15,1.,length(v));gl_FragColor=vec4(0.,0.,0.,a*uAlpha);}");
         shadowPosition=GLES20.glGetAttribLocation(shadowProgram,"aPos");shadowMatrix=GLES20.glGetUniformLocation(shadowProgram,"uMvp");shadowAlpha=GLES20.glGetUniformLocation(shadowProgram,"uAlpha");
+    }
+    /** Called only on the GL thread; each tier is cached once until renderer destruction. */
+    public void setQuality(FurQuality next){
+        if(next==quality)return;
+        fur=coats.get(next);
+        if(fur==null){fur=Mesh.fur(next);coats.put(next,fur);}
+        quality=next;
     }
     public void draw(float[] view,float[] projection,float[] anchor,PetController.Snapshot s,PetPose pose,Vec2 owner,float intensity){
         Matrix.multiplyMM(vp,0,projection,0,view,0);
@@ -40,7 +52,9 @@ public final class PetRenderer {
         Matrix.scaleM(base,0,r*sx,r*sy,r*sx);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(true);GLES20.glDisable(GLES20.GL_CULL_FACE);
         GLES20.glUseProgram(program);GLES20.glUniform1f(light,intensity);
-        drawPart(fur,0,0,0,1,1,1,.065f,.061f,.063f,.015f);
+        GLES20.glUniform1f(coat,1);
+        drawPart(fur,0,0,0,1,1,1,.087f,.083f,.085f,.021f);
+        GLES20.glUniform1f(coat,0);
         float open=(float)pose.eyeOpen();
         for(float x:new float[]{-.34f,.34f}){
             drawPart(eye,x,.14f,.83f,.265f,.30f*open,.225f,.94f,.87f,.73f,.13f);

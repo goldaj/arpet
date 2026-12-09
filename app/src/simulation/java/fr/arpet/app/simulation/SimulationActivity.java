@@ -19,6 +19,7 @@ import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import fr.arpet.app.location.ForegroundLocation;
+import fr.arpet.app.render.FurQuality;
 import fr.arpet.core.GeoFix;
 import java.util.Locale;
 
@@ -44,7 +45,7 @@ public final class SimulationActivity extends Activity {
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        TextView title=label("AR Pet — simulation 3D",19);
+        TextView title=label("AR Pet · simulation V2",19);
         title.setPadding(dp(12),dp(8),dp(12),dp(2));root.addView(title);
         TextView hint=label("Test sans ARCore · glissez sur la scène pour tourner",12);
         hint.setPadding(dp(12),0,dp(12),dp(5));root.addView(hint);
@@ -101,6 +102,22 @@ public final class SimulationActivity extends Activity {
             @Override public void onProgressChanged(SeekBar s,int progress,boolean user){double z=.65+progress*.0175;surface.queueEvent(()->renderer.zoom(z));}
             @Override public void onStartTrackingTouch(SeekBar s){}
             @Override public void onStopTrackingTouch(SeekBar s){}
+        });
+        LinearLayout row4=row(root);
+        TextView furLabel=label("Pelage",12);furLabel.setPadding(dp(8),0,dp(8),0);row4.addView(furLabel);
+        Spinner quality=new Spinner(this);
+        FurQuality[] levels=FurQuality.values();
+        String[] names=new String[levels.length];
+        for(int i=0;i<levels.length;i++)names[i]=levels[i].label;
+        ArrayAdapter<String> qualityAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);
+        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        quality.setAdapter(qualityAdapter);quality.setSelection(FurQuality.DEFAULT.ordinal());
+        row4.addView(quality,new LinearLayout.LayoutParams(0,dp(43),1));
+        quality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,android.view.View view,int pos,long id){
+                FurQuality level=levels[pos];surface.queueEvent(()->renderer.quality(level));
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent){}
         });
         gps=label("GPS : optionnel, aucune coordonnée enregistrée",11);
         gps.setPadding(dp(12),dp(2),dp(12),dp(6));root.addView(gps);
