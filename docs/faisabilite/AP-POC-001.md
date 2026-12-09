@@ -1,8 +1,8 @@
 # AP-POC-001 — Qualification du téléphone cible
 
-Date : 9 décembre 2026. **Statut : étude en cours ; incompatibilité ARCore confirmée sur le téléphone actuel, arbitrage matériel ou alternative nécessaire, pas de GO de réalisation.** Contrôle du Play Store réalisé sur le téléphone ; aucun essai de suivi AR, code ou choix technologique effectué.
+Date : 9 décembre 2026. **Statut courant : GO documentaire conditionnel pour Google Pixel 8a, en validation sur appareil réel à réception. Développement autorisé avant réception.** Contrôle du Play Store réalisé sur le téléphone ; aucun essai de suivi AR, code ou choix technologique effectué.
 
-## Identification
+## Historique — qualification du Redmi Note 13
 
 Les captures du propriétaire indiquent Android 15 (AQ3A.240829.003), HyperOS 2.0.215.0.VNHEUXM et stockage total 256 Go. La correspondance du firmware avec le Redmi Note 13 4G NFC EEE (nom de code sapphiren) est fortement étayée par deux index de firmware ; les nouvelles captures confirment le modèle commercial 23124RA7EO (Redmi Note 13 4G NFC), le Snapdragon 685 et 8 Go de RAM physique plus 4 Go d'extension virtuelle. Aucune capture originale, nom d'appareil, identifiant ni donnée personnelle n'est publié.
 
@@ -19,12 +19,12 @@ Les captures du propriétaire indiquent Android 15 (AQ3A.240829.003), HyperOS 2.
 | Connectivité | LTE 4G et Wi-Fi annoncés. Le POC n'exige pas de 5G. | Compatible sur le papier. |
 | Arrière-plan | Android 15 ; restrictions de démarrage et d'accès caméra/localisation selon permissions et état. HyperOS à qualifier spécifiquement. | Non démontré ; AP-POC-002. |
 
-## Prochain contrôle
+## Contrôles historiques (Redmi)
 
 1. **Fait :** modèle, CPU et RAM confirmés via les paramètres.
 2. **Fait :** contrôle de la [fiche officielle Google Play Services for AR](https://play.google.com/store/apps/details?id=com.google.ar.core) : incompatibilité affichée sur l'appareil. Aucun contournement de certification proposé.
 3. Si l'incompatibilité est confirmée, comparer les approches de suivi visuel-inertiel et de détection de sol indépendantes d'ARCore avant tout arbitrage de matériel ou de périmètre. Une simple superposition GPS/gyroscope ne satisfait pas par elle-même les critères de positionnement stable.
-4. Après autorisation, essai borné sur appareil : suivi stable lors d'une rotation et translation, placement au sol, puis rendu 3D représentatif. Ne pas commencer le développement du POC avant levée des inconnues critiques.
+4. Après autorisation, essai borné sur appareil : suivi stable lors d'une rotation et translation, placement au sol, puis rendu 3D représentatif. Cette condition historique a été révisée : le propriétaire accepte la réalisation avant réception du Pixel 8a.
 
 ## Sources consultées
 
@@ -35,7 +35,7 @@ Les captures du propriétaire indiquent Android 15 (AQ3A.240829.003), HyperOS 2.
 - https://developers.google.com/ar/develop/java/enable-arcore — contrôle d'éligibilité à l'exécution.
 - https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start — restrictions Android.
 
-AP-POC-001 reste en cours. Aucun achat, changement d'appareil ni choix d'architecture décidé.
+État historique avant arbitrage : ticket en cours, aucun changement de cible alors décidé.
 
 ## Arbitrage matériel — candidats au 9 décembre 2026
 
@@ -49,4 +49,14 @@ AP-POC-001 reste en cours. Aucun achat, changement d'appareil ni choix d'archite
 
 Sources : [liste officielle ARCore](https://developers.google.com/ar/devices?hl=fr), [spécifications Pixel](https://support.google.com/pixelphone/answer/7158570?hl=fr), [durée des mises à jour Pixel](https://support.google.com/pixelphone/answer/4457705?hl=fr), [offre Galaxy A17 5G](https://www.darty.com/nav/achat/telephonie/telephone_mobile/mobile/samsung_a17_5g_128gb_noir.html?ofmp=1581035523), [identification du Redmi NFC](https://miuirom.org/phones/redmi-note-13-nfc).
 
-Le téléphone cible actuel reste le Redmi Note 13 tant que le propriétaire n'a pas arbitré. Possibilité d'emprunter un appareil certifié pour éviter un achat prématuré ; à défaut, comparer les approches indépendantes d'ARCore sur le Redmi. Aucun changement de cible, achat, sélection de moteur ou démarrage de développement. AP-POC-001 reste en cours ; si changement d'appareil validé, qualifier l'exemplaire réel, l'arrière-plan, le suivi, le sol et les performances avant GO.
+État historique avant arbitrage : le Redmi Note 13 restait la cible. Possibilité d'emprunter un appareil certifié pour éviter un achat prématuré ; à défaut, comparer les approches indépendantes d'ARCore sur le Redmi. Aucune décision d'achat ni de moteur n'était alors actée.
+
+## Arbitrage courant du 9 décembre 2026
+
+Le propriétaire demande de partir du principe qu'il disposera prochainement d'un **Google Pixel 8a**, nouvelle cible prévue du POC ; il autorise les développements avant réception et reporte les essais physiques. Ne plus chercher de contournement pour le Redmi dans le périmètre actif. Le POC est limité au premier plan ; aucune validation d'un service d'arrière-plan requise.
+
+- [Liste officielle ARCore](https://developers.google.com/ar/devices) : Pixel 8a certifié et compatible Depth API. Ce constat est documentaire, pas un choix de moteur ou une validation de performance.
+- [Émulateur Android ARCore](https://developers.google.com/ar/develop/java/emulator) : permet de tester des scénarios simulés avec image x86/x86_64 et VirtualScene ; ne remplace pas les essais terrain ni mesures du GPU réel.
+- À réception : confirmer l'appareil et l'OS, disponibilité de Google Play Services for AR, lancer l'application, éprouver suivi 6DoF, sol, GPS et rendu 3D représentatif. Mesurer les performances en conditions réelles ; aucun essai effectué à ce jour sur Pixel.
+
+**AP-POC-001 : En validation, GO conditionnel pour avancer.** Aucun achat ni réception constatés, aucune technologie sélectionnée par cette décision.
