@@ -13,8 +13,8 @@ Démontrer la crédibilité de la présence d'un animal virtuel 3D dans le monde
 | ID | Sujet | Orientation actuelle du propriétaire |
 | --- | --- | --- |
 | POC-Q01 | Objectifs | Fluidité des animations et des déplacements ; capacité de l'animal à accompagner son propriétaire en marchant ; crédibilité de sa présence dans le monde réel. |
-| POC-Q02 | Contenu animalier | Un seul animal avec un modèle 3D de grande qualité. Espèce et direction artistique non définies. |
-| POC-Q03 | Animations | Marcher et courir ; respirer et cligner des yeux ; s'asseoir et se coucher. |
+| POC-Q02 | Contenu animalier | Un seul animal 3D de grande qualité : boule de poils fictive, sans pieds, oreilles ni queue, se déplaçant par rebonds. Inspiration Noiraudes/Miyazaki, création originale. [Brief artistique](DIRECTION_ARTISTIQUE_POC.md) ; détails visuels à préciser. |
+| POC-Q03 | Animations | Déplacement par rebonds (remplace marche/course). Respiration, clignement et deux postures de repos conservés comme intentions initiales ; adaptations morphologiques proposées dans le [brief](DIRECTION_ARTISTIQUE_POC.md), détails à préciser. |
 | POC-Q04 | Lieux | Intérieur et extérieur. |
 | POC-Q05 | Ancrage | Positionnement AR local et géolocalisation GPS. |
 | POC-Q06 | Déplacement | Se promener librement autour du propriétaire dans un rayon limité. Rayon exact non défini. |
@@ -68,7 +68,7 @@ Les cinq critères suivants sont ceux sélectionnés par le propriétaire dans P
 | ID | Critère retenu | Proposition de vérification / précision ouverte |
 | --- | --- | --- |
 | POC-V01 | L'animal donne réellement l'impression d'être présent. | Évaluation visuelle en intérieur et extérieur : contact au sol, taille et déplacement crédibles ; niveau acceptable d'occlusion et de traversée d'obstacles à préciser. |
-| POC-V02 | Ses animations paraissent naturelles. | Observer marche, course, respiration, clignement, assise, coucher et transitions ; cohérence du déplacement avec la pose, absence de glissement gênant. |
+| POC-V02 | Ses animations paraissent naturelles. | Observer rebonds de déplacement, respiration, clignement, postures de repos et transitions selon les adaptations à valider ; cohérence du déplacement avec la pose, absence de glissement gênant. |
 | POC-V03 | Il accompagne correctement le propriétaire pendant une promenade de 10 minutes. | Essai sur le téléphone cible ; observer le suivi, le rayon de déplacement et les reprises, sans imposer de distance ou trajet supplémentaire non validé. |
 | POC-V04 | Le positionnement reste stable lorsque la caméra bouge. | Bouger et tourner le téléphone, revenir vers l'animal ; évaluer dérive, sauts de position et perte de suivi. Seuils et conditions de test à définir. |
 | POC-V05 | L'application reste fluide et stable. | Observer la fluidité et les interruptions durant la recette ; aucun FPS minimal, budget de latence ou taux d'échec chiffré n'est encore validé. |
@@ -77,7 +77,7 @@ Contrôles complémentaires de conformité au périmètre à détailler : suspen
 
 ## 6. Questions encore ouvertes
 
-- Espèce, direction artistique, provenance et critères de qualité du modèle 3D unique.
+- Détails du modèle 3D de la boule de poils : couleur, taille, pelage, visage, provenance, licences et critères de qualité ; direction générale acquise.
 - Validation sur le Pixel 8a réel différée ; limites du suivi AR et rôle exact du GPS en intérieur et extérieur.
 - Rayon de promenade, vitesses, rattrapage, sélection et durée des comportements, transitions, perte du suivi, absence de sol.
 - Politique exacte de reprise au premier plan, distinction entre session interrompue et nouveau lancement ; aucune continuité en arrière-plan dans le POC.
@@ -97,6 +97,7 @@ La [backlog priorisée](BACKLOG.md) décline le cadrage en éléments de travail
 | 2026-12-09 | Précision POC-Q14 : Internet peut être fourni par le réseau mobile, le Wi-Fi ou toute autre connexion appropriée ; aucune dépendance exclusive au Wi-Fi local. | Précision du propriétaire, révisable. |
 | 2026-12-09 | Analyse de cohérence, limites et propositions de recette documentées. | Pistes à instruire, non arbitrées. |
 | 2026-12-09 | Pixel 8a retenu comme cible prévue ; développements possibles avant réception, recette physique différée. | Décision du propriétaire ; GO conditionnel, pas de validation matérielle. |
-| 2026-12-09 | POC-Q12 révisé : utilisation au premier plan uniquement. L'arrière-plan reste dans la vision produit. | Décision du propriétaire, révisable. |
+| 2026-12-09 | POC-Q12 révisé : utilisation au premier plan uniquement. L'arrière-plan reste dans la vision produit. | Décision du propriétaire, révisable. | 
+| 2026-12-09 | Créature du POC : boule de poils fictive sans pieds, oreilles ni queue ; rebonds ; référence d'ambiance Noiraudes. | Direction acquise, détails et adaptations à arbitrer. |
 
 Aucun développement, prototype, test sur Pixel 8a ni choix de technologie n'a été réalisé dans le cadre de cette mise à jour.
