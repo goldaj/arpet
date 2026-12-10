@@ -65,3 +65,7 @@ Incident de déplacement apparent au repos en mode fixe, cause exacte non instru
 ## Correctif Lite V4.2 (10 décembre 2026)
 
 AP-LITE-007 : remplacer la correction fractionnaire cumulative dans le cas où une référence locale est reconnue, par une pose relative à cette référence (translation horizontale et variation de hauteur). Modules LocalGroundAnchor, AnchorTrack, AnchoredPose ; suivi asynchrone borné, transfert de référence et repli continu. Conserver les protections V4.1 en secours. Aucun changement de comportement, diamètre 48 cm, rayon 2 m. Validation physique ouverte ; détails dans AR_LITE.md.
+
+## Lite V5 — monde et placement tactile
+
+AP-LITE-008 : `PlanarPatchMatcher`, références visuelles retenues, registre de poses monde, `MatchedPreview` synchronise acquisition et pose résolue ; `FixedPlacement` applique le toucher seulement en Fixe. Aucun changement de rayon 2 m ou diamètre 48 cm. Tests JVM : 80 réussis sur 7364694 ; validation matérielle ouverte. Voir AR_LITE.md.

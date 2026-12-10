@@ -38,6 +38,14 @@ public final class PetController {
         previousOwner=null;motionMemory=0;ownerDirection=new Vec2(0,0);
         moving=false;idle();
     }
+    /** Explicit diagnostic teleport; only in fixed mode, not a gameplay path.
+     * No autonomous radius restriction on a deliberate placement. */
+    public boolean placeFixed(Vec2 point,Vec2 owner,Ground ground){
+        if(movementEnabled||point==null||owner==null||ground==null||!ground.canOccupy(point))return false;
+        position=point;previousOwner=owner;ownerDirection=new Vec2(0,0);motionMemory=0;
+        Vec2 d=point.minus(owner);if(d.length()>.05)retreatDirection=d.unit();
+        moving=false;idle();visible=true;return true;
+    }
     public boolean movementEnabled(){return movementEnabled;}
     public boolean blocked(){return blocked;}
     public boolean hasPosition() { return position != null; }

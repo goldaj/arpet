@@ -1,46 +1,70 @@
 package fr.arpet.app.lite;
 
 import fr.arpet.core.Vec2;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Worker-side local keyframe tracker. The current frame is registered against
- * a retained floor reference, not integrated from adjacent frames.
- * A new reference is requested only after a successfully matched displacement;
- * failed matches never silently replace the reference. */
+/** Session-scoped floor references. The initial or explicitly pinned image is
+ * retained; other references may only be added from successfully registered poses.
+ * Loss never automatically establishes a new world. */
 final class AnchorTrack {
     record Observation(long referenceId,boolean seed,LocalGroundAnchor.Fit fit,boolean renew){}
-    private LocalGroundAnchor.Reference reference;
-    private long referenceId;
-    private long lastSuccess=-1;
-    private Vec2 lastTranslation=new Vec2(0,0);
-    private double lastScale=1;
-    Observation observe(GroundFlow.Frame frame){
-        if(reference==null){
-            LocalGroundAnchor.Reference candidate=LocalGroundAnchor.reference(frame);
-            if(candidate.features().size()<8)return null;
-            reference=candidate;referenceId++;lastTranslation=new Vec2(0,0);lastScale=1;lastSuccess=frame.time();
-            return new Observation(referenceId,true,null,false);
-        }
-        // Predict from the last successful registration, not just from step events.
-        LocalGroundAnchor.Fit fit=LocalGroundAnchor.estimate(reference,frame,lastTranslation,lastScale);
-        if(fit==null){
-            // Keep the old image through a brief occlusion/turn. After a longer loss,
-            // acquire a new reference in the fallback world rather than invent a match.
-            if(lastSuccess>=0&&frame.time()-lastSuccess>2_000_000_000L){reference=null;return observe(frame);}
-            return new Observation(referenceId,false,null,false);
-        }
-        lastSuccess=frame.time();
-        lastTranslation=fit.translation();lastScale=fit.heightRatio();
-        boolean renew=fit.translation().length()>.25||Math.abs(fit.heightRatio()-1)>.14
-            ||GroundFlow.dotAxis(reference.frame().view(),frame.view(),0)<.96
-            ||GroundFlow.dotAxis(reference.frame().view(),frame.view(),2)<.96;
-        return new Observation(referenceId,false,fit,renew);
+    private static final int MAX_REFERENCES=4;
+    private static final class Key {
+        final long id;final LocalGroundAnchor.Reference reference;
+        Vec2 translation=new Vec2(0,0);double scale=1;
+        Key(long id,LocalGroundAnchor.Reference reference){this.id=id;this.reference=reference;}
     }
-    /** Transfer the exact last registered frame, so no displacement is lost
-     * between a successful match and the following reference. */
-    long renew(GroundFlow.Frame frame){
-        LocalGroundAnchor.Reference candidate=LocalGroundAnchor.reference(frame);
-        if(candidate.features().size()<8)return -1;
-        reference=candidate;lastTranslation=new Vec2(0,0);lastScale=1;lastSuccess=frame.time();
-        return ++referenceId;
+    private final List<Key> keys=new ArrayList<>();
+    private Key active,root;
+    private long nextId,lastRootAttempt=-1;
+    Observation observe(GroundFlow.Frame frame){
+        if(active==null){
+            Key key=make(frame);if(key==null)return null;
+            keys.add(key);active=root=key;
+            return new Observation(key.id,true,null,false);
+        }
+        // Try the protected reference periodically to reduce drift on a return.
+        if(root!=active&&(lastRootAttempt<0||frame.time()-lastRootAttempt>700_000_000L)){
+            lastRootAttempt=frame.time();
+            Observation rootFit=tryFit(root,frame);
+            if(rootFit!=null)return rootFit;
+        }
+        Key first=active;
+        Observation match=tryFit(first,frame);
+        if(match!=null)return match;
+        for(int i=keys.size()-1;i>=0;i--){
+            Key other=keys.get(i);if(other==first||other==root)continue;
+            match=tryFit(other,frame);if(match!=null)return match;
+            break; // bounded fallback work per image
+        }
+        return new Observation(first.id,false,null,false);
+    }
+    private Observation tryFit(Key k,GroundFlow.Frame frame){
+        LocalGroundAnchor.Fit fit=LocalGroundAnchor.estimate(k.reference,frame,k.translation,k.scale);
+        if(fit==null)return null;
+        k.translation=fit.translation();k.scale=fit.heightRatio();active=k;
+        boolean renew=fit.translation().length()>.23||Math.abs(fit.heightRatio()-1)>.11
+            ||GroundFlow.dotAxis(k.reference.frame().view(),frame.view(),0)<.97
+            ||GroundFlow.dotAxis(k.reference.frame().view(),frame.view(),2)<.97;
+        return new Observation(k.id,false,fit,renew);
+    }
+    private Key make(GroundFlow.Frame frame){
+        var candidate=LocalGroundAnchor.reference(frame);
+        List<LocalGroundAnchor.Pair> geometry=new ArrayList<>();
+        for(var feature:candidate.features())geometry.add(new LocalGroundAnchor.Pair(feature.ground(),feature.ground()));
+        return LocalGroundAnchor.fit(geometry)==null?null:new Key(++nextId,candidate);
+    }
+    List<Long> ids(){List<Long> ids=new ArrayList<>();for(Key key:keys)ids.add(key.id);return ids;}
+    long renew(GroundFlow.Frame frame){return add(frame,false);}
+    long pin(GroundFlow.Frame frame){return add(frame,true);}
+    private long add(GroundFlow.Frame frame,boolean protect){
+        Key candidate=make(frame);if(candidate==null)return -1;
+        keys.add(candidate);active=candidate;
+        if(protect||root==null)root=candidate;
+        while(keys.size()>MAX_REFERENCES){
+            for(int i=0;i<keys.size();i++)if(keys.get(i)!=root&&keys.get(i)!=active){keys.remove(i);break;}
+        }
+        return candidate.id;
     }
 }

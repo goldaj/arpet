@@ -39,6 +39,9 @@ final class VisualWorker {
         });
     }
     synchronized long renewAnchor(GroundFlow.Frame frame){return pending==null?anchor.renew(frame):-1;}
+    synchronized long pinAnchor(GroundFlow.Frame frame){return pending==null?anchor.pin(frame):-1;}
+    synchronized java.util.List<Long> referenceIds(){return anchor.ids();}
+    synchronized void breakPair(){previous=null;}
     synchronized Measurement poll(){
         if(pending==null||!pending.isDone())return null;
         Future<Measurement> finished=pending;pending=null;

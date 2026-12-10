@@ -9,6 +9,7 @@ import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -29,6 +30,7 @@ public final class LiteActivity extends Activity {
     private TextView status,heightLabel;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
     private boolean movementAllowed=true;
+    private float touchStartX,touchStartY;
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -46,13 +48,29 @@ public final class LiteActivity extends Activity {
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        surface.setContentDescription("Vue caméra. En mode fixe, toucher le sol pour placer le compagnon.");
+        surface.setOnTouchListener((v,event)->{
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
+                touchStartX=event.getX();touchStartY=event.getY();return true;
+            }
+            if(event.getActionMasked()==MotionEvent.ACTION_UP){
+                v.performClick();
+                if(!movementAllowed&&Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)<=dp(18)
+                    &&v.getWidth()>0&&v.getHeight()>0){
+                    double x=event.getX()/v.getWidth(),y=event.getY()/v.getHeight();
+                    surface.queueEvent(()->renderer.touch(x,y));
+                }
+                return true;
+            }
+            return true;
+        });
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
-        TextView title=label("AR Pet · Lite V4.2",17);top.addView(title);
+        top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);top.setClickable(true);
+        TextView title=label("AR Pet · Lite V5",17);top.addView(title);
         status=label("Initialisation…",13);top.addView(status);
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);
+        bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);bottom.setClickable(true);
         heightLabel=label("Hauteur estimée : 1,25 m",13);bottom.addView(heightLabel);
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(controls);
         SeekBar height=new SeekBar(this);height.setMax(24);height.setProgress(12);
@@ -74,7 +92,7 @@ public final class LiteActivity extends Activity {
             surface.queueEvent(renderer::recenter);
             if(!camera.running())startCamera();
         });
-        TextView strideLabel=label("Longueur du pas estimée : 0,70 m",13);bottom.addView(strideLabel);
+        TextView strideLabel=label("Ton pas estimé : 0,70 m",13);bottom.addView(strideLabel);
         LinearLayout motionControls=new LinearLayout(this);motionControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(motionControls);
         SeekBar stride=new SeekBar(this);stride.setMax(14);stride.setProgress(7);
         stride.setContentDescription("Longueur du pas en mètres");

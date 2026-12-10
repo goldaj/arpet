@@ -64,12 +64,33 @@ public final class LiteGeometry {
         out[14]=(float)-(z[0]*owner.x()+z[1]*height+z[2]*owner.z());
         out[15]=1;
     }
+    /** Reuse the orientation of a captured image with its solved world translation. */
+    public static void viewFromBasis(float[] basis,Vec2 owner,double height,float[] out){
+        System.arraycopy(basis,0,out,0,16);
+        out[12]=(float)-(out[0]*owner.x()+out[4]*height+out[8]*owner.z());
+        out[13]=(float)-(out[1]*owner.x()+out[5]*height+out[9]*owner.z());
+        out[14]=(float)-(out[2]*owner.x()+out[6]*height+out[10]*owner.z());
+        out[15]=1;
+    }
     /** Centre ray intersection with y=0. Null when the phone points above/near the horizon. */
     public static Vec2 groundHit(float[] view,Vec2 owner,double height){
         double dx=-view[2],dy=-view[6],dz=-view[10];
         if(dy>=-.06||height<=0)return null;
         double t=-height/dy;
         return new Vec2(owner.x()+dx*t,owner.z()+dz*t);
+    }
+    /** Unproject normalized Android touch coordinates (top-left origin) onto y=0.
+     * The crop is the very same one used for the camera image and 3D projection. */
+    public static Vec2 groundHit(float[] view,Crop crop,Vec2 owner,double height,double x,double y){
+        if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1||height<=0)return null;
+        double nx=(2*x-1)*crop.tanX(),ny=(1-2*y)*crop.tanY();
+        double dx=view[0]*nx+view[1]*ny-view[2];
+        double dy=view[4]*nx+view[5]*ny-view[6];
+        double dz=view[8]*nx+view[9]*ny-view[10];
+        if(dy>=-.06)return null;
+        double t=-height/dy;
+        Vec2 result=owner.plus(new Vec2(dx*t,dz*t));
+        return result.distance(owner)<=4.0?result:null;
     }
     public static boolean inView(float[] view,Crop crop,Vec2 p,double y){
         double x=view[0]*p.x()+view[4]*y+view[8]*p.z()+view[12];

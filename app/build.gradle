@@ -6,8 +6,8 @@ android {
         applicationId 'fr.arpet.app'
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '0.5.2-dev'
+        versionCode 8
+        versionName '0.6.0-dev'
     }
     flavorDimensions += 'experience'
     productFlavors {
@@ -17,7 +17,7 @@ android {
         lite {
             dimension 'experience'
             applicationIdSuffix '.lite'
-            versionNameSuffix '-lite-v4.2'
+            versionNameSuffix '-lite-v5'
         }
         simulation {
             dimension 'experience'
