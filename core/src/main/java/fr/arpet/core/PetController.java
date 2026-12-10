@@ -191,7 +191,8 @@ public final class PetController {
         if(detour!=null && (!fast||position.distance(detour)<.055||!validRoute(detour,owner,ground)))detour=null;
         Vec2 target=detour==null?goal:detour;
         Vec2 next=advance(target,speed*dt);
-        if(next==null||!validRoute(next,owner,ground)){
+        if(next==null){moving=false;blocked=false;detour=null;return;}
+        if(!validRoute(next,owner,ground)){
             detour=null;
             if(fast){
                 detour=findDetour(goal,owner,ground);

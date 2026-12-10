@@ -17,12 +17,12 @@ final class GroundFlow {
                  double heightMetres,long time,Vec2 steps){
         int at(int x,int y){return grey[y*width+x]&255;}
     }
-    record Result(Vec2 delta,int matches,int inliers,double residual){
+    record Result(Vec2 delta,int matches,int inliers,double residual,List<ObstacleInference.Observation> obstacles){
         boolean reliable(){return delta!=null;}
-        static Result none(int matches){return new Result(null,matches,0,Double.NaN);}
+        static Result none(int matches){return new Result(null,matches,0,Double.NaN,List.of());}
     }
     private record Match(int x,int y,double cost){}
-    private record Candidate(Vec2 delta,int x,int y){}
+    private record Candidate(Vec2 delta,int x,int y,Vec2 currentGround,double cost){}
     private GroundFlow(){}
     static Vec2 ground(Frame f,double x,double y){
         float[] v=f.view();
@@ -82,7 +82,7 @@ final class GroundFlow {
             // Reverse check near original feature. Reject an inconsistent or ambiguous patch.
             Match back=search(curr,m.x(),m.y(),prev,new Pixel(px,py),null,5);
             if(back==null||Math.hypot(back.x()-px,back.y()-py)>2.25)continue;
-            found.add(new Candidate(delta,px,py));
+            found.add(new Candidate(delta,px,py,newGround,m.cost()));
         }
         if(found.size()<6)return Result.none(found.size());
         Vec2 median=median(found);
@@ -100,7 +100,15 @@ final class GroundFlow {
         error/=inliers.size();
         if(error>.075)return Result.none(found.size());
         if(refined.length()<.012)refined=ZERO;
-        return new Result(refined,found.size(),inliers.size(),error);
+        List<ObstacleInference.Observation> obstacles=new ArrayList<>();
+        if(error<=.055&&inliers.size()>=8){
+            for(Candidate c:found){
+                ObstacleInference.Observation observation=ObstacleInference.infer(
+                    refined,c.delta(),c.currentGround(),curr.heightMetres(),c.cost());
+                if(observation!=null)obstacles.add(observation);
+            }
+        }
+        return new Result(refined,found.size(),inliers.size(),error,List.copyOf(obstacles));
     }
     private static Vec2 median(List<Candidate> candidates){
         double[] x=new double[candidates.size()],z=new double[x.length];
