@@ -67,3 +67,5 @@ Troisième variante indépendante `lite` sans ARCore. V1 validée ; V2 essayée 
 **Lite V4.1** : correctif de fausse translation au repos après retour utilisateur V4 en mode fixe, filtres de pas/vision, poses horodatées et diagnostics d'ancre fixe/translation. Branche `fix/ar-lite-v4-stationary`, artefact `arpet-lite-v4.1`. Recette physique ouverte ; [diagnostic et procédure](docs/AR_LITE.md).
 
 **Lite V4.2** : recalage local sur une image de référence du sol supposé, estimation des déplacements de la main sans pas et des variations de hauteur ; V4.1 conservée en historique. Branche `fix/ar-lite-v4-local-anchor`, artefact `arpet-lite-v4.2`. [Recette et limites](docs/AR_LITE.md).
+
+**Lite V5** : repère monde conservé, caméra et pose synchronisées, estimation des variations verticales, placement central par défaut puis tactile en Fixe. Libre reprend depuis l'emplacement conservé. Branche `feat/ar-lite-v5-world-anchor`, artefact `arpet-lite-v5`. [Recette et limites](docs/AR_LITE.md).
