@@ -1,14 +1,16 @@
 # AR Lite — mode expérimental pour appareil non certifié ARCore
 
-Décision du 9 décembre 2026 : réaliser par incréments, sans remplacer ni dégrader l'APK ARCore et sans prétendre valider le POC principal sur l'ancien appareil. Partager l'avatar, le rendu et les comportements existants. V1 : branche `feat/ar-lite-v1` et PR #2. V2 : branche `feat/ar-lite-v2` (PR #3) empilée sur V1. V3 : branche `feat/ar-lite-v3` empilée sur V2. Les APK historiques restent inchangés.
+Décision du 9 décembre 2026 : réaliser par incréments, sans remplacer ni dégrader l'APK ARCore et sans prétendre valider le POC principal sur l'ancien appareil. Partager l'avatar, le rendu et les comportements existants. V1 : branche `feat/ar-lite-v1` et PR #2. V2 : branche `feat/ar-lite-v2` (PR #3) empilée sur V1. V3 : branche `feat/ar-lite-v3` empilée sur V2. V4 : branche `feat/ar-lite-v4` empilée sur V3, suite aux retours utilisateur du 10 décembre. Les APK historiques restent inchangés.
 
-## Trois étapes de référence
+## Trois étapes initiales et itérations
 
 | ID | Étape | Périmètre | État |
 | --- | --- | --- | --- |
 | AP-LITE-001 | V1 | Caméra arrière réelle, orientation Android fusionnée, plan horizontal artificiel et compagnon V2 animé, position du propriétaire fixe | Validé par le propriétaire sur son téléphone |
 | AP-LITE-002 | V2 | Estimation des déplacements, promenade et rattrapage du propriétaire (capteurs, éventuellement contexte GPS) | Essayé par le propriétaire ; retours de locomotion repris en V3 (pas d'acceptation V2 globale déclarée) |
-| AP-LITE-003 | V3 | Analyse visuelle et correction de dérive, suivi de points au sol estimé | Implémenté, tests synthétiques passés, recette Redmi à faire |
+| AP-LITE-003 | V3 | Analyse visuelle et correction de dérive, suivi de points au sol estimé | Essayé par le propriétaire ; retours de navigation repris en V4 |
+| AP-LITE-004 | V4 | Obstacle probable, marge de passage, contournement local et attente dans les espaces étroits | En validation logicielle/matérielle |
+| AP-LITE-005 | V4 | Mode fixe/libre, temporaire pour les tests d'ancrage | En validation logicielle/matérielle |
 
 ## Architecture V1 (historique)
 
@@ -87,3 +89,28 @@ Références : [capteurs de mouvement et détection de pas](https://developer.an
 ### Preuve logicielle
 
 [CI du commit cd6c615](https://github.com/goldaj/arpet/actions/runs/48415700160) : 50 contrats JVM réussis (20 core, 5 simulation, 4 pelage, 7 V1, 6 V2, 8 V3). Dans le scénario synthétique de marche de 60 s à pas de 0,70 m toutes les 0,50 s, 1 200/1 200 échantillons dans le rayon de 2 m ; séparation maximale 1,48 m. Un autre scénario force un dépassement et vérifie que le compagnon reste visible, revient et ne se téléporte pas. Les images synthétiques testent translation, rotation, points aberrants, absence de texture et correction progressive ; 31 repères cohérents sur le cas de translation. Ce ne sont pas des mesures du Redmi. AP-LITE-003 reste en validation physique ; POC ARCore toujours non validé sur Pixel 8a.
+
+## V4 — retours du 10 décembre 2026 : obstacles et ancrage fixe
+
+Le propriétaire observe des sauts au niveau d'obstacles et des difficultés en espace restreint. Il demande aussi une commande temporaire pour bloquer ou autoriser les déplacements du compagnon. Le rayon autonome reste 2 m, le diamètre 48 cm et le rattrapage reste visible au-delà de 2 m si le suivi est fiable. V4 est une itération expérimentale Lite ; la navigation commune peut exploiter des informations d'obstacles, mais le backend ARCore principal ne fournit pas encore de carte d'obstacles. Ne pas assimiler cette estimation monoculaire à une détection de profondeur ou à une reconstruction du décor.
+
+### Obstacle probable et navigation
+
+- `GroundFlow` réutilise les correspondances visuelles déjà calculées. Lorsque le déplacement horizontal du téléphone est suffisamment établi par un consensus du sol et que des points fiables se déplacent plus vite dans l'image, `ObstacleInference` estime leur hauteur et leur projection horizontale (parallaxe, caméra à hauteur supposée constante). Elle rejette les petites translations, incohérences latérales, mauvaises correspondances, points trop hauts/éloignés ou trop proches du plan de sol.
+- `ObstacleMemory` confirme une zone après au moins deux paires d'images distinctes, fusionne les observations proches (0,30 m), conserve au maximum 64 pistes locales et expire les observations confirmées après 9 s sans nouvelle preuve (candidats : 2 s). Elle utilise une marge d'environ 0,57 m entre le centre du compagnon et le point estimé : 0,312 m d'enveloppe (diamètre × 0,65) + 0,20 m d'incertitude du point + 0,06 m de marge. Valeurs initiales de développement, non arbitrées. Une zone inconnue n'est pas déclarée libre : elle n'est simplement pas exclue par cette estimation. Pas de représentation persistante ni de détection de tous les meubles, murs, personnes ou obstacles fins.
+- `Ground.canOccupy` distingue le support du sol et la place disponible pour le gabarit. Les trajets sont échantillonnés tous les 5 cm. En promenade, choix de petites destinations admissibles dès 0,16 m, toujours dans la zone préférentielle et sans traverser l'espace personnel. Si aucune trajectoire ne convient, attente de 3 à 7 s. Si un rattrapage est bloqué, recherche de courts détours locaux (0,18/0,32/0,55 m) maintenus d'une frame à l'autre ; sans passage valide, arrêt des rebonds et nouvelle tentative après 1,1 s. Si l'estimation d'obstacle chevauche la position actuelle, immobilisation plutôt que téléportation. Pas de pathfinding global ni d'occlusion visuelle.
+- Diagnostic Lite : nombre de zones d'obstacles probables, état d'attente si passage bloqué. Le bouton Vision contrôle correction visuelle et obstacles ; désactiver efface les zones probables. Les données restent en RAM, sans nouvelle permission ni stockage/réseau. Replacer, modification de hauteur et reprise de session réinitialisent la mémoire d'obstacles.
+
+### Mode fixe / libre (test seulement)
+
+Le bouton `Mode : libre` / `Mode : fixe` (libre par défaut) active ou désactive le déplacement autonome et le rattrapage, sans réinitialiser la position existante. En fixe : plus de rebond de locomotion ; respiration et clignements conservés, caméra et estimation de pose toujours actives. L'animal reste à la même position dans le repère estimé même si le propriétaire dépasse 2 m ; ce mode de diagnostic neutralise volontairement l'évitement de proximité et le suivi du propriétaire. La rotation du modèle peut encore suivre le regard du propriétaire. En repassant en libre, le contrôleur reprend depuis le même emplacement, sans téléportation. Une perte de suivi peut toujours masquer l'animal et le cycle de vie ou Replacer réinitialiser la session conformément à V3 ; ce n'est pas une persistance de l'ancrage.
+
+### Recette Redmi
+
+1. Installer `arpet-lite-v4.apk`, même package Lite (versionCode 5). Si clé debug différente, désinstaller seulement le Lite précédent. Démarrer en libre.
+2. Sur un sol bien éclairé et texturé, viser une zone dégagée près d'un carton ou d'un meuble bas. Déplacer doucement le téléphone de côté en gardant sa hauteur stable (parallaxe), sans se rapprocher physiquement d'un obstacle. Observer les zones probables. Tester passage large puis passage étroit : l'animal doit préférer un trajet clair ou attendre, sans rebonds sur place.
+3. Activer Fixe. Observer l'animal depuis plusieurs angles en restant dans une zone sûre. La position estimée de l'animal ne doit pas changer du fait de sa locomotion. Si l'animal glisse malgré le verrou, le problème vient du suivi estimé ou de la projection, pas de l'IA de promenade.
+4. Repasser en Libre après s'être éloigné. Vérifier la reprise et le rattrapage depuis la position conservée. Comparer Vision activée/désactivée ; en désactivé, aucune zone d'obstacle visuelle n'est conservée.
+5. Tester une surface uniforme, l'absence de mouvement, une chaise fine, un objet mobile, une faible lumière. Ne pas interpréter zéro obstacle probable comme zéro obstacle réel. Noter les faux positifs, faux négatifs, dérive et fluidité. Les tests synthétiques ne démontrent pas la détection sur appareil.
+
+Le POC ARCore conserve son périmètre antérieur de détection du sol ; l'évitement d'obstacles sur ce backend devra être qualifié séparément.
