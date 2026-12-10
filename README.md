@@ -65,3 +65,5 @@ Troisième variante indépendante `lite` sans ARCore. V1 validée ; V2 essayée 
 **Lite V4 (10 décembre 2026)** : estimation expérimentale des obstacles à partir de la parallaxe de points suivis, navigation locale avec marge et attente en passage étroit, bouton temporaire Fixe/Libre. Branche `feat/ar-lite-v4`, artefact `arpet-lite-v4`. La navigation est partagée ; le backend ARCore ne produit pas encore ces zones d'obstacles. [Mode d'emploi et limites](docs/AR_LITE.md).
 
 **Lite V4.1** : correctif de fausse translation au repos après retour utilisateur V4 en mode fixe, filtres de pas/vision, poses horodatées et diagnostics d'ancre fixe/translation. Branche `fix/ar-lite-v4-stationary`, artefact `arpet-lite-v4.1`. Recette physique ouverte ; [diagnostic et procédure](docs/AR_LITE.md).
+
+**Lite V4.2** : recalage local sur une image de référence du sol supposé, estimation des déplacements de la main sans pas et des variations de hauteur ; V4.1 conservée en historique. Branche `fix/ar-lite-v4-local-anchor`, artefact `arpet-lite-v4.2`. [Recette et limites](docs/AR_LITE.md).

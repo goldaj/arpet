@@ -21,7 +21,7 @@ final class GroundFlow {
         boolean reliable(){return delta!=null;}
         static Result none(int matches){return new Result(null,matches,0,Double.NaN,java.util.Collections.emptyList());}
     }
-    private record Match(int x,int y,double cost){}
+    record Match(int x,int y,double cost){}
     private record Candidate(Vec2 delta,int x,int y,Vec2 currentGround,double cost){}
     private GroundFlow(){}
     static Vec2 ground(Frame f,double x,double y){
@@ -46,7 +46,7 @@ final class GroundFlow {
     private static boolean inside(Frame f,int x,int y){
         return x>=PATCH&&y>=PATCH&&x<f.width()-PATCH&&y<f.height()-PATCH;
     }
-    private static double dotAxis(float[] a,float[] b,int k){
+    static double dotAxis(float[] a,float[] b,int k){
         return a[k]*b[k]+a[k+4]*b[k+4]+a[k+8]*b[k+8];
     }
     static Result estimate(Frame prev,Frame curr){
@@ -116,7 +116,7 @@ final class GroundFlow {
         Arrays.sort(x);Arrays.sort(z);int k=x.length/2;
         return new Vec2(x.length%2==0?(x[k]+x[k-1])/2:x[k],z.length%2==0?(z[k]+z[k-1])/2:z[k]);
     }
-    private static double texture(Frame f,int x,int y){
+    static double texture(Frame f,int x,int y){
         if(!inside(f,x,y))return 0;
         double xx=0,yy=0,xy=0;
         for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -137,7 +137,19 @@ final class GroundFlow {
         if(va<150||vb<150)return 2;
         return 1-(ab-sa*sb/n)/Math.sqrt(va*vb);
     }
-    private static Match search(Frame a,int ax,int ay,Frame b,Pixel p,Pixel alternate,int radius){
+    /** Refine a verified integer match without extending its search window. */
+    static Pixel subpixel(Frame a,int ax,int ay,Frame b,Match m){
+        if(m.cost()<1e-7)return new Pixel(m.x(),m.y());
+        double dx=parabolic(cost(a,ax,ay,b,m.x()-1,m.y()),m.cost(),cost(a,ax,ay,b,m.x()+1,m.y()));
+        double dy=parabolic(cost(a,ax,ay,b,m.x(),m.y()-1),m.cost(),cost(a,ax,ay,b,m.x(),m.y()+1));
+        return new Pixel(m.x()+dx,m.y()+dy);
+    }
+    private static double parabolic(double a,double b,double c){
+        double curvature=a+c-2*b;
+        if(curvature<.02||a>=2||c>=2)return 0;
+        return Math.max(-.5,Math.min(.5,.5*(a-c)/curvature));
+    }
+    static Match search(Frame a,int ax,int ay,Frame b,Pixel p,Pixel alternate,int radius){
         if(p==null&&alternate==null)return null;
         double best=2,second=2;int bx=0,by=0;
         // Full pixel search at low resolution, bounded by two predicted windows.

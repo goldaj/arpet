@@ -61,3 +61,7 @@ Branche `feat/ar-lite-v4`, empilée sur V3. Contrat `Ground.canOccupy`, contrôl
 ## Correctif Lite V4.1 (10 décembre 2026)
 
 Incident de déplacement apparent au repos en mode fixe, cause exacte non instrumentée. Correctifs limités au backend Lite : confirmation de pas et indices d'immobilité, historique d'odométrie, rejet de dérive visuelle non corroborée et lissage borné, synchronisation approximative de la pose avec la texture caméra, préservation de l'ancre lors de calibration/contexte GL, diagnostics distincts. AP-LITE-006 reste en validation physique. Voir [AR_LITE.md](AR_LITE.md).
+
+## Correctif Lite V4.2 (10 décembre 2026)
+
+AP-LITE-007 : remplacer la correction fractionnaire cumulative dans le cas où une référence locale est reconnue, par une pose relative à cette référence (translation horizontale et variation de hauteur). Modules LocalGroundAnchor, AnchorTrack, AnchoredPose ; suivi asynchrone borné, transfert de référence et repli continu. Conserver les protections V4.1 en secours. Aucun changement de comportement, diamètre 48 cm, rayon 2 m. Validation physique ouverte ; détails dans AR_LITE.md.
