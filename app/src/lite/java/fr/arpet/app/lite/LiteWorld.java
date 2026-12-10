@@ -5,18 +5,22 @@ import fr.arpet.core.PetController;
 import fr.arpet.core.Vec2;
 import java.util.Random;
 
-/** Flat synthetic floor and the same autonomous controller as the other two flavors. */
+/** Flat synthetic floor plus optional transient obstacle evidence. */
 final class LiteWorld {
     private static final Ground FLAT=p->true;
     private final PetController pet;
     LiteWorld(Random random){pet=new PetController(random);}
     void reset(){pet.reset();}
     void suspend(){pet.suspend();}
+    void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);}
+    boolean movementEnabled(){return pet.movementEnabled();}
+    boolean blocked(){return pet.blocked();}
     boolean placed(){return pet.hasPosition();}
     PetController.Snapshot snapshot(){return pet.snapshot();}
-    PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready){
-        if(!ready||owner==null){pet.suspend();return pet.snapshot();}
-        if(!pet.hasPosition()&&!pet.spawnAt(owner,centreHit,FLAT))return pet.snapshot();
-        return pet.tick(dt,owner,FLAT);
+    PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready){return step(dt,owner,centreHit,ready,FLAT);}
+    PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready,Ground ground){
+        if(!ready||owner==null||ground==null){pet.suspend();return pet.snapshot();}
+        if(!pet.hasPosition()&&!pet.spawnAt(owner,centreHit,ground))return pet.snapshot();
+        return pet.tick(dt,owner,ground);
     }
 }
