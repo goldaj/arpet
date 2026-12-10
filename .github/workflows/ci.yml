@@ -1,9 +1,9 @@
 name: POC checks
 on:
   push:
-    branches: [main, develop, 'feat/**', 'fix/**']
+    branches: [main, develop]
   pull_request:
-    branches: [main, develop, 'feat/**', 'fix/**']
+    branches: [main, develop]
 permissions:
   contents: read
 jobs:
@@ -31,57 +31,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle --no-daemon :core:check :app:lintArDebug :app:lintSimulationDebug :app:lintLiteDebug :app:assembleArDebug :app:assembleSimulationDebug :app:assembleLiteDebug
-      - name: Verify and package three APKs
+      - run: gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug
+      - name: Verify unified APK and optional ARCore
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/ar/debug/app-ar-debug.apk dist/arpet-debug.apk
-          cp app/build/outputs/apk/simulation/debug/app-simulation-debug.apk dist/arpet-simulation.apk
-          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk dist/arpet-lite-v5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/arpet-unified.apk
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$build_tools/apksigner" verify dist/arpet-debug.apk
-          "$build_tools/apksigner" verify dist/arpet-simulation.apk
-          "$build_tools/apksigner" verify dist/arpet-lite-v5.apk
-          "$build_tools/aapt" dump badging dist/arpet-debug.apk > /tmp/ar-badging.txt
-          "$build_tools/aapt" dump badging dist/arpet-simulation.apk > /tmp/sim-badging.txt
-          "$build_tools/aapt" dump badging dist/arpet-lite-v5.apk > /tmp/lite-badging.txt
-          grep -F "package: name='fr.arpet.app'" /tmp/ar-badging.txt
-          grep -F "package: name='fr.arpet.app.simulation'" /tmp/sim-badging.txt
-          grep -F "uses-feature: name='android.hardware.camera.ar'" /tmp/ar-badging.txt
-          if grep -F "android.hardware.camera.ar" /tmp/sim-badging.txt; then
-            echo "Simulation must not require AR hardware"; exit 1
+          "$build_tools/apksigner" verify dist/arpet-unified.apk
+          "$build_tools/aapt" dump badging dist/arpet-unified.apk > /tmp/badging.txt
+          "$build_tools/aapt" dump xmltree dist/arpet-unified.apk AndroidManifest.xml > /tmp/manifest.txt
+          grep -F "package: name='fr.arpet.app'" /tmp/badging.txt
+          grep -F "launchable-activity: name='fr.arpet.app.DashboardActivity'" /tmp/badging.txt
+          test "$(grep -c '^launchable-activity:' /tmp/badging.txt)" -eq 1
+          if grep -F "uses-feature: name='android.hardware.camera.ar'" /tmp/badging.txt; then
+            echo "ARCore must not be required"; exit 1
           fi
-          if grep -F "android.permission.CAMERA" /tmp/sim-badging.txt; then
-            echo "Simulation must not request the camera"; exit 1
+          for activity in MainActivity simulation.SimulationActivity lite.LiteActivity; do
+            grep -F "fr.arpet.app.$activity" /tmp/manifest.txt
+          done
+          grep -A2 -F 'com.google.ar.core"' /tmp/manifest.txt | grep -F 'optional'
+          if grep -E "android.permission.RECORD_AUDIO|android.permission.INTERNET" /tmp/badging.txt; then
+            echo "Unexpected permission"; exit 1
           fi
-          unzip -Z1 dist/arpet-simulation.apk > /tmp/sim-apk-entries.txt
-          if grep -i 'arcore_sdk' /tmp/sim-apk-entries.txt; then
-            echo "ARCore native code leaked into simulation"; exit 1
-          fi
-          grep -F "package: name='fr.arpet.app.lite'" /tmp/lite-badging.txt
-          grep -F "uses-permission: name='android.permission.CAMERA'" /tmp/lite-badging.txt
-          grep -F "uses-permission: name='android.permission.ACTIVITY_RECOGNITION'" /tmp/lite-badging.txt
-          if grep -E 'android.hardware.camera.ar|android.permission.ACCESS_(COARSE|FINE)_LOCATION|android.permission.RECORD_AUDIO|android.permission.INTERNET' /tmp/lite-badging.txt; then
-            echo "Lite V5 must not require AR hardware or unrelated permissions"; exit 1
-          fi
-          unzip -Z1 dist/arpet-lite-v5.apk > /tmp/lite-apk-entries.txt
-          if grep -i 'arcore_sdk' /tmp/lite-apk-entries.txt; then
-            echo "ARCore native code leaked into Lite"; exit 1
-          fi
-          sha256sum dist/*.apk
+          unzip -Z1 dist/arpet-unified.apk > /tmp/apk-entries.txt
+          grep -i 'arcore_sdk' /tmp/apk-entries.txt
+          sha256sum dist/arpet-unified.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: arpet-debug
-          path: dist/arpet-debug.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: arpet-simulation
-          path: dist/arpet-simulation.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: arpet-lite-v5
-          path: dist/arpet-lite-v5.apk
+          name: arpet-unified
+          path: dist/arpet-unified.apk
           if-no-files-found: error

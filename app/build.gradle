@@ -6,23 +6,13 @@ android {
         applicationId 'fr.arpet.app'
         minSdk 26
         targetSdk 35
-        versionCode 8
-        versionName '0.6.0-dev'
+        versionCode 9
+        versionName '0.7.0-dev'
     }
-    flavorDimensions += 'experience'
-    productFlavors {
-        ar {
-            dimension 'experience'
-        }
-        lite {
-            dimension 'experience'
-            applicationIdSuffix '.lite'
-            versionNameSuffix '-lite-v5'
-        }
-        simulation {
-            dimension 'experience'
-            applicationIdSuffix '.simulation'
-            versionNameSuffix '-simulation'
+    // One APK, separate logical mode packages; only main manifest/resources.
+    sourceSets {
+        main {
+            java.srcDirs += ['src/ar/java', 'src/simulation/java', 'src/lite/java']
         }
     }
     compileOptions {
@@ -35,5 +25,5 @@ android {
 }
 dependencies {
     implementation project(':core')
-    arImplementation 'com.google.ar:core:1.48.0'
+    implementation 'com.google.ar:core:1.48.0'
 }

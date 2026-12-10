@@ -55,7 +55,11 @@ public final class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         params.topMargin = (int)(42*getResources().getDisplayMetrics().density);
-        root.addView(status,params); setContentView(root);
+        root.addView(status,params);
+        android.widget.Button menu=new android.widget.Button(this);menu.setText("Menu");menu.setAllCaps(false);
+        FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START);
+        root.addView(menu,menuParams);menu.setOnClickListener(v->finish());
+        setContentView(root);
         show("Initialisation de la réalité augmentée…");
         status.setOnClickListener(v -> {
             if (!foreground || (running && !lastStatus.startsWith("Suivi interrompu"))) return;

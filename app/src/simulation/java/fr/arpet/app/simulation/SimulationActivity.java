@@ -32,7 +32,7 @@ public final class SimulationActivity extends Activity {
     private Button walkButton,floorButton,viewButton;
     private Spinner animations;
     private SeekBar zoom;
-    private boolean walking,floor=true,overview,foreground;
+    private boolean walking,floor=true,overview,foreground,gpsRequested;
     private float lastX;
     private static final int GPS_PERMISSION=41;
     @Override public void onCreate(Bundle bundle){
@@ -45,8 +45,11 @@ public final class SimulationActivity extends Activity {
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        TextView title=label("AR Pet · simulation V2",19);
-        title.setPadding(dp(12),dp(8),dp(12),dp(2));root.addView(title);
+        LinearLayout header=row(root);
+        TextView title=label("AR Pet · simulation",19);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);header.addView(menu);
+        menu.setOnClickListener(v->finish());
         TextView hint=label("Test sans ARCore · glissez sur la scène pour tourner",12);
         hint.setPadding(dp(12),0,dp(12),dp(5));root.addView(hint);
         metrics=label("Initialisation…",14);metrics.setPadding(dp(12),dp(3),dp(12),dp(5));root.addView(metrics);
@@ -140,11 +143,12 @@ public final class SimulationActivity extends Activity {
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
     }
     private void askGps(){
+        gpsRequested=true;
         if(hasGps()){location.start();refreshGps();}
         else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},GPS_PERMISSION);
     }
     private void refreshGps(){
-        if(!hasGps()){gps.setText("GPS : optionnel, bouton pour activer");return;}
+        if(!gpsRequested||!hasGps()){gps.setText("GPS : optionnel, bouton pour activer");return;}
         GeoFix fix=location.latest();
         gps.setText(fix==null?"GPS : recherche…":String.format(Locale.FRANCE,"GPS : précision %.0f m · %s",fix.accuracyMetres(),
             fix.usable(SystemClock.elapsedRealtime(),15000,100)?"contexte disponible":"signal ancien/imprécis"));
@@ -155,7 +159,7 @@ public final class SimulationActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;surface.onResume();surface.queueEvent(renderer::resumeClock);
-        if(hasGps())location.start();
+        if(gpsRequested&&hasGps())location.start();
     }
     @Override protected void onPause(){
         foreground=false;location.stop();surface.onPause();super.onPause();
