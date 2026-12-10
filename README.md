@@ -63,3 +63,5 @@ Troisième variante indépendante `lite` sans ARCore. V1 validée ; V2 essayée 
 **Règle révisée :** rayon de promenade autonome de 2 m ; si le propriétaire s'éloigne, le compagnon accélère pour revenir et ne disparaît pas du seul fait du dépassement. Les règles d'espace personnel, les seuils secondaires et les périodes de rebond sont des réglages de réalisation à éprouver. Voir [AR Lite](docs/AR_LITE.md).
 
 **Lite V4 (10 décembre 2026)** : estimation expérimentale des obstacles à partir de la parallaxe de points suivis, navigation locale avec marge et attente en passage étroit, bouton temporaire Fixe/Libre. Branche `feat/ar-lite-v4`, artefact `arpet-lite-v4`. La navigation est partagée ; le backend ARCore ne produit pas encore ces zones d'obstacles. [Mode d'emploi et limites](docs/AR_LITE.md).
+
+**Lite V4.1** : correctif de fausse translation au repos après retour utilisateur V4 en mode fixe, filtres de pas/vision, poses horodatées et diagnostics d'ancre fixe/translation. Branche `fix/ar-lite-v4-stationary`, artefact `arpet-lite-v4.1`. Recette physique ouverte ; [diagnostic et procédure](docs/AR_LITE.md).

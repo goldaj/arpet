@@ -114,3 +114,29 @@ Le bouton `Mode : libre` / `Mode : fixe` (libre par défaut) active ou désactiv
 5. Tester une surface uniforme, l'absence de mouvement, une chaise fine, un objet mobile, une faible lumière. Ne pas interpréter zéro obstacle probable comme zéro obstacle réel. Noter les faux positifs, faux négatifs, dérive et fluidité. Les tests synthétiques ne démontrent pas la détection sur appareil.
 
 Le POC ARCore conserve son périmètre antérieur de détection du sol ; l'évitement d'obstacles sur ce backend devra être qualifié séparément.
+
+## V4.1 — correctif stationnarité / mode fixe (10 décembre 2026)
+
+**Incident utilisateur V4 :** compagnon semblant sauter vers le propriétaire en mode fixe, Vision activée, longueur de pas 0,70 m, hauteur estimée 1,10 m, propriétaire assis immobile. Non reproduit sur appareil par le développeur ; pas de trace de capteurs de cette session disponible. AP-LITE-006 : traiter et diagnostiquer les fausses translations sans désactiver le suivi en mode fixe.
+
+### Analyse du code
+
+Le verrou de locomotion dans `PetController` préserve les coordonnées de l'animal et produit une pose sans élévation de rebond. Le rendu peut cependant changer lorsque la pose estimée du téléphone change. En V4, un événement matériel de pas pouvait directement déclencher une translation de longueur de pas, et le correcteur visuel intégrait des écarts de manière répétée même sans déplacement confirmé. Le calcul historique d'un pas utilisait uniquement le dernier segment d'interpolation, y compris pour un horodatage antérieur ; le rendu associait par ailleurs l'orientation de l'image à une translation plus récente. Un changement de hauteur ou une recréation de la surface GL pouvait aussi réinitialiser la position. Ces chemins sont des causes possibles, pas l'identification certaine de la cause du saut observé.
+
+### Correctifs
+
+- `MotionEvidence` : historique court des variations de norme de l'accéléromètre ; classification repos/mouvement/indéterminé, jamais intégration de l'accélération. `HardwareStepGate` rejette les événements au repos et les événements isolés, en exigeant une cadence plausible. Le premier pas d'une nouvelle séquence peut donc être ignoré ; pas de rattrapage artificiel de deux pas d'un coup par ce filtre. Le détecteur logiciel de secours conserve son propre filtre de cadence.
+- `StepOdometer` : historique borné des segments d'interpolation, pour consulter une position à la date d'une image sans lui attribuer un pas futur.
+- `VisualMotionGate` : si les images restent quasi identiques (variation d'exposition tolérée), aucune translation visuelle ne doit être intégrée en l'absence de pas. Sans mouvement corroboré par l'accéléromètre, les faibles translations apparentes sont ignorées et une translation visuelle seule doit être cohérente sur trois paires successives. Les corrections restantes sont bornées à 0,35 m en attente et 0,50 m/s d'application ; perte de fiabilité/désactivation ne poursuit pas une correction en attente. L'offset déjà appliqué est conservé pour éviter un saut. Les observations retenues comme immobiles ne créent pas de nouvelles zones d'obstacles.
+- Le rendu utilise la translation estimée à la date de l'image, comme son orientation. Le contrôleur utilise toujours la pose courante. Une recréation du contexte GL ne redémarre plus à elle seule le monde. Un réglage de hauteur en mode fixe conserve la position virtuelle (la projection verticale peut changer) ; Replacer et une nouvelle session restent des réinitialisations explicites.
+- Diagnostics en mode fixe : déplacement de l'ancre virtuelle depuis son verrouillage (cm), translation estimée du téléphone depuis ce verrouillage (cm), numéro de session, pas acceptés/ignorés. Vision indique notamment « stabilisation au repos » lorsqu'une translation non corroborée est rejetée. Pas de coordonnées GPS, d'image ou de journal externe.
+- Ces garde-fous sont des réglages expérimentaux visant la stabilité ; des mouvements réels très lents ou le début d'une marche peuvent être sous-estimés. L'orientation, la projection approximative, les mouvements de caméra non détectés et les faux positifs cohérents peuvent toujours causer de la dérive. La position réelle n'est pas mesurée directement ; mode fixe n'est pas un mode caméra gelée.
+
+### Recette de non-régression
+
+1. Installer l'APK Lite V4.1 (versionCode 6), régler hauteur 1,10 m, pas 0,70 m et Vision activée, placer le compagnon puis choisir Fixe. Rester immobile 30 à 60 s dans un environnement sûr. Vérifier absence de rebond ou translation apparente, ancre fixe 0 cm et stabilité du compteur de pas/translation estimée.
+2. Si le phénomène se reproduit, noter les trois diagnostics et l'état Vision avant/après. Ancre fixe non nulle = problème de locomotion/verrou ; ancre 0 cm et téléphone qui change = estimation de translation ; ancre et téléphone stables mais image du compagnon qui change = orientation/projection ou autre problème de rendu à investiguer. Si le numéro de session change, la session de pose a été redémarrée.
+3. Refaire le même test Vision désactivée, sans toucher Replacer. La vision ne pilote plus les corrections ; l'orientation et l'odométrie à pas restent actives. Comparer les résultats.
+4. En Fixe, déplacer doucement la caméra, puis revenir : vérifier que le suivi continue et que le compagnon reste fixé dans le repère estimé. Régler la hauteur sans replacement, puis repasser Libre et vérifier le rattrapage normal et le rayon 2 m. Vérifier l'évitement des obstacles en Libre.
+
+Tests JVM de signaux synthétiques et d'images, non équivalents à une recette sur Redmi. Aucun changement de diamètre (48 cm), rayon (2 m), animations, règle d'affichage en rattrapage ni périmètre ARCore.

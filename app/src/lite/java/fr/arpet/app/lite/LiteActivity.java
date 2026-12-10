@@ -48,7 +48,7 @@ public final class LiteActivity extends Activity {
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
-        TextView title=label("AR Pet · Lite V4",17);top.addView(title);
+        TextView title=label("AR Pet · Lite V4.1",17);top.addView(title);
         status=label("Initialisation…",13);top.addView(status);
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
@@ -98,7 +98,7 @@ public final class LiteActivity extends Activity {
         LinearLayout testControls=new LinearLayout(this);
         testControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(testControls);
         android.widget.Switch visualToggle=new android.widget.Switch(this);
-        visualToggle.setText("Vision");visualToggle.setContentDescription("Correction visuelle et estimation des obstacles");
+        visualToggle.setText("Vision");visualToggle.setContentDescription("Correction visuelle de la position et estimation des obstacles");
         visualToggle.setTextColor(Color.WHITE);visualToggle.setChecked(true);
         testControls.addView(visualToggle,new LinearLayout.LayoutParams(0,dp(44),1));
         visualToggle.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.enableVisual(checked)));

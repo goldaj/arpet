@@ -57,3 +57,7 @@ Retour utilisateur V2 : rebonds trop rapides et passages sur le propriétaire. N
 ## AR Lite V4 — navigation et mode fixe (10 décembre 2026)
 
 Branche `feat/ar-lite-v4`, empilée sur V3. Contrat `Ground.canOccupy`, contrôle du trajet entier, détour local et temporisation en blocage, verrou de locomotion dans `PetController`. `ObstacleInference` et `ObstacleMemory` réutilisent les matches du correcteur visuel existant, avec confirmations et expiration. Interface Lite : Vision et Mode libre/fixe. Voir [AR_LITE.md](AR_LITE.md). Aucun test réel V4, aucune carte sémantique du décor ni détection d'obstacle fournie par le backend ARCore.
+
+## Correctif Lite V4.1 (10 décembre 2026)
+
+Incident de déplacement apparent au repos en mode fixe, cause exacte non instrumentée. Correctifs limités au backend Lite : confirmation de pas et indices d'immobilité, historique d'odométrie, rejet de dérive visuelle non corroborée et lissage borné, synchronisation approximative de la pose avec la texture caméra, préservation de l'ancre lors de calibration/contexte GL, diagnostics distincts. AP-LITE-006 reste en validation physique. Voir [AR_LITE.md](AR_LITE.md).
