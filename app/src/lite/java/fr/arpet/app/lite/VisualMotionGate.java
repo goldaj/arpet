@@ -13,9 +13,11 @@ final class VisualMotionGate {
     private long lastTime=-1;
     void reset(){last=ZERO;streak=0;lastTime=-1;}
     Decision check(GroundFlow.Frame old,GroundFlow.Frame next,Vec2 estimated,Vec2 stepDelta,boolean unconfirmed){
+        // Near-identical textured camera pixels are evidence against an apparent translation,
+        // even if the accelerometer was disturbed by a small hand movement.
+        if(sameImage(old,next)){reset();return new Decision(ZERO,true);}
         if(!unconfirmed){reset();return new Decision(estimated,false);}
-        // Near-identical camera pixels are independent evidence against estimated movement.
-        if(sameImage(old,next)||estimated.length()<.035){
+        if(estimated.length()<.035){
             reset();return new Decision(ZERO,true);
         }
         double a=last.length(),b=estimated.length();
