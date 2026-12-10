@@ -29,6 +29,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private PetRenderer creature;
     private VisualFrameReader reader;
     private final VisualOdometry visual=new VisualOdometry();
+    private final ObstacleMemory obstacles=new ObstacleMemory();
     private final VisualWorker visualWorker=new VisualWorker();
     private final float[] groundView=new float[16];
     private long lastCameraTimestamp,lastVisualTime,lastVisualResult;
@@ -49,9 +50,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){active=value;if(value)visualWorker.start();else visualWorker.stop();}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    void resetSession(){world.reset();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
-    void recenter(){world.reset();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
-    void enableVisual(boolean value){visualEnabled=value;visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void resetSession(){world.reset();obstacles.clear();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
+    void recenter(){world.reset();obstacles.clear();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void enableVisual(boolean value){visualEnabled=value;obstacles.clear();visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void enableMovement(boolean value){world.setMovementEnabled(value);lastReport=0;previousMessage="";}
     void cameraHeight(double metres){heightMetres=Math.max(.65,Math.min(1.85,metres));recenter();}
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     /** Direction hint for a pet outside the current camera field, not a relocation. */
@@ -92,7 +94,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(framePose==null)framePose=estimate;
             VisualWorker.Measurement measurement=visualWorker.poll();
             if(measurement!=null&&visualEnabled&&now-measurement.next().time()<650_000_000L){
-                visual.accept(measurement.old(),measurement.next(),measurement.result());lastVisualResult=now;
+                GroundFlow.Result result=measurement.result();
+                visual.accept(measurement.old(),measurement.next(),result);lastVisualResult=now;
+                if(result.reliable())obstacles.observe(visual.frameOwner(measurement.next().steps()),
+                    result.obstacles(),measurement.next().time());
             }
             if(lastVisualResult!=0&&now-lastVisualResult>750_000_000L)visual.lose();
             if(visualEnabled&&reader!=null&&visualWorker.canCapture()&&frameStamp!=lastCameraTimestamp&&
@@ -107,13 +112,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     visual.lose();visualWorker.clear();reader=null;visualUnavailable="capture indisponible";
                 }
             }
+            obstacles.expire(now);
             Vec2 owner=visual.owner(estimate.owner(),now);
             LiteGeometry.view(framePose.deviceToEnu(),rotation,owner,heightMetres,view);
             LiteGeometry.projection(crop,projection,.04f,30f);
             Vec2 hit=LiteGeometry.groundHit(view,owner,heightMetres);
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
-            PetController.Snapshot snapshot=world.step(dt,owner,hit,true);
-            if(snapshot.position()==null){status("Vise le sol à environ 1 à 1,6 m devant toi.");return;}
+            PetController.Snapshot snapshot=world.step(dt,owner,hit,true,obstacles);
+            if(snapshot.position()==null){status("Vise une zone dégagée du sol à environ 1 à 1,6 m.");return;}
             PetPose pose=PetPose.from(snapshot);
             if(snapshot.visible())creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
             if(lastReport==0||now-lastReport>=300_000_000L){
@@ -122,14 +128,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 String state=switch(snapshot.state()){
                     case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
                 };
+                if(!world.movementEnabled())state="Fixe (test)";
+                else if(world.blocked())state="Attend · passage incertain ou bloqué";
                 boolean onScreen=LiteGeometry.inView(view,crop,snapshot.position(),PetTuning.DIAMETER/2*pose.verticalScale()+pose.elevation());
                 double d=snapshot.position().distance(owner);
                 String detail=!snapshot.visible()?state+" · retrait de ta zone personnelle":(onScreen?state:state+" · "+direction(snapshot.position()));
-                if(d>PetTuning.RADIUS)detail+=" · retour vers 2 m";
+                if(d>PetTuning.RADIUS&&world.movementEnabled())detail+=" · retour vers 2 m";
                 String vision=!visualEnabled?"désactivée":(visualUnavailable!=null?visualUnavailable:(visual.reliable()?visual.inliers()+" repères":"pas seuls (repères insuffisants)"));
                 status(String.format(java.util.Locale.FRANCE,
-                    "%s · %.1f m / 2 m (estimés)\n%s : %d pas · %.1f m estimés\nVision : %s",
-                    detail,d,motion.source(),motion.steps(),motion.distanceMetres(),vision));
+                    "%s · %.1f m (estimés)\n%s : %d pas · %.1f m estimés\nVision : %s · obstacles probables : %d",
+                    detail,d,motion.source(),motion.steps(),motion.distanceMetres(),vision,obstacles.confirmed()));
             }
         }catch(RuntimeException e){
             world.suspend();visual.lose();visualWorker.clear();lastFrame=0;

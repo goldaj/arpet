@@ -25,7 +25,12 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
   tools/tests/fr/arpet/app/lite/LiteWalkingTest.java
 java -cp "$tmp" fr.arpet.app.lite.LiteWalkingTest
 javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/ObstacleInference.java \
   app/src/lite/java/fr/arpet/app/lite/GroundFlow.java \
   app/src/lite/java/fr/arpet/app/lite/VisualOdometry.java \
   tools/tests/fr/arpet/app/lite/VisualOdometryTest.java
 java -cp "$tmp" fr.arpet.app.lite.VisualOdometryTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/ObstacleMemory.java \
+  tools/tests/fr/arpet/app/lite/ObstacleTest.java
+java -cp "$tmp" fr.arpet.app.lite.ObstacleTest
