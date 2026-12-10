@@ -95,5 +95,25 @@ public final class VisualOdometryTest {
         near(corrected.x(),dx*.82,.025);near(corrected.z(),dz*.82,.025);
         System.out.println("PASS camera translation corrects motion missed by step sensor");
         System.out.println("Lite V3 visual contracts: 8 passed");
+        // Ground and a raised object translate at different image velocities.
+        // Generate two camera images with distinct static textures and known parallax.
+        byte[] base=texture();
+        byte[] oldScene=base.clone(),newScene=shift(base,-10,0);
+        Random object=new Random(123);
+        for(int y=133;y<177;y++)for(int x=76;x<118;x++){
+            byte value=(byte)object.nextInt(256);
+            oldScene[y*W+x]=value;
+            newScene[y*W+x-18]=value;
+        }
+        var groundOnly=GroundFlow.estimate(f(base,v,2000*MS,ORIGIN),f(shift(base,-10,0),v,2160*MS,new Vec2(.12,0)));
+        check(groundOnly.reliable()&&groundOnly.obstacles().isEmpty(),"flat floor falsely elevated");
+        var raisedScene=GroundFlow.estimate(f(oldScene,v,2000*MS,ORIGIN),f(newScene,v,2160*MS,new Vec2(.12,0)));
+        check(raisedScene.reliable(),"mixed scene lost floor consensus: "+raisedScene.matches());
+        check(!raisedScene.obstacles().isEmpty(),"elevated object yielded no obstacle evidence");
+        for(var evidence:raisedScene.obstacles()){
+            near(evidence.heightMetres(),HEIGHT*(1-10.0/18),.13);
+        }
+        System.out.printf("PASS mixed ground and raised object image pairs: %d obstacle observations%n",raisedScene.obstacles().size());
+        System.out.println("Lite V4 visual obstacle image contracts: 1 passed");
     }
 }

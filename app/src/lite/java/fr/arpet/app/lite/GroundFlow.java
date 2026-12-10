@@ -19,7 +19,7 @@ final class GroundFlow {
     }
     record Result(Vec2 delta,int matches,int inliers,double residual,List<ObstacleInference.Observation> obstacles){
         boolean reliable(){return delta!=null;}
-        static Result none(int matches){return new Result(null,matches,0,Double.NaN,List.of());}
+        static Result none(int matches){return new Result(null,matches,0,Double.NaN,java.util.Collections.emptyList());}
     }
     private record Match(int x,int y,double cost){}
     private record Candidate(Vec2 delta,int x,int y,Vec2 currentGround,double cost){}
@@ -108,7 +108,7 @@ final class GroundFlow {
                 if(observation!=null)obstacles.add(observation);
             }
         }
-        return new Result(refined,found.size(),inliers.size(),error,List.copyOf(obstacles));
+        return new Result(refined,found.size(),inliers.size(),error,java.util.Collections.unmodifiableList(obstacles));
     }
     private static Vec2 median(List<Candidate> candidates){
         double[] x=new double[candidates.size()],z=new double[x.length];
