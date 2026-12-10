@@ -52,12 +52,19 @@ final class LocalGroundAnchor {
             Vec2 predictedGround=f.ground().minus(prior).times(1/Math.max(.7,Math.min(1.3,scalePrior)));
             GroundFlow.Pixel predicted=GroundFlow.project(frame,predictedGround);
             GroundFlow.Pixel stationary=GroundFlow.project(frame,f.ground());
-            GroundFlow.Match m=GroundFlow.search(old,f.x(),f.y(),frame,predicted,stationary,SEARCH);
-            if(m==null)continue;
-            GroundFlow.Match reverse=GroundFlow.search(frame,m.x(),m.y(),old,new GroundFlow.Pixel(f.x(),f.y()),null,5);
-            if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25)continue;
-            GroundFlow.Pixel precise=GroundFlow.subpixel(old,f.x(),f.y(),frame,m);
-            Vec2 next=GroundFlow.ground(frame,precise.x(),precise.y());
+            // A fast unchanged-patch path handles small horizontal motion. For changing
+            // perspective/height, use a floor-warped patch and a reverse check.
+            PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior);
+            Vec2 next;
+            if(warped!=null)next=GroundFlow.ground(frame,warped.x(),warped.y());
+            else{
+                GroundFlow.Match m=GroundFlow.search(old,f.x(),f.y(),frame,predicted,stationary,SEARCH);
+                if(m==null)continue;
+                GroundFlow.Match reverse=GroundFlow.search(frame,m.x(),m.y(),old,new GroundFlow.Pixel(f.x(),f.y()),null,5);
+                if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25)continue;
+                GroundFlow.Pixel precise=GroundFlow.subpixel(old,f.x(),f.y(),frame,m);
+                next=GroundFlow.ground(frame,precise.x(),precise.y());
+            }
             if(next!=null)pairs.add(new Pair(f.ground(),next));
         }
         Fit fit=fit(pairs);

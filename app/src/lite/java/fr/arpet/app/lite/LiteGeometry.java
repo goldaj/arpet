@@ -71,6 +71,19 @@ public final class LiteGeometry {
         double t=-height/dy;
         return new Vec2(owner.x()+dx*t,owner.z()+dz*t);
     }
+    /** Unproject normalized Android touch coordinates (top-left origin) onto y=0.
+     * The crop is the very same one used for the camera image and 3D projection. */
+    public static Vec2 groundHit(float[] view,Crop crop,Vec2 owner,double height,double x,double y){
+        if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1||height<=0)return null;
+        double nx=(2*x-1)*crop.tanX(),ny=(1-2*y)*crop.tanY();
+        double dx=view[0]*nx+view[1]*ny-view[2];
+        double dy=view[4]*nx+view[5]*ny-view[6];
+        double dz=view[8]*nx+view[9]*ny-view[10];
+        if(dy>=-.06)return null;
+        double t=-height/dy;
+        Vec2 result=owner.plus(new Vec2(dx*t,dz*t));
+        return result.distance(owner)<=4.0?result:null;
+    }
     public static boolean inView(float[] view,Crop crop,Vec2 p,double y){
         double x=view[0]*p.x()+view[4]*y+view[8]*p.z()+view[12];
         double up=view[1]*p.x()+view[5]*y+view[9]*p.z()+view[13];

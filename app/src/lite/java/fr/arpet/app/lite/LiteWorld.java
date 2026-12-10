@@ -13,6 +13,7 @@ final class LiteWorld {
     void reset(){pet.reset();}
     void suspend(){pet.suspend();}
     void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);}
+    boolean placeFixed(Vec2 point,Vec2 owner,Ground ground){return pet.placeFixed(point,owner,ground);}
     boolean movementEnabled(){return pet.movementEnabled();}
     boolean blocked(){return pet.blocked();}
     boolean placed(){return pet.hasPosition();}
