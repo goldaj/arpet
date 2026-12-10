@@ -64,6 +64,14 @@ public final class LiteGeometry {
         out[14]=(float)-(z[0]*owner.x()+z[1]*height+z[2]*owner.z());
         out[15]=1;
     }
+    /** Reuse the orientation of a captured image with its solved world translation. */
+    public static void viewFromBasis(float[] basis,Vec2 owner,double height,float[] out){
+        System.arraycopy(basis,0,out,0,16);
+        out[12]=(float)-(out[0]*owner.x()+out[4]*height+out[8]*owner.z());
+        out[13]=(float)-(out[1]*owner.x()+out[5]*height+out[9]*owner.z());
+        out[14]=(float)-(out[2]*owner.x()+out[6]*height+out[10]*owner.z());
+        out[15]=1;
+    }
     /** Centre ray intersection with y=0. Null when the phone points above/near the horizon. */
     public static Vec2 groundHit(float[] view,Vec2 owner,double height){
         double dx=-view[2],dy=-view[6],dz=-view[10];

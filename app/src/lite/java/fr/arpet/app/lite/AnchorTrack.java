@@ -53,6 +53,7 @@ final class AnchorTrack {
         var candidate=LocalGroundAnchor.reference(frame);
         return candidate.features().size()<8?null:new Key(++nextId,candidate);
     }
+    List<Long> ids(){List<Long> ids=new ArrayList<>();for(Key key:keys)ids.add(key.id);return ids;}
     long renew(GroundFlow.Frame frame){return add(frame,false);}
     long pin(GroundFlow.Frame frame){return add(frame,true);}
     private long add(GroundFlow.Frame frame,boolean protect){
