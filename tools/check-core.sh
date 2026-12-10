@@ -39,3 +39,9 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
 java -cp "$tmp" fr.arpet.app.lite.ObstacleTest
 javac --release 17 -cp "$tmp" -d "$tmp" tools/tests/fr/arpet/app/lite/StationaryTest.java
 java -cp "$tmp" fr.arpet.app.lite.StationaryTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/LocalGroundAnchor.java \
+  app/src/lite/java/fr/arpet/app/lite/AnchorTrack.java \
+  app/src/lite/java/fr/arpet/app/lite/AnchoredPose.java \
+  tools/tests/fr/arpet/app/lite/LocalAnchorTest.java
+java -cp "$tmp" fr.arpet.app.lite.LocalAnchorTest

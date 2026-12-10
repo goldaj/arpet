@@ -8,14 +8,14 @@ import fr.arpet.core.Vec2;
 final class AnchoredPose {
     record Pose(Vec2 horizontal,double height){}
     private long referenceId=-1;
-    private Vec2 referenceWorld,visualWorld,rawAtMatch,fallbackOffset;
+    private Vec2 referenceWorld,visualWorld,fallbackOffset;
     private double referenceHeight,height;
     private long lastMatch=-1,lastUpdate=-1;
     private Pose displayed;
     private int inliers;
     private boolean registered,wasLocked;
     private static final long FRESH_NS=550_000_000L;
-    void reset(){referenceId=-1;referenceWorld=visualWorld=rawAtMatch=fallbackOffset=null;referenceHeight=height=0;
+    void reset(){referenceId=-1;referenceWorld=visualWorld=fallbackOffset=null;referenceHeight=height=0;
         lastMatch=lastUpdate=-1;displayed=null;inliers=0;registered=wasLocked=false;}
     void lose(){
         referenceId=-1;referenceWorld=null;registered=false;inliers=0;lastMatch=-1;
@@ -32,8 +32,7 @@ final class AnchoredPose {
             referenceId=observation.referenceId();
             // The new reference belongs to this image. If registration was lost,
             // preserve the current continuous fallback frame rather than raw coordinates.
-            referenceWorld=displayed==null?fallback:
-                (fallbackOffset!=null?frame.steps().plus(fallbackOffset):displayed.horizontal());
+            referenceWorld=fallbackOffset!=null?frame.steps().plus(fallbackOffset):fallback;
             referenceHeight=height>0?height:fallbackHeight;
             if(referenceHeight<=0)referenceHeight=frame.heightMetres();
             return true;
@@ -44,7 +43,7 @@ final class AnchoredPose {
         Vec2 target=referenceWorld.plus(fit.translation().times(scale));
         double targetHeight=referenceHeight*fit.heightRatio();
         if(targetHeight<.45||targetHeight>2.25)return false;
-        visualWorld=target;rawAtMatch=frame.steps();height=targetHeight;
+        visualWorld=target;height=targetHeight;
         lastMatch=now;registered=true;inliers=fit.inliers();
         return true;
     }
