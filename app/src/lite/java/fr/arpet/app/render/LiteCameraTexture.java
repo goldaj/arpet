@@ -35,14 +35,15 @@ public final class LiteCameraTexture {
         surfaceTexture.setOnFrameAvailableListener(t->pending.set(true),new Handler(Looper.getMainLooper()));
     }
     public SurfaceTexture surfaceTexture(){return surfaceTexture;}
-    public void resetFrames(){timestamp=0;lastFrameNanos=0;pending.set(false);}
+    public void resetFrames(){timestamp=0;lastFrameNanos=0; /* keep pending producer notification */}
+    public long lastImageNanos(){return lastFrameNanos==0?-1:lastFrameNanos;}
     public long timestamp(){return timestamp;}
     public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}
     public boolean draw(LiteGeometry.Crop crop,long now){
         if(pending.getAndSet(false)){
             surfaceTexture.updateTexImage();
-            timestamp=surfaceTexture.getTimestamp();
-            if(timestamp!=0){surfaceTexture.getTransformMatrix(transform);lastFrameNanos=now;}
+            long next=surfaceTexture.getTimestamp();
+            if(next!=0&&next!=timestamp){timestamp=next;surfaceTexture.getTransformMatrix(transform);lastFrameNanos=now;}
         }
         if(timestamp==0)return false;
         drawCurrent(crop);

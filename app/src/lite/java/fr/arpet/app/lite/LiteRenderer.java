@@ -7,7 +7,6 @@ import android.opengl.Matrix;
 import android.os.SystemClock;
 import fr.arpet.app.render.FurQuality;
 import fr.arpet.app.render.LiteCameraTexture;
-import fr.arpet.app.render.MatchedPreview;
 import fr.arpet.app.render.PetRenderer;
 import fr.arpet.app.render.VisualFrameReader;
 import fr.arpet.core.PetController;
@@ -27,17 +26,19 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final Consumer<String> message;
     private final LiteWorld world=new LiteWorld(new Random());
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
-    private final VisualOdometry visual=new VisualOdometry();
+    private final LivePoseFusion fusion=new LivePoseFusion();
     private final AnchoredPose anchored=new AnchoredPose();
     private final ObstacleMemory obstacles=new ObstacleMemory();
     private final VisualWorker visualWorker=new VisualWorker();
     private LiteCameraTexture preview;
-    private MatchedPreview matchedPreview;
     private PetRenderer creature;
     private VisualFrameReader reader;
-    private GroundFlow.Frame registeredFrame,pinFrame;
-    private AnchoredPose.Pose registeredPose,pinPose;
-    private record Displayed(float[] view,LiteGeometry.Crop crop,Vec2 owner,double height,GroundFlow.Frame frame,AnchoredPose.Pose pose){}
+    private record Displayed(float[] view,LiteGeometry.Crop crop,Vec2 owner,double height){}
+    private LivePoseFusion.Pose capturePose;
+    private long capturedAt=-1;
+    private boolean requestLocalReference;
+    private volatile long lastCameraImage=-1;
+    private LitePoseSource.Estimate lastOrientation;
     private Displayed displayed;
     private FixedPlacement.Target pendingPlacement;
     private long lastCameraTimestamp,lastVisualTime;
@@ -60,27 +61,38 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){active=value;if(value)visualWorker.start();else visualWorker.stop();}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    private void clearDisplayed(){
-        displayed=null;registeredFrame=pinFrame=null;registeredPose=pinPose=null;
-        if(matchedPreview!=null)matchedPreview.clear();
+    long lastCameraImage(){return lastCameraImage;}
+    /** Only an actual camera restart resets the camera clock. World and pet stay intact. */
+    void cameraStreamRestarted(){
+        lastCameraImage=-1;lastCameraTimestamp=0;lastVisualTime=0;
+        if(preview!=null)preview.resetFrames();
+        visualWorker.breakPair();fusion.loseVision();
     }
     private void resetTracking(){
-        anchored.reset();visual.reset();visualWorker.clear();obstacles.clear();clearDisplayed();
+        anchored.reset();fusion.reset(heightMetres);visualWorker.clear();obstacles.clear();displayed=null;
+        capturePose=null;capturedAt=-1;requestLocalReference=false;lastOrientation=null;
         lastFrame=lastCameraTimestamp=lastVisualTime=lastReport=0;
     }
     void resetSession(){
         world.reset();fixedAnchor=fixedCamera=null;sessionNumber++;
         pendingPlacement=world.movementEnabled()?null:FixedPlacement.CENTRE;
         resetTracking();previousMessage="";noticeUntil=0;
-        if(preview!=null)preview.resetFrames();
+        // Never clear pending camera frames in response to a placement.
     }
-    void recenter(){resetSession();}
+    void recenter(){
+        if(!world.movementEnabled()){
+            touch(.5,.5);
+        }else{
+            world.reset();fixedAnchor=fixedCamera=null;lastFrame=0;
+        }
+    }
     void enableVisual(boolean value){
         if(visualEnabled==value)return;
         visualEnabled=value;
-        // An explicit switch of tracking backend is a new estimated world.
-        // Do not silently transplant an old anchor into an unrelated pose frame.
-        resetSession();
+        fusion.loseVision();visualWorker.breakPair();lastVisualTime=0;
+        if(value){requestLocalReference=!anchored.seeded();}
+        else{obstacles.clear();requestLocalReference=false;}
+        lastReport=0;
     }
     void enableMovement(boolean value){
         world.setMovementEnabled(value);
@@ -90,9 +102,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void cameraHeight(double metres){
         heightMetres=Math.max(.65,Math.min(1.85,metres));
-        // Explicit scale calibration changes the metric world. Reacquire by user action.
-        resetSession();
-        notifyUser("Hauteur calibrée · vise le sol",1500);
+        fusion.calibrate(heightMetres);
+        anchored.reset();visualWorker.clear();obstacles.clear();capturePose=null;capturedAt=-1;
+        lastVisualTime=0;requestLocalReference=false;lastReport=0;
+        notifyUser("Hauteur calibrée · position du compagnon conservée",1500);
     }
     private void notifyUser(String text,long durationMs){
         notice=text;noticeUntil=SystemClock.elapsedRealtimeNanos()+durationMs*1_000_000L;
@@ -104,23 +117,21 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         try{target=new FixedPlacement.Target(x,y);}catch(IllegalArgumentException e){return;}
         long now=SystemClock.elapsedRealtimeNanos();
         Displayed d=displayed;
-        if(d==null||(visualEnabled&&!anchored.locked(now))){
-            // An intentional tap while lost may establish a new world reference.
-            // Unlike auto tracking loss, this is a user-authorized replacement.
-            resetSession();pendingPlacement=target;
-            notifyUser("Nouvel ancrage demandé · garde le téléphone stable",1800);
+        if(d==null){
+            pendingPlacement=target;
+            notifyUser("Placement demandé · attends l'image caméra",1200);
             return;
         }
         if(FixedPlacement.place(world,target,d.view(),d.crop(),d.owner(),d.height(),obstacles)){
             fixedAnchor=world.snapshot().position();fixedCamera=d.owner();pendingPlacement=null;
-            if(visualEnabled&&d.frame()!=null){pinFrame=d.frame();pinPose=d.pose();}
-            notifyUser(visualEnabled?"Emplacement fixé":"Emplacement estimé (Vision désactivée)",1400);
+            if(visualEnabled&&!fusion.fresh(now))requestLocalReference=true;
+            notifyUser(visualEnabled&&fusion.fresh(now)?"Emplacement fixé":"Emplacement estimé · capteurs",1200);
         }else notifyUser("Point non accessible · touche une zone dégagée du sol",2000);
     }
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     private void suspendTracking(String text){
         world.suspend();displayed=null;lastFrame=0;
-        anchored.invalidate();visual.lose();visualWorker.breakPair();
+        fusion.loseVision();visualWorker.breakPair();
         status(text);
     }
     private String direction(Vec2 p){
@@ -133,10 +144,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         GLES20.glClearColor(0,0,0,1);Matrix.setIdentityM(identity,0);
         try{
             preview=new LiteCameraTexture();creature=new PetRenderer(FurQuality.LOW);
-            reader=null;matchedPreview=null;visualUnavailable=null;
-            try{reader=new VisualFrameReader();matchedPreview=new MatchedPreview();}
+            reader=null;visualUnavailable=null;
+            try{reader=new VisualFrameReader();}
             catch(RuntimeException e){visualUnavailable="capture indisponible";}
-            preview.resetFrames();anchored.invalidate();visualWorker.breakPair();clearDisplayed();
+            lastCameraImage=-1;fusion.loseVision();visualWorker.breakPair();displayed=null;
             lastFrame=lastCameraTimestamp=lastVisualTime=0;
             surfaceReady.accept(preview.surfaceTexture());
         }catch(RuntimeException e){status("Rendu OpenGL indisponible : "+e.getClass().getSimpleName());}
@@ -152,85 +163,77 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            if(!preview.draw(crop,now)){suspendTracking("En attente d'une image caméra…");return;}
-            LitePoseSource.Estimate estimate=poseSource.sample(now);
-            if(estimate==null){suspendTracking("Orientation indisponible");return;}
+            boolean freshCamera=preview.draw(crop,now);
             long frameStamp=preview.timestamp();
+            lastCameraImage=preview.lastImageNanos();
+            if(!freshCamera){suspendTracking("Caméra en attente · relance automatique si nécessaire");return;}
+            LitePoseSource.Estimate estimate=poseSource.sample(now);
+            if(estimate!=null)lastOrientation=estimate;
+            else estimate=lastOrientation;
+            if(estimate==null){status("Orientation indisponible · caméra active");return;}
             long captureTime=frameStamp>0&&frameStamp<=now&&now-frameStamp<350_000_000L?frameStamp:now;
             LitePoseSource.Estimate framePose=poseSource.sampleAt(captureTime,now);
             if(framePose==null)framePose=estimate;
+            // Direct live camera is always drawn above, independently of vision.
             VisualWorker.Measurement measurement=visualWorker.poll();
-            if(measurement!=null&&visualEnabled&&matchedPreview!=null&&now-measurement.next().time()<650_000_000L){
-                GroundFlow.Result result=measurement.result();
-                // Only the registered frame supplies the authoritative visual-world pose.
-                // The old visual correction remains a fallback before the initial reference.
-                if(measurement.old()!=null&&!anchored.seeded()){
-                    boolean quiet=poseSource.motionUnconfirmedAt(measurement.old().time())&&poseSource.motionUnconfirmedAt(measurement.next().time());
-                    visual.accept(measurement.old(),measurement.next(),result,quiet);
-                }
-                AnchorTrack.Observation anchor=measurement.anchor();
-                boolean accepted=anchored.accept(anchor,measurement.next(),
-                    visual.frameOwner(measurement.next().steps()),heightMetres,now);
-                if(accepted&&matchedPreview.accept(measurement.next().time())){
-                    registeredFrame=measurement.next();registeredPose=anchored.observationPose();
-                    // A fixed/manual reference is retained; new references are linked
-                    // only from a successfully solved pose, not from a guessed fallback.
-                    if(anchor!=null&&anchor.renew()&&pinFrame==null){
-                        long id=visualWorker.renewAnchor(registeredFrame);
-                        anchored.addReference(id,registeredPose);
-                        anchored.retainReferences(visualWorker.referenceIds());
+            if(measurement!=null&&visualEnabled&&capturePose!=null&&capturedAt==measurement.next().time()){
+                var result=measurement.result();var anchor=measurement.anchor();
+                long sampleTime=measurement.next().time();
+                var raw=measurement.next().steps();
+                boolean timely=now>=sampleTime&&now-sampleTime<=1_500_000_000L;
+                boolean accepted=false;
+                if(anchor!=null&&(anchor.seed()||timely)){
+                    accepted=anchored.accept(anchor,measurement.next(),capturePose.horizontal(),capturePose.height(),now);
+                    if(accepted&&!anchor.seed()){
+                        var solved=anchored.observationPose();
+                        fusion.observe(solved,raw,sampleTime,now,anchor.fit().inliers());
+                        if(anchor.renew()){
+                            long id=visualWorker.renewAnchor(measurement.next());
+                            anchored.addReference(id,solved);anchored.retainReferences(visualWorker.referenceIds());
+                        }
+                        if(result.reliable()&&Math.abs(anchor.fit().heightRatio()-1)<.045)
+                            obstacles.observe(solved.horizontal(),result.obstacles(),sampleTime);
                     }
-                    // Old planar flow is unreliable when the phone changes height.
-                    // Avoid inventing raised obstacles from vertical parallax.
-                    if(result.reliable()&&measurement.old()!=null&&anchor!=null&&anchor.fit()!=null
-                        &&Math.abs(anchor.fit().heightRatio()-1)<.045)
-                        obstacles.observe(registeredPose.horizontal(),result.obstacles(),registeredFrame.time());
+                }
+                // A manual placement can request a new local reference in the current
+                // estimated world, even if the previous texture cannot be recognized.
+                // This never resets the companion or moves the world origin.
+                if(requestLocalReference&&timely){
+                    long id=visualWorker.renewAnchor(measurement.next());
+                    if(id>=0){
+                        var seed=accepted?anchored.observationPose():
+                            new AnchoredPose.Pose(capturePose.horizontal(),capturePose.height());
+                        anchored.addReference(id,seed);anchored.retainReferences(visualWorker.referenceIds());
+                        requestLocalReference=false;
+                    }
                 }
             }
-            if(pinFrame!=null&&visualWorker.canCapture()){
-                long id=visualWorker.pinAnchor(pinFrame);
-                if(id>=0){anchored.addReference(id,pinPose);anchored.retainReferences(visualWorker.referenceIds());}
-                pinFrame=null;pinPose=null;
-            }
-            if(visualEnabled&&reader!=null&&matchedPreview!=null&&visualWorker.canCapture()&&frameStamp!=lastCameraTimestamp&&
-               (lastVisualTime==0||now-lastVisualTime>=100_000_000L)){
+            LivePoseFusion.Pose corrected=fusion.update(framePose.owner(),now);
+            if(visualEnabled&&reader!=null&&visualWorker.canCapture()&&frameStamp!=lastCameraTimestamp&&
+               (lastVisualTime==0||now-lastVisualTime>=140_000_000L)){
                 try{
                     LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,new Vec2(0,0),heightMetres,groundView);
                     byte[] grey=reader.capture(preview,crop);
-                    matchedPreview.capture(preview,crop,captureTime);
+                    capturePose=corrected;capturedAt=captureTime;
                     visualWorker.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
                         groundView.clone(),crop,heightMetres,captureTime,framePose.owner()));
                     lastCameraTimestamp=frameStamp;lastVisualTime=now;
                 }catch(RuntimeException e){
-                    visualUnavailable="capture indisponible";reader=null;anchored.invalidate();
+                    visualUnavailable="analyse indisponible";reader=null;fusion.loseVision();
+                    android.util.Log.w("ArPetLite","Visual analysis disabled",e);
                 }
             }
             obstacles.expire(now);
-            Vec2 owner;double cameraHeight;LiteGeometry.Crop renderCrop;
-            GroundFlow.Frame renderFrame=null;AnchoredPose.Pose renderPose=null;
-            if(visualEnabled){
-                if(registeredFrame==null||registeredPose==null||!anchored.locked(now)||
-                    matchedPreview==null||!matchedPreview.draw(registeredFrame.time())){
-                    // Live preview stays available. No fake motion/teleport while unregistered.
-                    world.suspend();displayed=null;lastFrame=0;
-                    String hint=visualUnavailable!=null?"Vision : "+visualUnavailable+" · désactive Vision pour le mode estimé":
-                        (anchored.seeded()?"Repère perdu · retrouve le décor ou touche Replacer":"Vise un sol texturé · acquisition du repère");
-                    status(hint);return;
-                }
-                renderFrame=registeredFrame;renderPose=registeredPose;
-                owner=renderPose.horizontal();cameraHeight=renderPose.height();renderCrop=renderFrame.crop();
-                LiteGeometry.viewFromBasis(renderFrame.view(),owner,cameraHeight,view);
-            }else{
-                owner=framePose.owner();cameraHeight=heightMetres;renderCrop=crop;
-                LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,owner,cameraHeight,view);
-            }
+            Vec2 owner=corrected.horizontal();double cameraHeight=corrected.height();
+            LiteGeometry.Crop renderCrop=crop;
+            LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,owner,cameraHeight,view);
             LiteGeometry.projection(renderCrop,projection,.04f,30f);
-            displayed=new Displayed(view.clone(),renderCrop,owner,cameraHeight,renderFrame,renderPose);
+            displayed=new Displayed(view.clone(),renderCrop,owner,cameraHeight);
             Vec2 hit=LiteGeometry.groundHit(view,owner,cameraHeight);
             if(!world.movementEnabled()&&pendingPlacement!=null){
                 if(FixedPlacement.place(world,pendingPlacement,view,renderCrop,owner,cameraHeight,obstacles)){
                     fixedAnchor=world.snapshot().position();fixedCamera=owner;pendingPlacement=null;
-                    if(renderFrame!=null){pinFrame=renderFrame;pinPose=renderPose;}
+                    if(visualEnabled&&!fusion.fresh(now))requestLocalReference=true;
                 }else{status("Vise ou touche une zone dégagée du sol");return;}
             }
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
@@ -254,7 +257,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 double d=snapshot.position().distance(owner);
                 String detail=onScreen?state:state+" · "+direction(snapshot.position());
                 if(d>PetTuning.RADIUS&&world.movementEnabled())detail+=" · retour vers 2 m";
-                String vision=visualEnabled?"repère monde "+anchored.inliers()+" points":"désactivée (position estimée)";
+                String vision=!visualEnabled?"désactivée · capteurs":(fusion.fresh(now)?"correction "+fusion.inliers()+" points":(visualUnavailable!=null?visualUnavailable+" · capteurs":"repères faibles · capteurs"));
                 String debug=world.movementEnabled()?"":String.format(java.util.Locale.FRANCE,
                     "\nAncre : %.0f cm · téléphone : %.0f cm · h %.2f m",
                     fixedAnchor.distance(snapshot.position())*100,fixedCamera.distance(owner)*100,cameraHeight);
@@ -263,6 +266,6 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     "%s · %.1f m\n%s : %d pas · %d ignorés\nVision : %s · obstacles : %d%s",
                     detail,d,motion.source(),motion.steps(),motion.ignoredSteps(),vision,obstacles.confirmed(),debug));
             }
-        }catch(RuntimeException e){suspendTracking("Aperçu interrompu · touche Replacer");}
+        }catch(RuntimeException e){android.util.Log.w("ArPetLite","Render frame failed",e);suspendTracking("Aperçu interrompu · touche le statut pour relancer");}
     }
 }
