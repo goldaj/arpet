@@ -44,6 +44,8 @@ final class VisualOdometry {
         }
         return raw.plus(applied);
     }
+    /** Approximate camera location at an observed frame in the current corrected world. */
+    Vec2 frameOwner(Vec2 raw){return raw.plus(applied);}
     boolean reliable(){return reliable;}
     int inliers(){return inliers;}
     int matched(){return matched;}

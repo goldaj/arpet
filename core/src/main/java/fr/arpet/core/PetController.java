@@ -10,7 +10,9 @@ public final class PetController {
                            double phase, boolean moving, boolean deepRest, boolean visible) {}
     private final Random random;
     private Vec2 position, destination;
-    private Vec2 previousOwner;
+    private Vec2 previousOwner,detour;
+    private double blockedRetry;
+    private boolean movementEnabled=true,blocked;
     private Vec2 ownerDirection=new Vec2(0,0);
     private double motionMemory;
     private Vec2 retreatDirection=new Vec2(0,1);
@@ -20,12 +22,24 @@ public final class PetController {
 
     public PetController(Random random) { this.random = Objects.requireNonNull(random); }
     public void reset() {
-        position = destination = previousOwner = null;
+        position = destination = previousOwner = detour = null;
+        blockedRetry=0;blocked=false;
         retreatDirection=new Vec2(0,1);ownerDirection=new Vec2(0,0);motionMemory=0;
         state = State.IDLE; heading = age = phase = remaining = 0;
         deepRest = visible = moving = retreating = ownerLeaving = ownerApproaching = false;
     }
     public void suspend() { visible = false; moving = false; }
+    /** Diagnostic lock, never relocates the companion or disables breathing/blinking.
+     *  Retained over a scene reset until explicitly toggled by the caller.
+     */
+    public void setMovementEnabled(boolean enabled){
+        if(movementEnabled==enabled)return;
+        movementEnabled=enabled;detour=null;blockedRetry=0;blocked=false;
+        previousOwner=null;motionMemory=0;ownerDirection=new Vec2(0,0);
+        moving=false;idle();
+    }
+    public boolean movementEnabled(){return movementEnabled;}
+    public boolean blocked(){return blocked;}
     public boolean hasPosition() { return position != null; }
     public Vec2 position() { return position; }
 
@@ -35,7 +49,7 @@ public final class PetController {
     public boolean spawnAt(Vec2 owner, Vec2 point, Ground ground) {
         if (position != null || owner == null || point == null || ground == null) return false;
         double d=point.distance(owner);
-        if(d<PetTuning.PREFERRED_MIN || d>PetTuning.PREFERRED_MAX || !ground.supports(point)) return false;
+        if(d<PetTuning.PREFERRED_MIN || d>PetTuning.PREFERRED_MAX || !ground.canOccupy(point)) return false;
         position=point;
         idle();
         previousOwner=owner;
@@ -54,6 +68,7 @@ public final class PetController {
         Vec2 direction = forward.minus(position);
         if (direction.length() > 1e-6) heading = Math.atan2(direction.x(), direction.z());
         if (destination != null) destination = transform.apply(destination);
+        if(detour!=null)detour=transform.apply(detour);
         if(previousOwner!=null)previousOwner=transform.apply(previousOwner);
         retreatDirection=retreat.minus(position).unit();
         ownerDirection=motion.minus(position).unit();
@@ -72,6 +87,19 @@ public final class PetController {
         }
         if (!ground.supports(position)) { suspend(); return snapshot(); }
         age += dt;
+        // Fixed mode is an explicit test override: owner motion cannot move the pet.
+        // Ground tracking and camera projection still operate normally.
+        if(!movementEnabled){
+            previousOwner=owner;moving=false;phase=0;state=State.IDLE;
+            visible=true;return snapshot();
+        }
+        blockedRetry=Math.max(0,blockedRetry-dt);
+        if(!ground.canOccupy(position)){
+            // New obstacle evidence may overlap the existing anchor. Hold it rather than
+            // teleport through an obstacle, and retry once the estimate is cleared.
+            moving=false;phase=0;blocked=true;visible=PersonalSpace.visible(position,owner);
+            return snapshot();
+        }
         double distance = position.distance(owner);
         Vec2 outward=position.minus(owner);
         if(outward.length()>.05)retreatDirection=outward.unit();
@@ -87,7 +115,7 @@ public final class PetController {
         if(distance<PetTuning.PERSONAL_SPACE||(ownerApproaching&&distance<PetTuning.ANTICIPATE_RETREAT))retreating=true;
         if(retreating&&distance>=PetTuning.RELEASE_AT&&(!ownerApproaching||distance>=PetTuning.RELEASE_AT+.12))idle();
         if (distance >= PetTuning.CATCH_AT || (ownerLeaving&&distance>=PetTuning.ANTICIPATE_FOLLOW) || retreating) {
-            if(state!=State.CATCH_UP){state=State.CATCH_UP;destination=null;phase=0;deepRest=false;}
+            if(state!=State.CATCH_UP){state=State.CATCH_UP;destination=null;detour=null;blockedRetry=0;phase=0;deepRest=false;}
         } else if (state == State.CATCH_UP && distance >= PetTuning.PERSONAL_SPACE && distance <= PetTuning.RELEASE_AT && (!ownerLeaving||distance<=PetTuning.RELEASE_AT-.12)) idle();
         moving = false;
         if (state == State.CATCH_UP) {
@@ -104,12 +132,12 @@ public final class PetController {
                 if(PersonalSpace.allows(position,target,owner)&&ground.supportsSegment(position,target))route=candidate;
             }
             destination=owner.plus(route.times(goal));
-            move(dt,owner,ground,true);
+            if(blockedRetry<=0)move(dt,owner,ground,true);
         } else if (state == State.WANDER) {
             if (destination == null || destination.distance(owner) > PetTuning.PREFERRED_MAX
                     || destination.distance(owner)<PetTuning.PERSONAL_SPACE
                     || !PersonalSpace.allows(position,destination,owner)
-                    || !ground.supports(destination)) idle();
+                    || !ground.canOccupy(destination)) {idle();blocked=true;}
             else if (position.distance(destination) < .035) idle();
             else move(dt, owner, ground, false);
         } else {
@@ -120,8 +148,8 @@ public final class PetController {
                     state = State.REST; deepRest = random.nextBoolean(); remaining = 3 + random.nextDouble()*5;
                 } else {
                     destination = chooseNearby(owner,ground);
-                    if (destination == null) idle();
-                    else { state = State.WANDER; phase = 0; }
+                    if (destination == null) {idle();blocked=true;remaining=3+random.nextDouble()*4;}
+                    else { state = State.WANDER; phase = 0; blocked=false; }
                 }
             }
         }
@@ -132,19 +160,19 @@ public final class PetController {
         return snapshot();
     }
     private void idle() {
-        state = State.IDLE; destination = null; phase = 0; deepRest = false; retreating=false; remaining = 2.6 + random.nextDouble()*2.6;
+        state = State.IDLE; destination = null; phase = 0; deepRest = false; retreating=false; detour=null; blockedRetry=0; blocked=false; remaining = 2.6 + random.nextDouble()*2.6;
     }
     private Vec2 choose(Vec2 owner, Ground ground, double min, double max) {
         for (int i=0; i<32; i++) {
             double r = Math.sqrt(min*min + random.nextDouble()*(max*max-min*min));
             Vec2 p = owner.plus(Vec2.polar(random.nextDouble()*Math.PI*2,r));
-            if (ground.supports(p)) return p;
+            if (ground.canOccupy(p)) return p;
         }
         return null;
     }
     private Vec2 chooseNearby(Vec2 owner,Ground ground){
         for(int i=0;i<36;i++){
-            Vec2 candidate=position.plus(Vec2.polar(random.nextDouble()*Math.PI*2,.24+random.nextDouble()*(PetTuning.WANDER_MAX_DISTANCE-.24)));
+            Vec2 candidate=position.plus(Vec2.polar(random.nextDouble()*Math.PI*2,.16+random.nextDouble()*(PetTuning.WANDER_MAX_DISTANCE-.16)));
             double d=candidate.distance(owner);
             if(d>=PetTuning.PREFERRED_MIN&&d<=PetTuning.PREFERRED_MAX
                 &&(position.distance(owner)>PetTuning.PREFERRED_MAX||d>=position.distance(owner)-.16)
@@ -155,24 +183,57 @@ public final class PetController {
     }
     private void move(double dt, Vec2 owner, Ground ground, boolean fast) {
         if (destination == null || dt <= 0) return;
-        Vec2 diff = destination.minus(position);
-        double length = diff.length();
-        if (length < .001) return;
+        Vec2 goal=destination;
         double speed = fast ? PetTuning.FAST_SPEED : PetTuning.NORMAL_SPEED;
         if(fast&&!retreating&&!ownerLeaving&&position.distance(owner)>=PetTuning.PERSONAL_SPACE&&position.distance(owner)<PetTuning.RELEASE_AT+.22)
             speed=Math.min(speed,.80);
-        Vec2 next = position.plus(diff.times(Math.min(1, speed*dt/length)));
-        // A moving owner may temporarily put us outside; never make that distance worse.
-        double before = position.distance(owner), after = next.distance(owner);
-        if (after > PetTuning.RADIUS && after >= before) return;
-        if (!PersonalSpace.allows(position,next,owner)) { if(!fast)idle(); return; }
-        if (!ground.supportsSegment(position,next)) {
-            if (!fast) idle();
-            return;
+        // Keep a selected detour for several frames to avoid left/right oscillation.
+        if(detour!=null && (!fast||position.distance(detour)<.055||!validRoute(detour,owner,ground)))detour=null;
+        Vec2 target=detour==null?goal:detour;
+        Vec2 next=advance(target,speed*dt);
+        if(next==null){moving=false;blocked=false;detour=null;return;}
+        if(!validRoute(next,owner,ground)){
+            detour=null;
+            if(fast){
+                detour=findDetour(goal,owner,ground);
+                if(detour!=null)next=advance(detour,speed*dt);
+                if(detour==null||next==null||!validRoute(next,owner,ground)){
+                    // A blocked catch-up is still a catch-up, not a hop in place.
+                    blocked=true;blockedRetry=1.1;return;
+                }
+            }else{idle();blocked=true;return;}
         }
-        heading = Math.atan2(diff.x(), diff.z());
-        position = next; moving = true;
-        phase = (phase + dt/(fast ? PetTuning.FAST_PERIOD : PetTuning.NORMAL_PERIOD)) % 1;
+        Vec2 diff=next.minus(position);
+        if(diff.length()<.001){moving=false;blocked=false;return;}
+        heading=Math.atan2(diff.x(),diff.z());
+        position=next;moving=true;blocked=false;
+        phase=(phase+dt/(fast?PetTuning.FAST_PERIOD:PetTuning.NORMAL_PERIOD))%1;
+    }
+    private Vec2 advance(Vec2 target,double distance){
+        Vec2 diff=target.minus(position);double n=diff.length();
+        return n<.001?null:position.plus(diff.times(Math.min(1,distance/n)));
+    }
+    private boolean validRoute(Vec2 next,Vec2 owner,Ground ground){
+        double before=position.distance(owner),after=next.distance(owner);
+        if(after>PetTuning.RADIUS&&after>=before-1e-8)return false;
+        return PersonalSpace.allows(position,next,owner)&&ground.supportsSegment(position,next);
+    }
+    private Vec2 findDetour(Vec2 goal,Vec2 owner,Ground ground){
+        Vec2 dir=goal.minus(position).unit();
+        if(dir.length()<.001)return null;
+        double angle=Math.atan2(dir.x(),dir.z());
+        Vec2 best=null;double score=Double.POSITIVE_INFINITY;
+        // Short local bypass, not a global map/pathfinder. Prefer progress and keep
+        // the complete footprint on walkable ground. If none fits, wait calmly.
+        for(double length:new double[]{.55,.32,.18}){
+            for(double offset:new double[]{35,-35,65,-65,90,-90}){
+                Vec2 p=position.plus(Vec2.polar(angle+Math.toRadians(offset),length));
+                if(!validRoute(p,owner,ground))continue;
+                double cost=p.distance(goal)+.25*Math.abs(offset)/90;
+                if(cost<score){score=cost;best=p;}
+            }
+        }
+        return best;
     }
     public Snapshot snapshot() {
         return new Snapshot(position,state,heading,age,phase,moving,deepRest,visible && position != null);

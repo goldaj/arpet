@@ -569,13 +569,15 @@ Références de faisabilité consultées le 9 décembre 2026, non constitutives 
 
 ## Chantier expérimental AR Lite (hors périmètre de recette du POC ARCore)
 
-Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure de test. Ne pas modifier le total des 33 tickets AP-POC ; les trois nouveaux tickets sont un chantier parallèle explicitement demandé, à suivre séparément.
+Voir [AR_LITE.md](AR_LITE.md) pour le périmètre, les contrats et la procédure de test. Ne pas modifier le total des 33 tickets AP-POC ; les tickets AP-LITE sont un chantier parallèle explicitement demandé, à suivre séparément.
 
 | Ticket | Priorité dans le chantier | Dépendances | Statut |
 | --- | --- | --- | --- |
 | AP-LITE-001 — caméra, orientation, sol estimé, avatar animé | P0 | Socle et rendu V2 | Terminé (V1 validée par le propriétaire) |
 | AP-LITE-002 — estimation translation, promenade et rattrapage | P0 | AP-LITE-001 validé | Essayé par le propriétaire ; retours traités en V3 |
-| AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | En validation (implémenté, tests synthétiques passés, recette Redmi ouverte) |
+| AP-LITE-003 — correction visuelle de dérive | P1 | AP-LITE-002 | Essayé sur Redmi ; retours navigation en V4 (validation complète ouverte) |
+| AP-LITE-004 — estimation des obstacles et navigation prudente | P1 | AP-LITE-003 | En validation (V4 implémentée, recette réelle ouverte) |
+| AP-LITE-005 — mode fixe/libre de diagnostic | P1 | Socle partagé | En validation (V4 implémentée, recette réelle ouverte) |
 
 Le POC ARCore reste à valider sur Pixel 8a. Ne pas clôturer AP-POC-008–012/029 sur une preuve Lite.
 
@@ -584,3 +586,5 @@ Révision du 9 décembre 2026 : diamètre 48 cm validé (au lieu de 24 cm) ; imp
 9 décembre 2026 : validation utilisateur de V1, démarrage V2 sur branche dédiée, diamètre partagé 48 cm. À ce stade (historique) AP-LITE-003 non commencé ; l'odométrie V2 ne constitue pas un suivi visuel.
 
 9 décembre 2026 — révision Lite V3 : 2 m de rayon au lieu de 3, 48 cm inchangé, rebonds ralentis et évitement de la personne ; aucun masquage au seul dépassement. AP-POC-004/017/019/020/022/027/029 et AP-LITE-003 concernés. Tests synthétiques verts sur cd6c615 ; recette matérielle V3 ouverte, voir AR_LITE.md.
+
+10 décembre 2026 — V4 : demande propriétaire d'évitement des obstacles, comportement calme en espace restreint et commande fixe/libre temporaire. AP-LITE-004/005 ajoutés ; AP-POC-019/020/033 bénéficient du contrat de navigation partagé, pas d'acceptation de recette physique ni de cartographie ARCore. Voir AR_LITE.md pour les limites et critères.

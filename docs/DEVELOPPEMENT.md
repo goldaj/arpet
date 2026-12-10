@@ -53,3 +53,7 @@ V1 approuvée par le propriétaire ; V2 autorisée. Branche empilée `feat/ar-li
 ## AR Lite V3 et locomotion partagée
 
 Retour utilisateur V2 : rebonds trop rapides et passages sur le propriétaire. Nouveau rayon autonome/cible 2 m ; dépassement transitoire visible, rattrapage anticipé, zone personnelle estimée et contrôle des segments. Correction visuelle locale avec capture GL basse résolution, traitement asynchrone, compensation orientation et fusion des pas. Les 50 tests synthétiques sont réussis sur cd6c615 ; voir AR_LITE.md pour les preuves et limites. Pas de validation sur Redmi de V3 ni sur Pixel.
+
+## AR Lite V4 — navigation et mode fixe (10 décembre 2026)
+
+Branche `feat/ar-lite-v4`, empilée sur V3. Contrat `Ground.canOccupy`, contrôle du trajet entier, détour local et temporisation en blocage, verrou de locomotion dans `PetController`. `ObstacleInference` et `ObstacleMemory` réutilisent les matches du correcteur visuel existant, avec confirmations et expiration. Interface Lite : Vision et Mode libre/fixe. Voir [AR_LITE.md](AR_LITE.md). Aucun test réel V4, aucune carte sémantique du décor ni détection d'obstacle fournie par le backend ARCore.

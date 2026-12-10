@@ -18,7 +18,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.Locale;
 
-/** Experimental V3: step and camera feature translation, real orientation on an assumed floor. */
+/** Experimental V4: local obstacle evidence and stationary-anchor test mode. */
 public final class LiteActivity extends Activity {
     private static final int CAMERA_REQUEST=63, STEP_REQUEST=64;
     private GLSurfaceView surface;
@@ -28,6 +28,7 @@ public final class LiteActivity extends Activity {
     private SurfaceTexture texture;
     private TextView status,heightLabel;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
+    private boolean movementAllowed=true;
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -47,7 +48,7 @@ public final class LiteActivity extends Activity {
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
-        TextView title=label("AR Pet · Lite V3",17);top.addView(title);
+        TextView title=label("AR Pet · Lite V4",17);top.addView(title);
         status=label("Initialisation…",13);top.addView(status);
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
@@ -94,10 +95,21 @@ public final class LiteActivity extends Activity {
             else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Détecteur de pas activé si disponible.");}
             else if(Build.VERSION.SDK_INT>=29){stepPermissionAsked=true;requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);}
         });
+        LinearLayout testControls=new LinearLayout(this);
+        testControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(testControls);
         android.widget.Switch visualToggle=new android.widget.Switch(this);
-        visualToggle.setText("Correction visuelle");visualToggle.setTextColor(Color.WHITE);visualToggle.setChecked(true);
-        bottom.addView(visualToggle,new LinearLayout.LayoutParams(-1,dp(40)));
+        visualToggle.setText("Vision");visualToggle.setContentDescription("Correction visuelle et estimation des obstacles");
+        visualToggle.setTextColor(Color.WHITE);visualToggle.setChecked(true);
+        testControls.addView(visualToggle,new LinearLayout.LayoutParams(0,dp(44),1));
         visualToggle.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.enableVisual(checked)));
+        Button movement=new Button(this);movement.setText("Mode : libre");movement.setAllCaps(false);
+        testControls.addView(movement,new LinearLayout.LayoutParams(0,dp(44),1));
+        movement.setOnClickListener(v->{
+            movementAllowed=!movementAllowed;
+            movement.setText(movementAllowed?"Mode : libre":"Mode : fixe");
+            boolean enabled=movementAllowed;
+            surface.queueEvent(()->renderer.enableMovement(enabled));
+        });
         root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         setContentView(root);root.requestApplyInsets();
     }

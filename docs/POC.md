@@ -173,3 +173,7 @@ Historique Lite V2 : diamètre doublé de 24 à 48 cm, rayon alors inchangé à 
 ### Révision Lite V3 — 9 décembre 2026
 
 Le propriétaire fixe le rayon de promenade à 2 m, demande des rebonds moins rapides et l'évitement de sa position. Il précise que le dépassement transitoire en marche ne doit pas provoquer la disparition du compagnon : il doit se dépêcher de revenir. Voir [AR_LITE.md](AR_LITE.md) pour les réglages de réalisation, les tests et leurs limites. Diamètre 48 cm inchangé. Pas d'ajout de collision avec des obstacles du décor.
+
+### Itération expérimentale Lite V4 — 10 décembre 2026
+
+Suite à l'essai V3, le propriétaire demande de considérer les obstacles et de calmer le compagnon en espace étroit, ainsi qu'un bouton temporaire fixe/libre pour tester l'ancrage. Mise en œuvre dans Lite (AP-LITE-004/005) avec estimation visuelle locale et règles de navigation partagées. L'évitement d'obstacles est expérimental et ne constitue pas une détection de profondeur ; pas de modification implicite du périmètre ARCore, ni de commande de test dans son interface. Rayon de 2 m et diamètre de 48 cm inchangés. Voir [AR_LITE.md](AR_LITE.md).
