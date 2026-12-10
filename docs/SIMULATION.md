@@ -39,3 +39,7 @@ Les poils sont des rubans croisés effilés et incurvés, répartis en deux couc
 6. Relever anomalies visuelles, fluidité et chauffe. Ne pas considérer les chiffres comme validation sur Pixel.
 
 Les boutons et le sol virtuel sont uniquement dans la variante de test. L'avatar actuel est le candidat procédural, pas la réalisation finale du brief. Aucun résultat de test sur téléphone n'est présumé.
+
+## Révision unifiée du 10 décembre 2026
+
+La référence de développement est désormais `develop` et le livrable unique `arpet-unified.apk`, avec menu ARCore / Simulation / Lite. Les procédures par APK/branche précédentes sont historiques. ARCore optionnel au niveau de l'installation ; sélection et permissions propres à chaque mode. La correction Lite V5.1 rend Vision facultative et conserve caméra/ancre lors d'une perte de repères. Voir [UNIFIED.md](UNIFIED.md) et [AR_LITE.md](AR_LITE.md). Recettes matérielles ouvertes.

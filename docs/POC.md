@@ -177,3 +177,7 @@ Le propriétaire fixe le rayon de promenade à 2 m, demande des rebonds moins ra
 ### Itération expérimentale Lite V4 — 10 décembre 2026
 
 Suite à l'essai V3, le propriétaire demande de considérer les obstacles et de calmer le compagnon en espace étroit, ainsi qu'un bouton temporaire fixe/libre pour tester l'ancrage. Mise en œuvre dans Lite (AP-LITE-004/005) avec estimation visuelle locale et règles de navigation partagées. L'évitement d'obstacles est expérimental et ne constitue pas une détection de profondeur ; pas de modification implicite du périmètre ARCore, ni de commande de test dans son interface. Rayon de 2 m et diamètre de 48 cm inchangés. Voir [AR_LITE.md](AR_LITE.md).
+
+## Révision unifiée du 10 décembre 2026
+
+La référence de développement est désormais `develop` et le livrable unique `arpet-unified.apk`, avec menu ARCore / Simulation / Lite. Les procédures par APK/branche précédentes sont historiques. ARCore optionnel au niveau de l'installation ; sélection et permissions propres à chaque mode. La correction Lite V5.1 rend Vision facultative et conserve caméra/ancre lors d'une perte de repères. Voir [UNIFIED.md](UNIFIED.md) et [AR_LITE.md](AR_LITE.md). Recettes matérielles ouvertes.

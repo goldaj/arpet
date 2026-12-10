@@ -69,3 +69,11 @@ Troisième variante indépendante `lite` sans ARCore. V1 validée ; V2 essayée 
 **Lite V4.2** : recalage local sur une image de référence du sol supposé, estimation des déplacements de la main sans pas et des variations de hauteur ; V4.1 conservée en historique. Branche `fix/ar-lite-v4-local-anchor`, artefact `arpet-lite-v4.2`. [Recette et limites](docs/AR_LITE.md).
 
 **Lite V5** : repère monde conservé, caméra et pose synchronisées, estimation des variations verticales, placement central par défaut puis tactile en Fixe. Libre reprend depuis l'emplacement conservé. Branche `feat/ar-lite-v5-world-anchor`, artefact `arpet-lite-v5`. [Recette et limites](docs/AR_LITE.md).
+
+## Version unifiée — référence courante (10 décembre 2026)
+
+**Décision propriétaire : une branche de développement `develop`, un APK `arpet-unified.apk` et un menu de démarrage.** Les trois modes ARCore, Simulation et Lite sont des activités internes, partageant le moteur et le modèle. ARCore est optionnel pour l'installation : le tableau de bord vérifie la compatibilité sans démarrer la caméra ; Lite et Simulation restent accessibles sans ARCore. Le menu est accessible par Retour ou par le bouton Menu de chaque mode. Le démarrage de la caméra et les permissions sont propres au mode choisi.
+
+La V5 Lite a introduit une régression matérielle (disparition rapide après placement, écran noir après plusieurs touches, perte de repères au moindre mouvement). **Vision est une aide facultative**, jamais une condition d'affichage : la V5.1 unifiée affiche directement la caméra, poursuit avec les capteurs si les repères sont insuffisants, conserve l'ancre virtuelle et applique progressivement les nouvelles corrections. Les touches en Fixe déplacent seulement le compagnon ; elles ne réinitialisent pas la caméra. Un watchdog borné tente de relancer une caméra réellement bloquée. La précision et le fonctionnement réel restent à vérifier sur Redmi. Voir [UNIFIED.md](docs/UNIFIED.md) et [AR_LITE.md](docs/AR_LITE.md).
+
+Les branches et APK historiques ci-dessus sont conservés comme références, sans développement parallèle. Les instructions de compilation et de packaging par variante antérieures sont remplacées par `gradle :app:assembleDebug` et la CI de develop.
