@@ -43,6 +43,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private long lastFrame,lastReport;
     private String previousMessage="";
     private double heightMetres=1.25;
+    private Vec2 fixedAnchor,fixedCamera;
+    private int sessionNumber;
     LiteRenderer(LitePoseSource poseSource,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
         this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
@@ -50,11 +52,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){active=value;if(value)visualWorker.start();else visualWorker.stop();}
     void displayDegrees(int degrees){displayDegrees=degrees;}
-    void resetSession(){world.reset();obstacles.clear();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
-    void recenter(){world.reset();obstacles.clear();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    void resetSession(){world.reset();fixedAnchor=fixedCamera=null;sessionNumber++;obstacles.clear();lastFrame=0;lastReport=0;previousMessage="";visual.reset();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;if(preview!=null)preview.resetFrames();}
+    void recenter(){world.reset();fixedAnchor=fixedCamera=null;obstacles.clear();lastFrame=0;previousMessage="";visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
     void enableVisual(boolean value){visualEnabled=value;obstacles.clear();visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
-    void enableMovement(boolean value){world.setMovementEnabled(value);lastReport=0;previousMessage="";}
-    void cameraHeight(double metres){heightMetres=Math.max(.65,Math.min(1.85,metres));recenter();}
+    void enableMovement(boolean value){world.setMovementEnabled(value);fixedAnchor=value?null:world.snapshot().position();fixedCamera=null;lastReport=0;previousMessage="";}
+    void cameraHeight(double metres){
+        heightMetres=Math.max(.65,Math.min(1.85,metres));
+        // A calibration change must not reposition a locked companion.
+        if(world.movementEnabled())recenter();
+        else{obstacles.clear();visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+    }
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     /** Direction hint for a pet outside the current camera field, not a relocation. */
     private String direction(Vec2 p){
@@ -70,7 +77,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             creature=new PetRenderer(FurQuality.LOW);
             reader=null;visualUnavailable=null;
             try{reader=new VisualFrameReader();}catch(RuntimeException e){visualUnavailable="capture indisponible";}
-            resetSession();
+            // A GL context recreation does not itself restart the sensor/world session.
+            // onResume explicitly resets the session when the pose source restarts.
+            preview.resetFrames();visual.lose();visualWorker.clear();obstacles.clear();
+            lastFrame=lastCameraTimestamp=lastVisualTime=lastVisualResult=0;
             surfaceReady.accept(preview.surfaceTexture());
         }catch(RuntimeException e){status("Rendu OpenGL indisponible : "+e.getClass().getSimpleName());}
     }
@@ -95,8 +105,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             VisualWorker.Measurement measurement=visualWorker.poll();
             if(measurement!=null&&visualEnabled&&now-measurement.next().time()<650_000_000L){
                 GroundFlow.Result result=measurement.result();
-                visual.accept(measurement.old(),measurement.next(),result);lastVisualResult=now;
-                if(result.reliable())obstacles.observe(visual.frameOwner(measurement.next().steps()),
+                boolean unconfirmed=poseSource.motionUnconfirmedAt(measurement.old().time())&&
+                    poseSource.motionUnconfirmedAt(measurement.next().time());
+                visual.accept(measurement.old(),measurement.next(),result,unconfirmed);lastVisualResult=now;
+                if(result.reliable()&&!visual.stillGuard())obstacles.observe(visual.frameOwner(measurement.next().steps()),
                     result.obstacles(),measurement.next().time());
             }
             if(lastVisualResult!=0&&now-lastVisualResult>750_000_000L)visual.lose();
@@ -114,12 +126,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             obstacles.expire(now);
             Vec2 owner=visual.owner(estimate.owner(),now);
-            LiteGeometry.view(framePose.deviceToEnu(),rotation,owner,heightMetres,view);
+            // Render against the pose of the camera image, not a later step sample.
+            Vec2 cameraOwner=visual.frameOwner(framePose.owner());
+            LiteGeometry.view(framePose.deviceToEnu(),rotation,cameraOwner,heightMetres,view);
             LiteGeometry.projection(crop,projection,.04f,30f);
-            Vec2 hit=LiteGeometry.groundHit(view,owner,heightMetres);
+            Vec2 hit=LiteGeometry.groundHit(view,cameraOwner,heightMetres);
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
             PetController.Snapshot snapshot=world.step(dt,owner,hit,true,obstacles);
             if(snapshot.position()==null){status("Vise une zone dégagée du sol à environ 1 à 1,6 m.");return;}
+            if(!world.movementEnabled()){
+                if(fixedAnchor==null)fixedAnchor=snapshot.position();
+                if(fixedCamera==null)fixedCamera=cameraOwner;
+            }
             PetPose pose=PetPose.from(snapshot);
             if(snapshot.visible())creature.draw(view,projection,identity,snapshot,pose,owner,1.0f);
             if(lastReport==0||now-lastReport>=300_000_000L){
@@ -134,10 +152,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 double d=snapshot.position().distance(owner);
                 String detail=!snapshot.visible()?state+" · retrait de ta zone personnelle":(onScreen?state:state+" · "+direction(snapshot.position()));
                 if(d>PetTuning.RADIUS&&world.movementEnabled())detail+=" · retour vers 2 m";
-                String vision=!visualEnabled?"désactivée":(visualUnavailable!=null?visualUnavailable:(visual.reliable()?visual.inliers()+" repères":"pas seuls (repères insuffisants)"));
+                String vision=!visualEnabled?"désactivée":(visualUnavailable!=null?visualUnavailable:(visual.stillGuard()?"stabilisation au repos":(visual.reliable()?visual.inliers()+" repères":"pas seuls (repères insuffisants)")));
+                String debug=world.movementEnabled()?"":String.format(java.util.Locale.FRANCE,
+                    "\nAncre fixe : %.0f cm · téléphone : %.0f cm · session %d",
+                    fixedAnchor.distance(snapshot.position())*100,fixedCamera.distance(cameraOwner)*100,sessionNumber);
                 status(String.format(java.util.Locale.FRANCE,
-                    "%s · %.1f m (estimés)\n%s : %d pas · %.1f m estimés\nVision : %s · obstacles probables : %d",
-                    detail,d,motion.source(),motion.steps(),motion.distanceMetres(),vision,obstacles.confirmed()));
+                    "%s · %.1f m (estimés)\n%s : %d pas · %d ignorés · %.1f m\nVision : %s · obstacles probables : %d%s",
+                    detail,d,motion.source(),motion.steps(),motion.ignoredSteps(),motion.distanceMetres(),vision,obstacles.confirmed(),debug));
             }
         }catch(RuntimeException e){
             world.suspend();visual.lose();visualWorker.clear();lastFrame=0;
