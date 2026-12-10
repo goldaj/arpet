@@ -9,10 +9,11 @@ import java.util.concurrent.CancellationException;
  * All frames are transient in memory; cancellation/reset prevents stale results crossing sessions.
  */
 final class VisualWorker {
-    record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result){}
+    record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,AnchorTrack.Observation anchor){}
     private ExecutorService executor;
     private Future<Measurement> pending;
     private GroundFlow.Frame previous;
+    private AnchorTrack anchor=new AnchorTrack();
     private boolean running;
     synchronized void start(){
         if(running)return;
@@ -21,7 +22,7 @@ final class VisualWorker {
     }
     synchronized void clear(){
         if(pending!=null)pending.cancel(true);
-        pending=null;previous=null;
+        pending=null;previous=null;anchor=new AnchorTrack();
     }
     synchronized void stop(){
         running=false;clear();
@@ -30,10 +31,14 @@ final class VisualWorker {
     synchronized boolean canCapture(){return running&&pending==null;}
     synchronized void offer(GroundFlow.Frame frame){
         if(!canCapture())return;
-        if(previous==null){previous=frame;return;}
         GroundFlow.Frame old=previous;previous=frame;
-        pending=executor.submit(()->new Measurement(old,frame,GroundFlow.estimate(old,frame)));
+        AnchorTrack tracker=anchor;
+        pending=executor.submit(()->{
+            GroundFlow.Result flow=old==null?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame);
+            return new Measurement(old,frame,flow,tracker.observe(frame));
+        });
     }
+    synchronized void renewAnchor(){if(pending==null)anchor.renew();}
     synchronized Measurement poll(){
         if(pending==null||!pending.isDone())return null;
         Future<Measurement> finished=pending;pending=null;
