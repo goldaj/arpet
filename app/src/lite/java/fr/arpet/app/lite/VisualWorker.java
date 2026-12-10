@@ -38,7 +38,7 @@ final class VisualWorker {
             return new Measurement(old,frame,flow,tracker.observe(frame));
         });
     }
-    synchronized void renewAnchor(){if(pending==null)anchor.renew();}
+    synchronized long renewAnchor(GroundFlow.Frame frame){return pending==null?anchor.renew(frame):-1;}
     synchronized Measurement poll(){
         if(pending==null||!pending.isDone())return null;
         Future<Measurement> finished=pending;pending=null;

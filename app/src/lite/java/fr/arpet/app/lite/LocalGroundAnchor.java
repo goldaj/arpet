@@ -56,7 +56,8 @@ final class LocalGroundAnchor {
             if(m==null)continue;
             GroundFlow.Match reverse=GroundFlow.search(frame,m.x(),m.y(),old,new GroundFlow.Pixel(f.x(),f.y()),null,5);
             if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25)continue;
-            Vec2 next=GroundFlow.ground(frame,m.x(),m.y());
+            GroundFlow.Pixel precise=GroundFlow.subpixel(old,f.x(),f.y(),frame,m);
+            Vec2 next=GroundFlow.ground(frame,precise.x(),precise.y());
             if(next!=null)pairs.add(new Pair(f.ground(),next));
         }
         Fit fit=fit(pairs);

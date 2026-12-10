@@ -48,7 +48,7 @@ public final class LiteActivity extends Activity {
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);
-        TextView title=label("AR Pet · Lite V4.1",17);top.addView(title);
+        TextView title=label("AR Pet · Lite V4.2",17);top.addView(title);
         status=label("Initialisation…",13);top.addView(status);
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);

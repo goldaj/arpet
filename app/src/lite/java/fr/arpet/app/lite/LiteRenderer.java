@@ -61,7 +61,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         heightMetres=Math.max(.65,Math.min(1.85,metres));
         // A calibration change must not reposition a locked companion.
         if(world.movementEnabled())recenter();
-        else{anchored.reset();obstacles.clear();visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
+        else{anchored.recalibrate(heightMetres);obstacles.clear();visual.lose();visualWorker.clear();lastCameraTimestamp=lastVisualTime=lastVisualResult=0;}
     }
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
     /** Direction hint for a pet outside the current camera field, not a relocation. */
@@ -114,10 +114,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 AnchorTrack.Observation anchor=measurement.anchor();
                 boolean accepted=anchored.accept(anchor,measurement.next(),
                     visual.frameOwner(measurement.next().steps()),heightMetres,now);
-                if(accepted&&anchor!=null&&anchor.renew())visualWorker.renewAnchor();
+                if(accepted&&anchor!=null&&anchor.renew())anchored.transferReference(visualWorker.renewAnchor(measurement.next()));
                 if(result.reliable()&&!visual.stillGuard()){
-                    Vec2 observed=anchored.pose(measurement.next().steps(),
-                        visual.frameOwner(measurement.next().steps()),heightMetres,now).horizontal();
+                    Vec2 observed=anchored.locked(now)?anchored.observationWorld(visual.frameOwner(measurement.next().steps())):
+                        visual.frameOwner(measurement.next().steps());
                     obstacles.observe(observed,result.obstacles(),measurement.next().time());
                 }
             }
@@ -135,7 +135,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 }
             }
             obstacles.expire(now);
-            Vec2 fallback=visual.owner(estimate.owner(),now);
+            visual.owner(estimate.owner(),now);
             AnchoredPose.Pose corrected=anchored.pose(framePose.owner(),
                 visual.frameOwner(framePose.owner()),heightMetres,now);
             Vec2 cameraOwner=corrected.horizontal();

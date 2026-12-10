@@ -137,6 +137,18 @@ final class GroundFlow {
         if(va<150||vb<150)return 2;
         return 1-(ab-sa*sb/n)/Math.sqrt(va*vb);
     }
+    /** Refine a verified integer match without extending its search window. */
+    static Pixel subpixel(Frame a,int ax,int ay,Frame b,Match m){
+        if(m.cost()<1e-7)return new Pixel(m.x(),m.y());
+        double dx=parabolic(cost(a,ax,ay,b,m.x()-1,m.y()),m.cost(),cost(a,ax,ay,b,m.x()+1,m.y()));
+        double dy=parabolic(cost(a,ax,ay,b,m.x(),m.y()-1),m.cost(),cost(a,ax,ay,b,m.x(),m.y()+1));
+        return new Pixel(m.x()+dx,m.y()+dy);
+    }
+    private static double parabolic(double a,double b,double c){
+        double curvature=a+c-2*b;
+        if(curvature<.02||a>=2||c>=2)return 0;
+        return Math.max(-.5,Math.min(.5,.5*(a-c)/curvature));
+    }
     static Match search(Frame a,int ax,int ay,Frame b,Pixel p,Pixel alternate,int radius){
         if(p==null&&alternate==null)return null;
         double best=2,second=2;int bx=0,by=0;
