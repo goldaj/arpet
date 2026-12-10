@@ -8,6 +8,9 @@ import android.graphics.SurfaceTexture;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -30,6 +33,19 @@ public final class LiteActivity extends Activity {
     private TextView status,heightLabel;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
     private boolean movementAllowed=true;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final CameraRecovery recovery=new CameraRecovery();
+    private final Runnable reopen=()->{if(foreground&&!destroyed&&hasCamera())startCamera();};
+    private final Runnable watchdog=new Runnable(){
+        @Override public void run(){
+            if(!foreground||destroyed)return;
+            if(hasCamera()&&texture!=null){
+                long now=SystemClock.elapsedRealtimeNanos();
+                if(recovery.shouldRestart(now,renderer.lastCameraImage()))restartCamera(false);
+            }
+            ui.postDelayed(this,800);
+        }
+    };
     private float touchStartX,touchStartY;
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
@@ -66,8 +82,18 @@ public final class LiteActivity extends Activity {
         });
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);top.setClickable(true);
-        TextView title=label("AR Pet · Lite V5",17);top.addView(title);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
+        TextView title=label("AR Pet · Lite V5.1",17);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);header.addView(menu);
+        menu.setOnClickListener(v->finish());
         status=label("Initialisation…",13);top.addView(status);
+        status.setOnClickListener(v->{
+            if(!foreground)return;
+            if(!hasCamera()){askCamera();return;}
+            long last=renderer.lastCameraImage();
+            if(last<0||SystemClock.elapsedRealtimeNanos()-last>1_500_000_000L||!camera.running())
+                restartCamera(true);
+        });
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);bottom.setClickable(true);
@@ -90,7 +116,7 @@ public final class LiteActivity extends Activity {
             if(!hasCamera()){askCamera();return;}
             if(!orientationAvailable)orientationAvailable=poseSource.start();
             surface.queueEvent(renderer::recenter);
-            if(!camera.running())startCamera();
+            if(!camera.running()&&!recovery.restarting())restartCamera(true);
         });
         TextView strideLabel=label("Ton pas estimé : 0,70 m",13);bottom.addView(strideLabel);
         LinearLayout motionControls=new LinearLayout(this);motionControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(motionControls);
@@ -151,17 +177,29 @@ public final class LiteActivity extends Activity {
         }
         if(foreground&&hasCamera())startCamera();
     }
+    private void restartCamera(boolean manual){
+        if(!foreground||destroyed||!hasCamera()||texture==null)return;
+        if(manual){
+            if(recovery.restarting())return;
+            recovery.manual();
+        }
+        camera.stop();renderer.optics(null);
+        show("Redémarrage de la caméra…");
+        ui.removeCallbacks(reopen);ui.postDelayed(reopen,400);
+    }
     private void startCamera(){
         if(!foreground||texture==null||!hasCamera()||camera.running())return;
+        recovery.opened(SystemClock.elapsedRealtimeNanos());
+        surface.queueEvent(renderer::cameraStreamRestarted);
         renderer.active(true);
         if(!orientationAvailable)show("Aucun capteur d'orientation compatible ; aperçu seulement.");
         camera.start(texture,new LiteCamera.Listener(){
             @Override public void optics(LiteGeometry.Optics optics){renderer.optics(optics);}
-            @Override public void error(String message){renderer.cameraError(message);show(message+" · touche Replacer");}
+            @Override public void error(String message){renderer.cameraError(message);recovery.failed(SystemClock.elapsedRealtimeNanos());show(message+" · touche le statut pour relancer");}
         });
     }
     @Override protected void onResume(){
-        super.onResume();foreground=true;
+        super.onResume();foreground=true;recovery.reset();ui.removeCallbacks(watchdog);ui.postDelayed(watchdog,800);
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
         renderer.active(hasCamera());surface.onResume();surface.queueEvent(renderer::resetSession);
@@ -179,11 +217,11 @@ public final class LiteActivity extends Activity {
         }
     }
     @Override protected void onPause(){
-        foreground=false;renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        foreground=false;ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
         super.onPause();
     }
     @Override protected void onDestroy(){
-        destroyed=true;camera.stop();poseSource.stop();
+        destroyed=true;ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);camera.stop();poseSource.stop();
         if(texture!=null){texture.release();texture=null;}
         super.onDestroy();
     }

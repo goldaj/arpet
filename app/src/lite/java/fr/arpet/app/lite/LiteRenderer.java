@@ -18,8 +18,7 @@ import java.util.function.Consumer;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
-/** One session world for fixed and free mode; a displayed visual frame and its
- * camera pose are inseparable. Invalid tracking suspends the world. */
+/** One local world for both modes. Live camera plus optional visual corrections. */
 final class LiteRenderer implements GLSurfaceView.Renderer {
     private final LitePoseSource poseSource;
     private final Consumer<SurfaceTexture> surfaceReady;
@@ -64,7 +63,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     long lastCameraImage(){return lastCameraImage;}
     /** Only an actual camera restart resets the camera clock. World and pet stay intact. */
     void cameraStreamRestarted(){
-        lastCameraImage=-1;lastCameraTimestamp=0;lastVisualTime=0;
+        lastCameraImage=-1;lastCameraTimestamp=0;lastVisualTime=0;capturePose=null;capturedAt=-1;
         if(preview!=null)preview.resetFrames();
         visualWorker.breakPair();fusion.loseVision();
     }
@@ -89,7 +88,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void enableVisual(boolean value){
         if(visualEnabled==value)return;
         visualEnabled=value;
-        fusion.loseVision();visualWorker.breakPair();lastVisualTime=0;
+        fusion.loseVision();visualWorker.breakPair();lastVisualTime=0;capturePose=null;capturedAt=-1;
         if(value){requestLocalReference=!anchored.seeded();}
         else{obstacles.clear();requestLocalReference=false;}
         lastReport=0;
@@ -234,7 +233,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 if(FixedPlacement.place(world,pendingPlacement,view,renderCrop,owner,cameraHeight,obstacles)){
                     fixedAnchor=world.snapshot().position();fixedCamera=owner;pendingPlacement=null;
                     if(visualEnabled&&!fusion.fresh(now))requestLocalReference=true;
-                }else{status("Vise ou touche une zone dégagée du sol");return;}
+                }else if(!world.placed()){status("Vise ou touche une zone dégagée du sol");return;}
+                else{pendingPlacement=null;notifyUser("Point non accessible · position conservée",1500);}
             }
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
             PetController.Snapshot snapshot=world.step(dt,owner,hit,true,obstacles);

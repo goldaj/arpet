@@ -50,3 +50,8 @@ javac --release 17 -cp "$tmp" -d "$tmp" \
   app/src/lite/java/fr/arpet/app/lite/FixedPlacement.java \
   tools/tests/fr/arpet/app/lite/WorldAnchorTest.java
 java -cp "$tmp" fr.arpet.app.lite.WorldAnchorTest
+javac --release 17 -cp "$tmp" -d "$tmp" \
+  app/src/lite/java/fr/arpet/app/lite/LivePoseFusion.java \
+  app/src/lite/java/fr/arpet/app/lite/CameraRecovery.java \
+  tools/tests/fr/arpet/app/lite/LiveFallbackTest.java
+java -cp "$tmp" fr.arpet.app.lite.LiveFallbackTest

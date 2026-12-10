@@ -75,6 +75,7 @@ final class PlanarPatchMatcher {
         int width=x1-x0+1;double[] values=new double[width*(y1-y0+1)];
         double best=2,second=2;int bx=0,by=0;
         for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+            if(x==x0&&Thread.currentThread().isInterrupted())return null;
             double c=cost(t,f,x,y,w);values[(y-y0)*width+x-x0]=c;
             if(c<best){best=c;bx=x;by=y;}
         }
