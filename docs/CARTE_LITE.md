@@ -2,6 +2,8 @@
 
 **12 décembre 2026 · AP-LITE-015, AP-LITE-014, AP-LITE-013 et AP-APP-003 · [code 0.9.5-dev, version 16](https://github.com/goldaj/arpet/commit/cd77f1d3aed959bbe3f01eb440a34561154805a6) · [Backlog](BACKLOG.md)**
 
+**Retour sur téléphone** · [Prise intérieure en 0.9.5 et deux marches antérieures](ESSAIS_096.md). La mémoire a confirmé deux emplacements pendant la vidéo en Fixe. Le contournement en Libre reste à éprouver.
+
 Le propriétaire propose de retenir progressivement la topographie de la scène en Libre pour contourner les obstacles et limiter le glissement. La 0.9.5 expérimente deux usages distincts de la géométrie. La carte au sol sert au choix des trajets. Les arêtes récemment triangulées peuvent corroborer une mesure de caméra. La présence physique reste à vérifier.
 
 ## Lire la carte

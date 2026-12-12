@@ -1,6 +1,6 @@
 # AR Pet
 
-**12 décembre 2026 · Branche `develop` · APK Android unique 0.9.5-dev (16)**
+**12 décembre 2026 · Branche `develop` · APK Android unique 0.9.6-dev (17)**
 
 Une boule de poils noire de 48 cm, animée en 3D. Le prototype fonctionne au premier plan. La promenade autonome vise un rayon de 2 m. Le compagnon peut rester visible au-delà pendant son rattrapage. Les quatre comportements sont l’attente, la promenade, le rattrapage et le repos.
 
@@ -16,7 +16,9 @@ Télécharger **arpet-unified** dans une [exécution réussie de la CI de develo
 | [Simulation](docs/SIMULATION.md) | Observer le modèle, comparer les trois niveaux de pelage et rejouer les transitions sur un sol virtuel. Aucune caméra nécessaire. |
 | [ARCore](docs/RECETTE_POC.md) | Suivi natif sur appareil compatible. Essai sur Pixel 8a différé. La localisation facultative sert au diagnostic. |
 
-**En 0.9.5**, **Tracés → Carte** affiche le téléphone au centre, le compagnon en jaune et les obstacles estimés en rose. Un cercle correspond à un mètre. Les montants confirmés sous plusieurs angles restent brièvement en mémoire. Le mode Libre en tient compte pour ses trajets, même hors champ. En Fixe, ils ne changent ni le point choisi ni le cap. [Détails et protocole](docs/CARTE_LITE.md).
+**En 0.9.6**, un chevron ambré indique le compagnon hors champ, deux chevrons le situent derrière la caméra. Le placement initial en Libre peut utiliser un appui proche du centre si le point visé est trop proche ou trop loin. [Trois essais, corrections et limites](docs/ESSAIS_096.md).
+
+**Depuis la 0.9.5**, **Tracés → Carte** affiche le téléphone au centre, le compagnon en jaune et les obstacles estimés en rose. Un cercle correspond à un mètre. Les montants confirmés sous plusieurs angles restent brièvement en mémoire. Le mode Libre en tient compte pour ses trajets, même hors champ. En Fixe, ils ne changent ni le point choisi ni le cap. [Détails et protocole](docs/CARTE_LITE.md).
 
 **Depuis la 0.9.4**, active **Tracés → Contours** pour suivre les bords des objets. Le turquoise signale un contour à l’écran et les points blancs indiquent les coins et jonctions. Déplace le téléphone sur le côté en gardant un bord visible. Une arête confirmée en profondeur devient verte pour une verticale, orange pour une horizontale ou violette pour une oblique. **Tout** réunit les couches. **Calculs** garde les anciens repères. **Masquer** conserve l’analyse tant que Vision reste active.
 
@@ -24,7 +26,7 @@ Télécharger **arpet-unified** dans une [exécution réussie de la CI de develo
 
 Le retour sur la 0.8 indique un échec du calage dans le monde réel. La 0.9 améliore le suivi des sols peu contrastés et la reprise après une perte. Elle reste à essayer sur téléphone.
 
-**Filmer un essai**. Appuyer sur le rond rouge, autoriser Android, choisir AR Pet si proposé puis arrêter avec le carré. MP4 sans son dans `Movies/ARPet`. Sur Android 10 et suivants, le journal compressé de chaque lancement se trouve dans `Download/ARPet`, y compris sans vidéo. Les fichiers restent sur le téléphone. Lire le [protocole et la légende](docs/DIAGNOSTIC.md) avant de partager un essai.
+**Filmer un essai**. Appuyer sur le rond rouge, autoriser Android, choisir AR Pet si proposé puis arrêter avec le carré. MP4 sans son dans `Movies/ARPet`. Sur Android 10 et suivants, le journal compressé de chaque lancement se trouve dans `Download/ARPet`, y compris sans vidéo. La version et le code de l’APK figurent dans les deux noms. Le menu **Vidéos et Drive** permet de choisir un dossier pour la copie après capture. Si Android ne propose pas de dossier Drive, choisir **Ouvrir Drive avec le MP4** après l’arrêt. L’original et le journal restent sur le téléphone. Lire le [protocole et la légende](docs/DIAGNOSTIC.md) avant de partager un essai.
 
 ## Construire et vérifier
 

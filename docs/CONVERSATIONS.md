@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre) et [trois essais et livraison](#trois-essais-et-livraison) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -180,3 +180,24 @@ Voir [AP-LITE-014 et les preuves](SCENE_LITE.md). Couverture partielle arrêtée
 - **14:11:15 · Assistant.** Rapporter la vérification de l’APK en émulation et du cadran dans la vidéo.
 
 Voir [AP-LITE-015 et les résultats](CARTE_LITE.md). Couverture limitée aux échanges accessibles avant les dernières vérifications distantes et la réponse de livraison. Les anciennes prises supprimées ne sont pas reconstituées. Aucun média utilisateur, journal de mesures, identifiant privé ou lien de distribution dans le dépôt.
+
+## Trois essais et livraison
+
+12 décembre 2026, heures UTC de la conversation disponible.
+
+- **14:13:04 · Assistant.** Annoncer la mise à disposition du code de la carte locale et du compte rendu.
+- **14:15:57 · Assistant.** Livrer l’APK 0.9.5.
+- **14:47:25 · Propriétaire.** Fournir deux essais en extérieur antérieurs à la carte et une prise intérieure plus récente. Demander de retirer les anciens APK du stockage partagé à chaque remplacement, d’identifier la version dans les journaux et de proposer l’envoi de la vidéo après capture. Proposer, si utile, de réaffecter un ancien service distant en préservant la production voisine.
+- **14:47:30 · Assistant.** Prévoir d’identifier les versions, les captures et les précédentes livraisons.
+- **14:47:45 · Assistant.** Constater une version déjà disponible au démarrage et proposer le code de version et les noms de fichier communs.
+- **14:53:14 · Assistant.** Identifier deux essais en 0.9.4 et un en 0.9.5, des difficultés de suivi et des sorties de champ. Conserver les calculs locaux.
+- **14:54:49 · Propriétaire.** Préciser que le serveur est une piste différée pour la montée en charge.
+- **14:54:55 · Assistant.** Prévoir de documenter cette option et la copie des prises par le fournisseur de documents.
+- **14:55:35 · Propriétaire.** Envisager l’apprentissage sur le serveur en parallèle de la collecte en temps réel sur le téléphone.
+- **14:55:45 · Assistant.** Distinguer entraînement différé et suivi embarqué, avec évaluation sur d’autres trajets.
+- **14:58:18 · Assistant.** Rapporter le taux élevé de sorties de champ en extérieur et proposer une aide de cadrage et un ajustement du placement initial en Libre.
+- **15:01:49 · Assistant.** Confirmer les copies locales et leur intégrité après relance en émulation.
+- **15:07:08 · Assistant.** Rapporter l’essai de dossier indisponible, la reprise manuelle et l’ouverture de Drive sans connexion.
+- **15:11:09 · Assistant.** Confirmer le contrôle du journal et des chevrons sur la prise en émulation.
+
+[Analyse et limites de la 0.9.6](ESSAIS_096.md). Le journal s’arrête avant les derniers contrôles distants et la remise de cette version. Les résultats d’essai sont agrégés. Aucune vidéo, donnée brute, destination personnelle ou information privée d’infrastructure dans le dépôt.
