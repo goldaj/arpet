@@ -40,8 +40,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final LiteWorld world=new LiteWorld(new Random());
     final LiteInteraction interaction=new LiteInteraction(world,text->notifyUser(text,1900));
     private PetTouch nextSpot;
-    private volatile int playTop,playBottom;
-    void safeRegion(int top,int bottom){playTop=top;playBottom=bottom;}
+    private volatile PetTouch.Area playArea;
+    void safeRegion(PetTouch.Area area){playArea=area;}
     final LiveAssist assist=new LiveAssist();
     private final TrackingLoop tracking=new TrackingLoop();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
@@ -52,6 +52,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     volatile LiteDirectionView indicator;
     private LiteDirection.Bearing bearing, previousBearing;
     private boolean showGuides;
+    private boolean supportedFrame,rapidFrame;
     private long lastRapid=-1;
     private int directSolved,directSkipped;
     private long guidesNs,lastRevisit=-1;
@@ -214,7 +215,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         if(image.place(world,target,tracking.obstacles,now,stream)){
             captureAnchor(image.camera(),"placement volontaire");
-            notifyUser(visualEnabled&&tracking.fusion.fresh(now)?"Emplacement fixé":"Emplacement estimé · capteurs",1200);
+            notifyUser(visualEnabled&&(tracking.fusion.fresh(now)||supportedFrame||rapidFrame)?
+                "Emplacement fixé":"Emplacement estimé · capteurs",1200);
         }else notifyUser("Point inaccessible · vise une zone dégagée du sol",2000);
     }
     private void captureAnchor(Vec2 camera,String reason){
@@ -335,7 +337,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 unused){
         long start=SystemClock.elapsedRealtimeNanos();
         SessionLog.beginFrame("lite",start);
-        bearing=null;nextSpot=null;
+        bearing=null;nextSpot=null;supportedFrame=rapidFrame=false;
         guidesNs=0;
         try{draw();}
         finally{
@@ -349,6 +351,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             SessionLog.event("lite.frame","drawNs",ns,"active",active,"suspended",suspended,"stream",stream,
                 "session",sessionNumber,"width",width,"height",height,"displayDeg",displayDegrees,
                 "imageReceivedNs",lastCameraImage,"visual",visualEnabled,"fresh",tracking.fusion.fresh(start),
+                "supported",supportedFrame,"rapid",rapidFrame,
                 "memorySize",tracking.memorySize,"revisits",revisits,
                 "relative",tracking.relative,"cause",tracking.cause(),"reference",tracking.referenceId,
                 "fixAgeMs",tracking.fusion.ageMillis(start),"inliers",tracking.fusion.inliers(),"readErrors",readFailures,
@@ -458,9 +461,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 logMeasurement(measurement,now);
                 if(guides!=null)guides.track(measurement,stream,tracking.accepted);
             }
-            tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
-            if(tracking.fusion.fresh(now))rechecking=false;
             var rapid=visualEnabled&&aligned&&!still?tracking.rapid.estimate(time,true):null;
+            rapidFrame=rapid!=null;supportedFrame=still;
+            boolean available=tracking.fusion.fresh(now)||rapidFrame;
+            tracking.stats.tracking(now,visualEnabled&&!still,available);
+            if(available)rechecking=false;
             var localCamera=still?tracking.fusion.supported(pose.owner(),time,now):tracking.fusion.updateImage(pose.owner(),time,now,rapid);
             if(rapid!=null)lastRapid=now;
             if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
@@ -553,7 +558,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 drawCompanion(s,body,lens);
                 nextSpot=PetTouch.project(time,stream,width,height,view,projection,s.position(),
                     creature.lastCentreY(),body,world.together);
-                if(nextSpot!=null)nextSpot=nextSpot.confine(playTop,playBottom);
+                if(nextSpot!=null)nextSpot=nextSpot.confine(playArea);
                 if(nextSpot!=null&&nextSpot.playing())SessionLog.event("lite.game","target",nextSpot.target(),
                     "caught",nextSpot.caught(),"x",nextSpot.starX(),"y",nextSpot.starY(),
                     "radius",nextSpot.starRadius(),"ready",nextSpot.ready());
@@ -682,8 +687,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":tracking.rest.resting()?"Téléphone immobile":quick?"Suivi rapide":
                 tracking.fusion.fresh(now)?"Suivi actif":"Vise un sol détaillé";
             String range=String.format(Locale.FRANCE,"%.2f m",Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5));
-            String network=tracking.rest.resting()?"Suivi en veille":visualEnabled?assist.status(now):"Local";
-            status(shortVision+"   ·   "+range+"   ·   "+network);
+            String network=visualEnabled?assist.status(now):"Local";
+            status(tracking.rest.resting()?"Téléphone immobile · compagnon à "+range:
+                shortVision+"   ·   à "+range+"   ·   "+network);
             return;
         }
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
@@ -701,14 +707,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 fixedCamera.distance(camera.horizontal())*100,deltaYaw());
             line+=String.format(Locale.FRANCE,"\nSol %.2f m · mémoire %d · retours %d",planar,tracking.memorySize,revisits);
             if(lastLift>0&&now-lastLift<450*MS&&visualEnabled)line+=" · hauteur inertielle";
+            long age=tracking.fusion.ageMillis(now);
+            String ageText=age>=0?"pose "+age+" ms":supportedFrame?"position tenue":"pose en attente";
             line+=String.format(Locale.FRANCE,
                 "\nSession %d · flux %d · réf. %d · %s\n%s · %d pas (%d ignorés)\nBrut %.2f · corrigé %.2f · marche %.2f · h %.2f m"+
                 "\nCap %.0f° · bond %.1f cm · pas pet max %.1f cm%s"+
-                "\n%s · %s · âge %d ms · %s\n%s",
+                "\n%s · %s · %s · %s\n%s",
                 sessionNumber,stream,tracking.referenceId,event,motion.source(),motion.steps(),motion.ignoredSteps(),
                 raw.length(),camera.horizontal().length(),owner.length(),camera.height(),Math.toDegrees(s.heading()),
                 body.elevation()*100,maxPetStep*100,fixed,optics.calibrated()?"focale active":"champ estimé",
-                optics.realtime()?"horloge commune":"horloge estimée",tracking.fusion.ageMillis(now),
+                optics.realtime()?"horloge commune":"horloge estimée",ageText,
                 tracking.cause(),tracking.stats.report());
         }
         if(details&&visualEnabled){

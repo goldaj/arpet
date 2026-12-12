@@ -39,8 +39,18 @@ public final class CompanionTest {
             check(spot!=null&&spot.hitPet(spot.cx(),spot.cy(),48)&&!spot.hitPet(0,0,48),"Toucher projeté");
             check(!spot.current(1001,4)&&!spot.current(500000000,3),"Vue périmée");
             check(spot.hitStar(spot.starX(),spot.starY(),48),"Cible");
-            var moved=spot.confine(1270,1600);
+            var moved=spot.confine(new PetTouch.Area(1080,1270,1600,0,0,0,0));
+            for(int side:new int[]{0,1}){
+                int left=side==0?0:600;
+                var test=new PetTouch(1000,3,200,500,130,130,spot.mood(),0,0,1,true,true,
+                    left+190,1330,65);
+                var safe=test.confine(new PetTouch.Area(1080,1270,1600,left,1280,left+480,1590));
+                check((safe.starX()<left-84||safe.starX()>left+564)&&safe.starY()>1354&&
+                    safe.starY()<1516&&safe.hitStar(safe.starX(),safe.starY(),48),"Carte sur étoile");
+            }
             check(PetTouch.pickStar(spot,moved,400000000,3,spot.starX(),spot.starY(),0,0,48)==spot,"Étoile déjà dessinée");
+            check(spot.current(420000000,3)&&!spot.current(420000000,4)&&!spot.current(900000000,3),
+                "Commande de jeu après un rendu lent");
             check(PetTouch.pickStar(spot,moved,400000000,4,spot.starX(),spot.starY(),0,0,48)==null,"Flux périmé");
             check(PetTouch.pickStar(spot,null,900000000,3,spot.starX(),spot.starY(),0,0,48)==null,"Étoile trop ancienne");
             check(moved.starY()>1270&&moved.starY()<1600,"Panneaux en jeu");

@@ -111,6 +111,16 @@ class SessionVersionTest(unittest.TestCase):
                       "poses déjà recalées localement ×1", "calculs lancés avant le rendu ×1"):
             self.assertIn(label, text)
 
+    def test_idle_and_rapid_do_not_inflate_outages(self):
+        state = {"active": True, "visual": True, "fresh": False}
+        text = self.report(self.first+member(
+            event(2, "lite.frame", {**state, "supported": True}, frame=1),
+            event(3, "lite.frame", {**state, "rapid": True}, frame=2),
+            event(4, "lite.frame", {**state, "rapid": True, "suspended": True}, frame=3),
+            event(5, "lite.frame", state, frame=4),
+            event(6, "session.end", {})))
+        self.assertIn("sans suivi ×2", text)
+
     def test_snapshot_matches_last_recording_only(self):
         rows = []
         for i in range(2):

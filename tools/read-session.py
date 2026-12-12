@@ -242,7 +242,8 @@ class Mode:
                 self.states["rendus libres avec carte"] += 1
             if d.get("visual") is False:
                 self.states["vision désactivée"] += 1
-            lost = d.get("active") and d.get("visual") and (not d.get("fresh") or d.get("suspended"))
+            available = d.get("fresh") or d.get("supported") or d.get("rapid")
+            lost = d.get("active") and d.get("visual") and (not available or d.get("suspended"))
         else:
             lost = self.mode == "ar" and d.get("outcome") not in ("drawn", "proximity", "inactive")
         flags = {"sans suivi": lost, "bloqué": d.get("blocked")}

@@ -83,13 +83,16 @@ final class LiteInteraction {
         if(command==Command.GAME&&play.playing()){
             clear();message.accept("Partie terminée");return;
         }
-        if(!world.placed()||owner==null||image==null||image.stream()!=stream||
-                SystemClock.elapsedRealtimeNanos()-image.time()>CaptureTiming.MAX_IMAGE_AGE){
+        if(!world.placed()||owner==null){
             message.accept("Vise le sol pour retrouver ton compagnon");return;
         }
+        long now=SystemClock.elapsedRealtimeNanos();
         if(command==Command.CALL){
             if(!world.movementEnabled()){
                 message.accept("Le rappel est disponible en mode Libre");return;
+            }
+            if(image==null||image.stream()!=stream||now<image.time()||now-image.time()>CaptureTiming.MAX_IMAGE_AGE){
+                message.accept("Attends une image nette du sol avant de le rappeler");return;
             }
             var aim=LiteGeometry.groundHit(image.view(),image.camera(),image.height());
             if(aim==null){message.accept("Vise un endroit dégagé sur le sol");return;}
@@ -97,7 +100,9 @@ final class LiteInteraction {
             else message.accept(world.called()?"En chemin !":"Déjà tout près");
             mode();return;
         }
-        if(spot==null){message.accept("Suis la flèche pour le retrouver");return;}
+        var target=spot;
+        if(target==null){message.accept("Suis la flèche pour le retrouver");return;}
+        if(!target.current(now,stream)){message.accept("Image en retard · réessaie dans un instant");return;}
         switch(command){
             case CUDDLE -> {
                 if(play.playing())clear();

@@ -149,7 +149,7 @@ public final class DashboardActivity extends Activity {
     private void calibrationTitle(){
         String mode=prefs.free()?"Libre":"Fixe";
         calibrate.setText(calibration.getVisibility()==View.VISIBLE?"Fermer les réglages":
-            mode+"   ·   "+SceneSettings.metric(prefs.height())+"   ·   Régler la hauteur");
+            mode+"  ·  Hauteur "+SceneSettings.metric(prefs.height())+"  ·  Régler");
     }
     private void settings(){
         calibration.removeAllViews();

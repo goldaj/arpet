@@ -76,11 +76,16 @@ public final class LiteActivity extends Activity {
         FrameLayout root=new FrameLayout(this){
             @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
                 super.onLayout(changed,l,t,r,b);
-                if(renderer!=null&&surface!=null)renderer.safeRegion(top.getBottom()-surface.getTop(),bottom.getTop()-surface.getTop());
-                if(plan.getVisibility()!=VISIBLE)return;
-                var dial=TraceMode.dial(top.getBottom(),bottom.getTop(),plan.getMeasuredWidth(),dp(6));
-                int left=getLayoutDirection()==LAYOUT_DIRECTION_RTL?plan.getRight()-dial.size():plan.getLeft();
-                plan.layout(left,dial.top(),left+dial.size(),dial.top()+dial.size());
+                if(renderer==null||surface==null)return;
+                boolean map=plan.getVisibility()==VISIBLE;
+                if(map){
+                    var dial=TraceMode.dial(top.getBottom(),bottom.getTop(),plan.getMeasuredWidth(),dp(6));
+                    int left=getLayoutDirection()==LAYOUT_DIRECTION_RTL?plan.getRight()-dial.size():plan.getLeft();
+                    plan.layout(left,dial.top(),left+dial.size(),dial.top()+dial.size());
+                }
+                int x=surface.getLeft(),y=surface.getTop();
+                renderer.safeRegion(new PetTouch.Area(surface.getWidth(),top.getBottom()-y,bottom.getTop()-y,
+                    map?plan.getLeft()-x:0,map?plan.getTop()-y:0,map?plan.getRight()-x:0,map?plan.getBottom()-y:0));
             }
         };
         root.setBackgroundColor(Color.BLACK);

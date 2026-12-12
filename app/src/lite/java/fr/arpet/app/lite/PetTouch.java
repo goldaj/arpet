@@ -36,11 +36,24 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
         return new PetTouch(time,stream,cx,cy,rx,ry,together.action(),(float)together.phase(),
             n,together.target(),together.playing(),together.ready(),px,py,radius);
     }
-    PetTouch confine(float top,float bottom){
-        if(!playing||bottom-top<2.8f*starRadius)return this;
-        float py=Math.max(top+1.4f*starRadius,Math.min(bottom-1.4f*starRadius,starY));
-        if(py==starY)return this;
-        return new PetTouch(time,stream,cx,cy,rx,ry,mood,phase,caught,target,true,ready,starX,py,starRadius);
+    // The entire map View consumes taps, including its transparent corners.
+    // Use the actual layout bounds, in surface coordinates, on small screens
+    // and when accessibility text sizes increase the height of the legend.
+    record Area(int width,int top,int bottom,int left,int upper,int right,int lower){}
+    PetTouch confine(Area area){
+        if(!playing||area==null)return this;
+        float margin=1.4f*starRadius;
+        float py=Math.max(area.top+margin,Math.min(area.bottom-margin,starY)),px=starX;
+        if(area.bottom-area.top<2*margin)py=(area.top+area.bottom)*.5f;
+        if(area.right>area.left&&py+margin>area.upper&&py-margin<area.lower&&
+                px+margin>area.left&&px-margin<area.right){
+            // Move away from the side holding the dial, preserving the
+            // left-to-right order of the first and second targets.
+            if(area.left+area.right<area.width)px=Math.min(area.width-margin,area.right+margin);
+            else px=Math.max(margin,area.left-margin);
+        }
+        if(px==starX&&py==starY)return this;
+        return new PetTouch(time,stream,cx,cy,rx,ry,mood,phase,caught,target,true,ready,px,py,starRadius);
     }
     boolean hitPet(float x,float y,float minimum){
         double u=(x-cx)/Math.max(minimum,rx*1.08),v=(y-cy)/Math.max(minimum,ry*1.09);
@@ -50,7 +63,7 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
         return ready&&Math.hypot(x-starX,y-starY)<=Math.max(minimum,starRadius*1.38);
     }
     private boolean selectable(long now,int stream){
-        return playing&&ready&&this.stream==stream&&time>0&&now>=time&&now-time<=720_000_000L;
+        return playing&&ready&&current(now,stream);
     }
     static PetTouch pickStar(PetTouch pressed,PetTouch current,long now,int stream,
                              float x,float y,float endX,float endY,float minimum){
@@ -60,6 +73,8 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
             &&(current.hitStar(x,y,minimum)||current.hitStar(endX,endY,minimum))?current:null;
     }
     boolean current(long now,int stream){
-        return this.stream==stream&&time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
+        // A gesture or non-spatial command targets the last drawn pet.
+        // New placements and walking targets have a stricter image clock.
+        return this.stream==stream&&time>0&&now>=time&&now-time<=720_000_000L;
     }
 }
