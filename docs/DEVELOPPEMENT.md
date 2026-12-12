@@ -2,7 +2,7 @@
 
 ## Version du 12 décembre 2026
 
-Sur `develop`, l’[application unifiée](UNIFIED.md) 0.8.0-dev donne la priorité à Lite. Consulter le [guide de construction](../README.md#construire-et-vérifier) et les [preuves de reprise](REPRISE.md). Les procédures par branche et par variante des sections antérieures sont archivées.
+Sur `develop`, l’[application unifiée](UNIFIED.md) 0.9.0-dev donne la priorité à Lite. Consulter le [guide de construction](../README.md#construire-et-vérifier) et le [protocole de diagnostic](DIAGNOSTIC.md). Les [preuves de reprise](REPRISE.md) concernent la 0.8. Les procédures par branche et par variante des sections antérieures sont archivées.
 
 ## Première implémentation
 

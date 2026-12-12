@@ -1,0 +1,89 @@
+# AR Pet 0.9 · Vérifier l’appui du compagnon
+
+**12 décembre 2026** · [Code testé 93c415c](https://github.com/goldaj/arpet/commit/93c415cf98f9ca6aec14ce249f333faa363c122a) · [Backlog](BACKLOG.md) · [AR Lite](AR_LITE.md) · [Retour sur 0.8](REPRISE.md)
+
+Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’écran. La présence dans le monde réel reste à valider. La 0.9 apporte une correction mesurable sur scènes synthétiques et les outils nécessaires pour observer ce qui se passe sur le téléphone. Aucun essai physique de cette version n’est disponible.
+
+## Filmer un essai utile
+
+1. Choisir **AR Lite**. Ouvrir **Réglages** et indiquer la hauteur de l’objectif. Repérer un joint, une marque sur un tapis ou le contact d’un meuble avec le sol. Éviter les écrans et les personnes dans le champ.
+2. Appuyer sur le **rond rouge**. Accepter le dialogue Android et sélectionner AR Pet si ce choix existe. Sur les appareils qui capturent tout l’écran, masquer les notifications privées. Le dialogue peut interrompre puis relancer la caméra. Attendre le retour du flux avant le placement.
+3. Conserver **Vision**, passer en **Fixe**, toucher le détail choisi **une seule fois**. Activer **Tracés**. Utiliser **Mesures** au besoin. L’indication en haut à gauche donne le temps écoulé depuis le début du journal, en secondes.
+4. Filmer quelques secondes immobile, puis avancer d’environ 50 cm, reculer, se décaler sur un côté et faire un arc en gardant la marque visible. Vérifier la croix jaune pendant tout le trajet. Faire une deuxième prise sur un sol moins détaillé ou en ouvrant la caméra dans une autre direction. Les dimensions du trajet servent à reproduire le test.
+5. Arrêter avec le **carré blanc**. Attendre la confirmation. Quitter l’application pour terminer le journal. Regrouper les deux fichiers de même identifiant de session et les transmettre seulement après relecture. Le menu propose aussi le partage volontaire du journal en cours sur Android 10 et suivants.
+
+| Fichier local | Où le trouver |
+| --- | --- |
+| `ARPet-<session>-<temps>.mp4` | `Movies/ARPet` ou Films. H.264 sans son, caméra affichée, compagnon et interface. Plusieurs vidéos peuvent appartenir à un même journal. |
+| `ARPet-<session>.jsonl.gz` | `Download/ARPet` ou Téléchargements à partir d’Android 10. Sur Android 8 et 9, `Android/data/fr.arpet.app/files/Documents`. Un journal dès l’entrée dans l’application, y compris sans vidéo. |
+
+Le menu et les trois modes partagent le journal pendant un même passage au premier plan. Une nouvelle entrée après arrêt des activités ouvre un autre fichier. Le dialogue de capture conserve la session. Le journal contient le modèle du téléphone, des horaires, des mesures de mouvement et des positions locales. Il ne contient ni images, ni coordonnées GPS, ni identifiants réseau. La vidéo peut révéler l’environnement réel. Aucun envoi automatique, aucune suppression automatique. Les fichiers peuvent occuper plusieurs mégaoctets par minute. Les conserver hors Git.
+
+Le service de premier plan [MediaProjection](https://developer.android.com/media/grow/media-projection) ne fonctionne que pour la capture demandée. La source est détachée à la perte de focus, réattachée lors d’un changement rapide entre modes et arrêtée à la sortie, à la révocation ou après perte de focus prolongée. Le suivi du compagnon reste limité au premier plan. Android 8 et 9 demandent l’écriture de la vidéo en stockage partagé. Les versions suivantes utilisent [MediaStore](https://developer.android.com/training/data-storage/shared/media).
+
+## Lire les tracés
+
+| Couleur en Lite | Sens |
+| --- | --- |
+| Blanc | Points recherchés ou candidats au départ et verticale passant par l’appui. |
+| Cyan | Prédiction par la pose précédente, centre de visée et grille au pas de 25 cm sur le plan supposé. Cette grille ne prouve aucune détection du sol. |
+| Vert | Associations qui ont participé à une solution retenue par la fusion. |
+| Rouge | Associations écartées ou solution visuelle refusée. Une recherche sans destination n’a aucun segment de déplacement. |
+| Violet et rose | Flux utilisé pour la parallaxe et hypothèses d’obstacle. La verticale indique la hauteur estimée. Un grand anneau indique la marge d’évitement après confirmation. |
+| Jaune | Croix de l’appui, empreinte du corps, cap et segment vers le centre de marche estimé. Le bas de la silhouette projetée peut masquer le contact. |
+
+Les associations correspondent à la dernière image analysée et disparaissent au-delà de 350 ms. La grille et le compagnon utilisent la projection du rendu courant. Le journal distingue ces deux instants. Les commandes de diagnostic ne modifient pas la pose. En Simulation, les traits bleus donnent une règle de 50 cm graduée tous les 10 cm et le sens de marche. En ARCore, les polygones horizontaux passent de l’orange au vert quand la hauteur se stabilise. Les trois axes locaux mesurent 18 cm. Les calculs internes non exposés par le SDK restent inconnus.
+
+## Examiner un journal hors ligne
+
+Python 3 sans bibliothèque externe, depuis la racine du dépôt.
+
+~~~sh
+python tools/read-session.py JOURNAL.jsonl.gz
+python tools/read-session.py JOURNAL.jsonl.gz --video 1 --at 6 --window 1 --svg ARPet-reperes.svg
+~~~
+
+La seconde commande examine les événements dans une fenêtre de ±1 s autour de la sixième seconde de la première vidéo et exporte les traits les plus proches, même masqués. `--video 0` utilise le début du journal. Le temps `video.start` est relevé au démarrage de l’encodeur. La première image du MP4 peut être décalée. Pour recouper finement, lire le compteur de session filmé avec Tracés, puis utiliser `--video 0 --at` avec cette valeur. Les dimensions UV concernent la surface GL, qui peut n’occuper qu’une partie de l’écran.
+
+Chaque ligne JSON comporte `seq`, `utcMs`, `tNs` monotone, `elapsedMs`, `event`, `dropped` et `data`. Les événements de rendu partagent `mode`, `frame` et `frameNs`. Les valeurs indisponibles sont nulles ou signalées comme absentes. Une file bornée de 2 048 événements alimente un rédacteur distinct. En saturation, les trous de séquence et le compteur de pertes cumulées rendent la perte visible. Les blocs gzip successifs préservent les blocs précédents en cas d’arrêt brutal. Vérifier `session.end`, les pertes et la fin de chaque vidéo avant de conclure.
+
+| Famille | Mesures utiles |
+| --- | --- |
+| `session.*`, `app.*`, `menu.*`, `video.*` | Durée, version, modèle, API, écran, transitions, consentement, début, interruptions, fin, résolution, débit cible, résultat et taille. |
+| `lite.capture`, `lite.optics`, `lite.image` | Numéro caméra, horloges, focale, recadrage, exposition, sensibilité, mise au point, stabilisation, âge, doublons, correction des petites avances. |
+| `lite.rotation`, `lite.accel`, `lite.step`, `lite.pose` | Échantillons et précision, pas acceptés ou rejetés, orientation, retard, distance brute, hauteur, caméra fusionnée, cible, vitesse, vue et projection. |
+| `lite.read`, `lite.analysis`, `lite.matches` | Luminance, contraste, temps par étape, vues de référence, tentatives, associations, nombre de points, résidu, échelle, correction relative, fusion et flux indépendant. Pixels 128 × 192 depuis le bas gauche. XY pour les points, XYXY pour les paires et XYXY suivi du coût pour le flux. La trace conserve la solution ou la meilleure tentative, sans les fenêtres de corrélation intermédiaires. |
+| `lite.world`, `lite.frame`, `lite.timing`, `lite.construction` | Centre de marche, position, cap, angles, masquage, obstacles avec hauteur, nombre de confirmations et âge, cadence, interruptions, p50 et p95 des intervalles image, âge, lecture, pose et rendu, dans cet ordre. Le journal enregistre aussi les actions, placements, reprises et erreurs. |
+| `simulation.frame`, `ar.frame`, `pet.draw` | État du mode, caméra, suivi, support, animations, pose du corps, matrices, qualité, projections du centre et de l’appui et temps CPU des étapes. La fin de soumission OpenGL ne mesure pas la fin du calcul GPU. |
+| `geometry` | Visibilité, surface, suite des groupes `nom/L ou P/ARGB hex/nombre de sommets`. Dans `uv1e4`, diviser les paires d’entiers par 10 000. Origine en haut à gauche. L utilise deux sommets par segment, P un par point. |
+
+## Causes et corrections du suivi
+
+En Fixe, la position du corps peut rester exacte dans la scène alors que la caméra virtuelle bouge trop peu. Si un sol sombre ne fournit plus huit associations assez réparties ou si un changement de cadrage place toutes les vues protégées hors du champ de recherche, l’ancienne version pouvait garder la même translation sans pas confirmé. Le retour au point initial masquait cette erreur.
+
+- Détecter le détail spatial faible, lisser puis renforcer le contraste utile si cela augmente les points disponibles. Écarter les motifs périodiques détectables. La caméra affichée reste intacte.
+- En l’absence d’une référence accessible, comparer deux vues successives distantes de 40 à 500 ms. Limiter le déplacement et la variation de hauteur, garder les contrôles de fusion. Le suivi relatif peut dériver. Rechercher encore les vues protégées, sans rattachement arbitraire du compagnon.
+- Lire l’heure après acquisition de la texture. Borner à la réception une avance du producteur d’au plus 33 ms en horloge commune et la signaler. Écarter les grands écarts et conserver le gel de la projection sur image figée. Si une nouvelle image arrive hors délai, actualiser seulement l’orientation quand elle est disponible. Empêcher un placement sur une image périmée.
+- Élargir la pénombre visible en plongée. Les positions et le diamètre restent inchangés.
+
+Le [GPS de téléphone](https://archive.gps.gov/systems/gps/performance/accuracy/) a typiquement un rayon d’erreur de 4,9 m à ciel ouvert. Le [Wi-Fi RTT](https://developer.android.com/develop/connectivity/wifi/wifi-rtt) exige du matériel compatible et donne typiquement 1 à 2 m avec au moins trois points d’accès. Ces ordres de grandeur sont insuffisants pour cet appui. Lite conserve un repère local. Les détails fixes proches du sol sont utiles. Une surface surélevée, mobile ou réfléchissante peut tromper le modèle de plan. La triangulation des obstacles reste indicative. Il n’y a ni reconnaissance sémantique de mobilier ni reconstruction complète de la pièce.
+
+## Preuves du 12 décembre 2026
+
+[Révision évaluée](https://github.com/goldaj/arpet/commit/93c415cf98f9ca6aec14ce249f333faa363c122a) comparée à [la base 0.8](https://github.com/goldaj/arpet/commit/f877784848e2bb55abd5e3b57e847d9f6fadeb3a). Exécuter `bash tools/check-core.sh --audit`. La [sonde](audit/Parallaxe.java) rejoue des images avec grain, flou et bruit, une orientation perturbée et des délais simulés. Le nom des sols décrit le grain, sans simulation d’un véritable reflet. Pour la base, compiler cette même sonde avec les sources précédentes et lui passer `--mesures`. Les tests ne reproduisent pas les optiques, la cadence et la scène réelles du propriétaire.
+
+| Parcours sans pas | Poses 0.8 | Poses 0.9 | Erreur caméra maximale 0.8 → 0.9 |
+| --- | ---: | ---: | ---: |
+| Satiné, approche de 60 cm et retour | 3/29 | 29/29 | 60,0 → 5,1 cm |
+| Satiné, arc de 60° et retour | 6/45 | 44/45 | 111,7 → 7,1 cm |
+| Mat, approche et retour | 7/29 | 29/29 | 44,6 → 5,6 cm |
+| Mat, arc et retour | 9/45 | 45/45 | 87,0 → 7,6 cm |
+| Lisse, approche et retour | 20/29 | 29/29 | 15,2 → 5,2 cm |
+| Lisse, arc et retour | 9/45 | 45/45 | 92,8 → 7,2 cm |
+| Uni, les deux parcours | 0/74 | 0/74 | Translation non observable |
+
+Sur le satiné, la descente de l’appui à mi-parcours passe de 5 à 520 pixels pour 520 attendus en 1080 × 2400. L’écart maximal sur toute l’approche demeure de 63 pixels et de 74 pixels sur l’arc. Sur les cinq sols détaillés, 201/370 puis 368/370 poses. Après une inclinaison initiale de 33° hors des vues accessibles, 16/16 poses locales, erreur maximale de 4,8 cm, puis récupération de l’origine. Ces valeurs concernent ces essais précis.
+
+**Contrôles logiciels**. 125 contrats JVM comptabilisés par les suites, plus le parcours de reprise locale et les sondes d’audit. Gradle 8.11.1, JDK 17, SDK 35. Compilation, tests du moteur, lint Android et assemblage réussis. Lint signale 31 avertissements dont la mise en page portrait et les textes incorporés, aucune erreur. APK local de test signé comme la 0.8 précédente, SHA-256 `241002ebd62dc3f7d0f36f409ee903de1c7709c35d1769f208e5ccdff297fc6f`. La CI peut utiliser une autre signature de développement.
+
+**Émulateur Android 13 isolé**. Mise à jour installée, binaire relu et vérifié. Menu, Simulation et Lite, Tracés et Mesures, Fixe, refus de capture puis nouvelle autorisation, arrêt manuel, sortie et nouveau lancement. MP4 relu de 227 images H.264 en 544 × 960 sur 13,805 s, sans piste audio. Un journal de 97,305 s contient 15 128 événements successifs sans perte signalée, 205 analyses et 2 050 rendus avec géométrie enregistrée dont 906 avec tracés visibles et 1 144 avec tracés masqués. Nouvelle entrée à chaud avec un fichier différent. Export SVG vérifié autour de la sixième seconde. Douze petites avances d’horloge bornées, des images hors délai et des périodes sans suivi demeurent observables. L’émulateur affiche une mire animée. Il ne prouve ni la stabilité sur le sol réel ni la qualité du suivi ARCore. L’effet de la capture sur la cadence, la chauffe et le stockage du Redmi reste à mesurer.

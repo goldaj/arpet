@@ -22,7 +22,7 @@ Complément du 12 décembre 2026 pour [l’APK unifié](UNIFIED.md) · [Parcours
 | T08 | Six intentions d'animation | Rebonds normal/rapide, respiration, clignement, tassement, aplatissement ; pas de glissement gênant |
 | T09 | Perte de sol ou suivi, reprise | Animal masqué, déplacements suspendus ; reprise du même placement ou relance explicite après perte définitive |
 | T10 | Changement d'application et retour | Caméra/GPS/simulation suspendus, reprise propre ; aucune activité métier en arrière-plan |
-| T11 | Arrêt effectif et nouveau lancement | Nouveau compagnon réinitialisé ; aucun stockage d'état |
+| T11 | Arrêt effectif et nouveau lancement | Nouveau compagnon réinitialisé ; aucune restauration de l’état du monde. Les fichiers de diagnostic locaux subsistent |
 | T12 | Wi-Fi, réseau mobile, absence de réseau après initialisation | Pas de dépendance à un LAN ou serveur applicatif ; ARCore peut nécessiter Internet pour installation/vérification |
 | T14 | Retard transitoire au-delà de 2 m et proximité du propriétaire | Rattrapage visible si cadré et suivi fiable ; retour sans téléportation ; retrait et pas de trajectoire à travers la position estimée |
 | T13 | Performances et chauffe | Mesures sur téléphone : cadence, temps de frame, mémoire, interruptions, température ; pas de seuil inventé |

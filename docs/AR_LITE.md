@@ -2,15 +2,21 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 0.8.0-dev](UNIFIED.md) · [Preuves et limites](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+[APK unifié 0.9.0-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
 
-Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les observations et références restent en mémoire pendant la session.
+Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
 En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
 
 **Mesures** sépare déplacement brut, position corrigée, centre de marche, hauteur et âge. Les distances brutes et corrigées sont des normes depuis l’origine locale. Les variations d’ancre et de cap décrivent le compagnon dans cette scène. Pour vérifier le calage physique, comparer son point d’appui au même détail réel du sol. Le panneau se replie pour dégager la vue.
 
 La caméra reste active en cas de perte visuelle. Sans texture ou sans variation observable, les pas seuls ne permettent pas de déduire le sens de marche. Le système privilégie la dernière direction observée pendant un court délai et limite ensuite le déplacement estimé. Revenir vers une vue connue peut restaurer la correction. La reprise de l’orientation du téléphone reste incertaine après une interruption. Une image périmée ne peut pas servir au placement.
+
+**Retour sur 0.8**. L’appui ne suit pas le sol pendant une approche et un tour. La caméra peut rester à la même position virtuelle malgré le déplacement réel. Le diagnostic d’ancre seule ne suffit pas à vérifier l’immersion.
+
+**Suivi 0.9**. Le calcul essaie un contraste local renforcé quand les détails distincts sont rares et dépassent le bruit. Les répétitions détectables, l’absence de texture et les correspondances insuffisantes restent des motifs de refus. Après un changement de vue hors des références protégées, une paire récente peut fournir un déplacement relatif. Le panneau indique « suivi local ». La paire est abandonnée à l’interruption. Elle ne modifie ni l’origine, ni les références protégées, ni le compagnon. Les déplacements sans image exploitable restent inconnus. Le retour dans une vue connue peut corriger une dérive.
+
+**Tracés** montre en temps réel les mesures utilisées. Le temps affiché à gauche est celui du journal. Contrôler le glissement de la croix jaune sur un joint ou une marque physique. Comparer les périodes de calcul et les variations d’angle et de position dans [le journal de session](DIAGNOSTIC.md).
 
 ## Historique des versions V1 à V5.1
 

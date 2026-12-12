@@ -1,6 +1,8 @@
 # Reprise du POC · 12 décembre 2026
 
-**Candidat à l’essai sur Redmi** · 0.8.0-dev (10) · [Code 5af4309](https://github.com/goldaj/arpet/commit/5af4309fc282a76b23b0ce60415900b3b11c3885) · [Contrôles complémentaires 99e8b0c](https://github.com/goldaj/arpet/commit/99e8b0c91a7c768dc55e1252d122f5882cfb651e) · [État des 28 tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](audit/README.md)
+> **Historique.** Le retour du 12 décembre sur le téléphone signale que l’appui ne suit toujours pas le monde réel. La [nouvelle campagne de diagnostic](DIAGNOSTIC.md) remplace cet essai pour les vérifications courantes.
+
+**Candidat précédent** · 0.8.0-dev (10) · [Code 5af4309](https://github.com/goldaj/arpet/commit/5af4309fc282a76b23b0ce60415900b3b11c3885) · [Contrôles complémentaires 99e8b0c](https://github.com/goldaj/arpet/commit/99e8b0c91a7c768dc55e1252d122f5882cfb651e) · [État des 28 tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](audit/README.md)
 
 La priorité reste Lite. Garder la position et le cap du compagnon dans le repère logiciel est nécessaire. Pour que son appui coïncide avec le même détail du sol, il faut aussi retrouver la caméra dans ce repère à chaque image. Seule la comparaison sur téléphone peut valider les deux ensemble. Le périmètre, le diamètre de 48 cm, les quatre comportements, le rayon de promenade de 2 m et le premier plan sont conservés.
 

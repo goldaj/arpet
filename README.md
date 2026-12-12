@@ -1,10 +1,10 @@
 # AR Pet
 
-**12 décembre 2026 · Branche `develop` · APK Android unique 0.8.0-dev (10)**
+**12 décembre 2026 · Branche `develop` · APK Android unique 0.9.0-dev (11)**
 
 Une boule de poils noire de 48 cm, animée en 3D. Le prototype fonctionne au premier plan. La promenade autonome vise un rayon de 2 m. Le compagnon peut rester visible au-delà pendant son rattrapage. Les quatre comportements sont l’attente, la promenade, le rattrapage et le repos.
 
-[Corrections et résultats](docs/REPRISE.md) · [28 tickets et critères](docs/BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](docs/audit/README.md) · [Journal](docs/CONVERSATIONS.md)
+[Essai, vidéo, journaux et mesures](docs/DIAGNOSTIC.md) · [Reprise initiale](docs/REPRISE.md) · [28 tickets et critères](docs/BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](docs/audit/README.md) · [Journal](docs/CONVERSATIONS.md)
 
 ## Essayer sur le téléphone actuel
 
@@ -12,11 +12,15 @@ Télécharger **arpet-unified** dans une [exécution réussie de la CI de develo
 
 | Depuis le menu | Utilisation |
 | --- | --- |
-| [AR Lite](docs/AR_LITE.md) | **Priorité sur Redmi.** Autoriser la caméra. Le détecteur de pas reste facultatif. Ouvrir Réglages, indiquer la hauteur du téléphone, conserver Vision, passer de Libre à Fixe et toucher une zone de sol texturée. S’approcher, reculer et faire le tour. Mesures affiche le diagnostic. |
+| [AR Lite](docs/AR_LITE.md) | **Priorité sur Redmi.** Autoriser la caméra. Le détecteur de pas reste facultatif. Ouvrir Réglages, indiquer la hauteur du téléphone, conserver Vision, passer de Libre à Fixe et toucher une zone de sol texturée. S’approcher, reculer et faire le tour. Mesures affiche le diagnostic. Tracés superpose les repères. |
 | [Simulation](docs/SIMULATION.md) | Observer le modèle, comparer les trois niveaux de pelage et rejouer les transitions sur un sol virtuel. Aucune caméra nécessaire. |
 | [ARCore](docs/RECETTE_POC.md) | Suivi natif sur appareil compatible. Essai sur Pixel 8a différé. La localisation facultative sert au diagnostic. |
 
-**En Fixe**, le point choisi et le cap du corps sont conservés dans le monde virtuel. Replacer vise le centre de l’image. Une pause courte dans le même mode conserve le placement. Sortir par Menu termine la session. Si les repères visuels manquent, la pose estimée peut dériver. Revenir vers le sol connu aide le recalage. Seul un essai sur appareil permet de mesurer la dérive physique.
+**En Fixe**, le point choisi et le cap du corps sont conservés dans le monde virtuel. Replacer vise le centre de l’image. Une pause courte dans le même mode conserve le placement. Sortir par Menu termine la scène. Si les repères visuels manquent, la pose estimée peut dériver. Revenir vers le sol connu aide le recalage. Seul un essai sur appareil permet de mesurer la dérive physique.
+
+Le retour sur la 0.8 indique un échec du calage dans le monde réel. La 0.9 améliore le suivi des sols peu contrastés et la reprise après une perte. Elle reste à essayer sur téléphone.
+
+**Filmer un essai**. Appuyer sur le rond rouge, autoriser Android, choisir AR Pet si proposé puis arrêter avec le carré. MP4 sans son dans `Movies/ARPet`. Sur Android 10 et suivants, le journal compressé de chaque lancement se trouve dans `Download/ARPet`, y compris sans vidéo. Les fichiers restent sur le téléphone. Lire le [protocole et la légende](docs/DIAGNOSTIC.md) avant de partager un essai.
 
 ## Construire et vérifier
 

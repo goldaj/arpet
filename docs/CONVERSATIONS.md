@@ -55,3 +55,32 @@ Couverture arrêtée à la préparation du commit. Les résultats ultérieurs de
 - **2026-12-12 10:52:03 UTC · Assistant.** Rapporter 121 contrôles JVM réussis, la vérification de signature et le test de la localisation facultative en simulation. Fermer l’émulateur et préparer le contrôle GitHub.
 
 Couverture de la reprise arrêtée à la préparation de la publication. Les [preuves et réserves](REPRISE.md) intègrent les contrôles complémentaires. Les résultats de publication et de CI ultérieurs sont à vérifier dans Git et GitHub Actions.
+
+## 12 décembre 2026 · Retour Lite et instruments de diagnostic
+
+Suite chronologique de la reprise. Synthèses publiables des échanges disponibles, en UTC. Les enregistrements locaux et leurs identifiants sont exclus.
+
+- **10:53:27 · Assistant.** Annoncer la publication sur develop et la vérification des contrôles distants.
+- **10:56:20 · Assistant.** Confirmer la priorité donnée à Lite sur le téléphone existant, livrer le bilan et conserver les limites physiques.
+- **10:57:00 · Propriétaire.** Demander le lien pour installer la nouvelle version.
+- **10:57:05 · Assistant.** Orienter vers l’artefact de compilation GitHub.
+- **10:57:26 · Propriétaire.** Demander le fichier APK directement dans la conversation.
+- **10:57:31 et 10:57:51 · Assistant.** Vérifier le binaire et distinguer l’archive du fichier installable.
+- **10:58:09 · Assistant.** Fournir le lien privé vers l’APK 0.8.
+- **11:02:11 · Propriétaire.** Signaler que le compagnon paraît flotter et rester solidaire de l’écran en approche, en recul et autour du point. Échec de l’immersion.
+- **11:02:16 · Assistant.** Reconnaître l’échec du suivi physique et examiner la relation entre image et pose.
+- **11:05:16 · Propriétaire.** Demander une commande vidéo et un fichier par lancement pour toutes les mesures en continu.
+- **11:05:21 · Assistant.** Prévoir une chronologie commune et signaler un risque de perte lors d’un changement de cadrage.
+- **11:07:13 · Assistant.** Reproduire sur sol simulé une approche de 60 cm pratiquement absente de la pose estimée.
+- **11:07:47 · Propriétaire.** Interroger la possibilité de fixer la position au moyen de coordonnées GPS ou d’un autre repère.
+- **11:08:06 · Assistant.** Distinguer la position locale du compagnon de la mesure de la caméra. Expliquer la précision insuffisante du GPS ordinaire.
+- **11:10:50 · Assistant.** Signaler les premiers résultats synthétiques favorables. Le bilan définitif de la sonde figure dans la fiche de diagnostic, notamment 44/45 sur l’arc satiné après renforcement des rejets.
+- **11:13:39 · Propriétaire.** Explorer le rôle des objets de la pièce et du Wi-Fi pour une localisation plus précise.
+- **11:13:51 · Assistant.** Retenir les détails fixes comme repères utiles, expliquer les limites de portée et de précision du Wi-Fi. Aucune décision d’ajouter une permission réseau.
+- **11:16:52 · Propriétaire.** Demander des traits de construction activables, visibles dans les vidéos et conservés dans le journal.
+- **11:17:05 · Assistant.** Prévoir la journalisation également lorsque les tracés sont masqués, après un essai du MP4 seul.
+- **11:20:52 · Assistant.** Décrire la grille et les correspondances. Corriger la lecture de l’heure de réception de l’image.
+- **11:24:04 · Assistant.** Confirmer sur émulateur la relecture vidéo et la conservation des données géométriques avec visibilité commutable. Vérifier l’arrêt à la sortie.
+- **11:27:00 · Assistant.** Rapporter la vérification de la signature et de 15 128 événements, le consentement, le fichier suivant et le caractère encore expérimental du résultat.
+
+Couverture arrêtée avant la réponse de livraison et la publication finale. Aucune confirmation d’installation de la 0.9 sur appareil réel à ce stade. Voir [la campagne de diagnostic](DIAGNOSTIC.md).
