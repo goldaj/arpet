@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate), [caméra et remise de la troisième candidate](#caméra-et-remise-de-la-troisième-candidate) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate), [caméra et remise de la troisième candidate](#caméra-et-remise-de-la-troisième-candidate), [meubles et reprise du suivi](#meubles-et-reprise-du-suivi) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -342,3 +342,23 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **20:02:13 et 20:03:34.** Consigner le code et tester la mise à jour privée en émulation. Vérifier la réaction à une coupure du réseau et au retour du serveur.
 - **20:07:44 et 20:09:00.** Identifier une limitation de téléchargement de dépendances en CI, relancer le contrôle Android, vérifier la vidéo et l’identité du journal inclus dans le ZIP.
 - **Remise privée le même jour.** Communiquer le lien direct après succès de la relance et vérification du remplacement du fichier. Rappeler la mise à jour sur place, le test du réseau privé et l’accès à la vue dégagée.
+
+## Meubles et reprise du suivi
+
+**12 décembre 2026 · UTC · Assistant**. Suite du travail délégué, sans nouvelle demande du propriétaire dans cet intervalle. Les versions intermédiaires et les mesures sur scène construite sont distinctes des essais sur le téléphone.
+
+- **20:11:10, 20:13:19 et 20:15:30.** Après la remise de la RC3, reproduire la dérive sur des trajets où un meuble masque l’appui en tournant.
+- **20:17:48, 20:19:25 et 20:20:58.** Comparer le mouvement apparent aux mesures de l’accéléromètre. Tester la recherche de la zone d’origine dans une portion plus large du sol.
+- **20:22:08, 20:24:35 et 20:26:18.** Écarter un simple assouplissement du seuil. Les motifs répétés donnent des retours erronés. Vérifier le détail de la texture, ajouter des secousses et un décalage temporel.
+- **20:27:42, 20:29:20 et 20:31:06.** Renforcer les confirmations nécessaires pour les reprises éloignées. Séparer mouvement observé et mouvement corrigé. Tester les interruptions courtes.
+- **20:32:42, 20:34:37 et 20:36:03.** Créer des scènes avec meubles, décentrer l’appui et éprouver une seconde analyse d’image.
+- **20:38:29.** Distinguer copie et synchronisation. Garder le journal en cours pendant une brève sélection de fichier.
+- **20:41:44 et 20:42:43.** Sur seize trajets supplémentaires, exclure deux trajets où la caméra passait à travers le meuble. Conserver les cas qui régressent dans l’analyse.
+- **20:45:52, 20:47:22 et 20:49:21.** Mesurer une distance au plan par les changements de vitesse. Rétablir la vérification indépendante des sauts de motif, même si la position affichée est lissée.
+- **20:50:40 et 20:52:02.** Examiner les biais de l’accéléromètre, la fréquence et les intervalles calmes du dernier journal sur téléphone.
+- **20:53:19.** Refaire un test du service privé en fonctionnement et distinguer le premier échange des suivants.
+- **20:55:08 et 20:56:41.** Refuser de prolonger une estimation sans nouvelle preuve de distance. Une coupure arbitraire pouvait rétablir une échelle fausse en présence de mobilier.
+- **20:58:14 et 20:59:30.** Ajouter une flexion lente et un autre profil de capteur. Rechercher la cause d’une dérive importante devant une paroi.
+- **21:01:01 et 21:02:03.** Distinguer la confirmation de direction de la mesure de hauteur. Empêcher de petites corrections de relancer inutilement la recherche.
+- **21:03:29 et 21:05:55.** Contrôler les essais, préparer le bilan des tours et étudier une référence ouverte aux personnes disposant d’une feuille A4. Le suivi naturel garde la priorité.
+- **Décision technique de l’assistant.** Devant les résultats sur scènes calculées, prévoir un placement volontaire sur feuille blanche, limité au mode Fixe. Le faible contraste, les rectangles de même forme et les vues tronquées restent à qualifier.

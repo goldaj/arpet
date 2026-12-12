@@ -20,6 +20,10 @@ Le propriétaire précise que le serveur doit être pris en compte immédiatemen
 
 La collecte pour apprentissage, les interactions entre propriétaires, la présence partagée en arrière-plan et la publication sur une boutique restent des pistes distinctes. Les autres services du serveur doivent rester intacts.
 
+### Complément de calibration du 12 décembre 2026
+
+Choix de réalisation de l’assistant dans le périmètre délégué, à vérifier sur téléphone. Ajouter en Fixe une référence physique de dimensions connues pour les sols pauvres en détails. L’option **Feuille A4** utilisera une feuille blanche horizontale, non imprimée, éclairée et distincte du sol. Le choix reste volontaire, limité à la scène. Il ne faut ni accessoire obligatoire ni changement d’échelle en Libre. L’utilisateur choisit explicitement ce placement. Une perte de la feuille conserve le point virtuel, le suivi naturel et la possibilité de retrouver le repère. Distinguer une correspondance géométrique de la reconnaissance d’un objet. L’image reste locale.
+
 ## Critères de livraison
 
 Mesurer séparément le déplacement du téléphone, le déplacement décidé par le compagnon et la dérive apparente sur des points du décor. Vérifier les retours sur une zone, les pertes courtes, les reprises Android, les gestes et les limites des obstacles. Tester le nouveau parcours depuis une installation précédente et sur un profil vierge. L’acceptation physique du Redmi et les essais sur appareil compatible ARCore restent distincts. Les résultats des [essais V1](ESSAIS_V1.md) et de la [RC3](ESSAIS_RC3.md) séparent l’essai sur téléphone de la version précédente, les scènes générées et les contrôles d’installation. Voir la [backlog active](BACKLOG.md#première-version-android).
