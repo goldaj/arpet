@@ -35,18 +35,38 @@ public final class RoomReplay {
         return .5-.5*Math.cos(t*Math.PI);
     }
     record Camera(Vec2 pos,double height,double yaw,double tilt,double roll){}
-    static Camera at(double t,int route){
+    // Independent sensor profile. Select with --alt on the furniture replay.
+    // Avoid tuning only for one sign of the offsets, phase or sensor delay.
+    static Camera at(double t,int route){return at(t,route,false);}
+    static Camera at(double t,int route,boolean shake){
         double bend=smooth((t-1.6)/1.52)-smooth((t-4.2)/1.58);
         double h=H-.73*bend;
         double angle=.098*Math.sin(1.34*t)*bend+.72*(smooth((t-6.1)/2.35)-smooth((t-9.08)/2.6));
-        if(route==1||route==3)angle=(route==3?-1:1)*2*Math.PI*smooth((t-1.2)/15.);
+        if(route==1||route>=3)angle=(route==3||route==5||route==7?-1:1)*2*Math.PI*smooth((t-1.2)/15.);
+        if(route==4||route==5){bend=0;h=H;}
+        if(route==6||route==7){bend*=.56;h=H-.73*bend;}
         if(route==2)angle=0;
+        if(route==8){
+            // Deliberately slow approach, stop while low, then lift.
+            bend=smooth((t-.97)/5.65)-smooth((t-8.3)/6.7);
+            h=H-.55*bend;
+            angle=.23*Math.sin(t*.60)*bend;
+        }
         double r=D-.65*bend;
         Vec2 p=new Vec2(Math.sin(angle)*r,Math.cos(angle)*r-D);
+        if(shake){
+            double amplitude=smooth((t-.72)/.8)-smooth((t-14.9)/1.7);
+            p=p.plus(new Vec2(.009*Math.sin(t*8.6),.007*Math.cos(t*7.7)).times(amplitude));
+            h+=amplitude*.014*Math.sin(t*10.1);
+            angle+=.004*amplitude*Math.sin(t*9.4);
+        }
         return new Camera(p,h,angle+.045*Math.sin(t*1.52),Math.atan2(h-.105,r)+.054*Math.sin(t*1.86),.074*Math.sin(1.71*t));
     }
     static long stamp(int i){return (3000L+33L*i)*MS;}
     static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene){
+        return image(i,c,yawFix,scene,null);
+    }
+    private static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene,RoomOcclusion box){
         double t=i*.033;
         var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
         var basis=MotionFixture.orientation(c.yaw()-.0011*t-yawFix,c.tilt()+.0017*Math.cos(t*2.7),c.roll());
@@ -75,22 +95,45 @@ public final class RoomReplay {
             if(q<.31||pz<-3.04)shade=88+25*Math.sin((x+i*.20)*.074)+16*Math.cos(.53*y);
             if(scene==3&&x<18+12*Math.sin(2.2*t)&&y>40)shade=94+noise.nextDouble()*81;
             if(scene==3&&(i==72||i==73||i==74))shade=138;
+            if(box!=null)shade=box.shade(c,nx,ny,truth,q,shade);
             grey[y*W+x]=(byte)Math.round(shade+(noise.nextDouble()-.5)*5);
         }
         return new GroundFlow.Frame(W,B,grey,basis,CROP,H,stamp(i),ZERO);
     }
     static final class Sensors {
-        private final Random random=new Random(429);
+        private final Random random;
+        private final boolean alt;
+        private final boolean shake;
+        Sensors(){this(false);}
+        Sensors(boolean shake){this(shake,false);}
+        Sensors(boolean shake,boolean alt){
+            this.shake=shake;this.alt=alt;
+            random=new Random(alt?1903:429);
+        }
         private int sample=-22;
         void sensors(int route,TrackingLoop loop,int ms){
-            for(;sample<=ms+87;sample+=11){
-                double t=sample*.001;
-                var a=RoomReplay.at(t-.008,route);
-                var b=RoomReplay.at(t,route);
-                var c=RoomReplay.at(t+.008,route);
+            for(;sample<=ms+87;sample+=shake?19:11){
+                double t=sample*.001-(shake?(alt?.014:.008):0);
+                var a=RoomReplay.at(t-.008,route,shake);
+                var b=RoomReplay.at(t,route,shake);
+                var c=RoomReplay.at(t+.008,route,shake);
                 double k=1/(.008*.008);
                 Vec2 accel=c.pos().plus(a.pos()).minus(b.pos().times(2)).times(k);
                 long time=RoomReplay.stamp(0)+sample*MS;
+                if(shake&&alt){
+                    loop.fusion.motion.sample(time,accel.x()+.184*random.nextGaussian()-.058+.05*Math.sin(t*1.6),
+                        accel.z()+.162*random.nextGaussian()+.036+.072*Math.cos(t*1.93));
+                    loop.vertical.sample(time,9.80665+(c.height()-2*b.height()+a.height())*k+
+                        .138*random.nextGaussian()-.073-.014*Math.sin(t*2.9));
+                    continue;
+                }
+                if(shake){
+                    loop.fusion.motion.sample(time,accel.x()+.164*random.nextGaussian()+.055+.064*Math.sin(t*1.7),
+                        accel.z()+.151*random.nextGaussian()-.042+.048*Math.cos(t*1.3));
+                    loop.vertical.sample(time,9.80665+(c.height()-2*b.height()+a.height())*k+
+                        .117*random.nextGaussian()+.109+.025*Math.cos(t*2.7));
+                    continue;
+                }
                 loop.fusion.motion.sample(time,accel.x()+.07*random.nextGaussian()+.027,accel.z()+.06*random.nextGaussian()-.031);
                 loop.vertical.sample(time,9.80665+(c.height()-2*b.height()+a.height())*k+.046*random.nextGaussian()+.015);
             }
@@ -116,7 +159,12 @@ public final class RoomReplay {
     }
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
                      RoomAssist assist,boolean contact,boolean sensors,boolean bridge)throws Exception{
-        Sensors imu=sensors?new Sensors():null;
+        return run(rapid,grid,route,scene,trace,stride,early,assist,contact,sensors,bridge,null);
+    }
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
+                     RoomAssist assist,boolean contact,boolean sensors,boolean bridge,RoomOcclusion box)throws Exception{
+        boolean shake=box!=null&&box.sensors;
+        Sensors imu=sensors?new Sensors(shake,box!=null&&box.alt):null;
         int gaps=0;
         int interval=stride==1?5:6;
         int delay=stride==1?2:stride;
@@ -127,7 +175,7 @@ public final class RoomReplay {
         double peakPx=0;
         int conflicts=0,corrections=0;
         double worst=0,height=0,total=0,maxSize=0;
-        int n=route==1||route==3?541:369,solved=0,quick=0,pattern=0;
+        int n=route==1||route>=3?541:369,solved=0,quick=0,pattern=0;
         var p=new LivePoseFusion.Pose(ZERO,H);
         DirectFloor.Delta delta=null;
         long directAt=-1;
@@ -137,12 +185,16 @@ public final class RoomReplay {
             for(int i=0;i<n;i++){
                 double t=i*.033;
                 long stamp=stamp(i),now=stamp+87*MS;
-                var c=at(t,route);
+                var c=at(t,route,shake);
                 if(imu!=null)imu.sensors(route,loop,i*33);
-                if(rapid&&directAt>0){loop.rapid.add(directAt,delta);directAt=-1;}
+                if(rapid&&directAt>0){
+                    if(box!=null&&box.guard)box.count(loop.directResult(directAt,delta));
+                    else loop.rapid.add(directAt,delta);
+                    directAt=-1;
+                }
                 if(i%stride!=0){
                     if(rapid&&early){
-                        delta=align.track(image(i,c,loop.floor.yaw(),scene));directAt=stamp;
+                        delta=align.track(image(i,c,loop.floor.yaw(),scene,box));directAt=stamp;
                     }
                     continue;
                 }
@@ -155,6 +207,7 @@ public final class RoomReplay {
                     }
                     if(assist!=null)assist.observe(loop,stamp(i-delay),now);
                     if(loop.accepted)solved++;
+                    if(box!=null&&loop.contact.recovered)box.returns++;
                     if(loop.rapidCheck!=null&&loop.rapidCheck.conflict()&&!loop.accepted)conflicts++;
                     if(loop.spacing!=null)pattern++;
                     if(loop.contact.decision.equals("corrected"))corrections++;
@@ -166,7 +219,7 @@ public final class RoomReplay {
                 if(e!=null)quick++;
                 p=loop.fusion.updateImage(ZERO,stamp,now,e);
                 if(assist!=null)assist.grade(loop,p,c,stamp,now);
-                var frame=image(i,c,loop.floor.yaw(),scene);
+                var frame=image(i,c,loop.floor.yaw(),scene,box);
                 if(i==0){
                     var reference=GroundFlow.ground(frame,64,96);
                     var centre=reference==null?null:GroundFlow.project(frame,reference);
@@ -192,6 +245,7 @@ public final class RoomReplay {
                 double rx=(x*view[0]+z*view[8]-p.height()*view[4])/s;
                 double ry=(x*view[1]+z*view[9]-p.height()*view[5])/s;
                 double px=Math.hypot(lx-rx,ly-ry)*2176/(2*CROP.tanY());
+                if(box!=null)box.grade(c,ux,uz,px);
                 error.add(px);
                 peakPx=Math.max(peakPx,px);
                 maxSize=Math.max(maxSize,Math.abs((d-.24*truth[6])/(s-.24*view[6])-1));

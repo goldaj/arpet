@@ -46,6 +46,9 @@ final class VerticalMotion {
     synchronized AxisIntegral integral(long from,long to){
         return AxisIntegral.between(times,up,index,count,gravity,from,to);
     }
+    synchronized AxisIntegral shortMotion(long from,long to){
+        return AxisIntegral.interval(times,up,index,count,gravity,from,to);
+    }
     void commit(long t0,double h0,long t1,double h1){
         if(t1-t0<40*MS||t1-t0>360*MS){reset();return;}
         start=t0;end=t1;velocity=(h1-h0)*1e9/(t1-t0);

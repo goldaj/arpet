@@ -9,11 +9,12 @@ final class ContactPatch {
     static final int N=48;
     static final double STEP=.019, MID=(N-1)*.5;
     static final class Scratch {
+        ContactSearch wide;
         final double[] scores=new double[13*13];
         final float[] scaled=new float[N*N];
         final float[] current=new float[N*N];
     }
-    private final float[] pixels;
+    final float[] pixels;
     final Vec2 target;
     final long time;
     final int valid;
@@ -21,7 +22,7 @@ final class ContactPatch {
     final double contrast;
     record Fit(Vec2 shift,double scale,double support,double margin,long key){}
 
-    private static double sample(GroundFlow.Frame f,double x,double z,double h){
+    static double sample(GroundFlow.Frame f,double x,double z,double h){
         var m=f.view();
         double d=m[6]*h-m[2]*x-m[10]*z;
         if(d<.20||d>h*2.7)return -1;

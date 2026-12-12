@@ -96,6 +96,11 @@ final class TrackingLoop {
         interrupt("hauteur modifiée");references.reset();worker.clear();referenceId=-1;
         contact.place(contact.target());fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
     }
+    ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta){
+        var step=rapid.foreground.filter(delta,time,fusion.motion,vertical,fusion.height(),floor.yaw());
+        rapid.add(time,delta,step);
+        return step;
+    }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         if(retryGeneration>=0&&!continuous(frame,current)){window=null;retryGeneration=-1;}
@@ -172,8 +177,9 @@ final class TrackingLoop {
                 rise=null;bridge.reset();heightPrediction=null;
             }
             var incremental=rapid.estimate(time,false);
+            var optical=rapid.opticalCheck(time,incremental);
             boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
-                solved->observeProtected(m,solved,now,incremental));
+                solved->observeProtected(m,solved,now,optical));
             AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
             if(registered){
                 relative=false;
@@ -190,7 +196,7 @@ final class TrackingLoop {
                 }
             }else if(m.local()!=null&&window!=null){
                 // A carried prediction must never relax optical acceptance.
-                var local=observeLocal(m,now,rise==null?heightPrediction:null,incremental);
+                var local=observeLocal(m,now,rise==null?heightPrediction:null,optical);
                 accepted=local!=null;
                 if(accepted){
                     base=local;relative=true;
@@ -250,7 +256,16 @@ final class TrackingLoop {
             var checked=contact.observe(scene.contact(time),time,atCapture,base,accepted||registered,
                 protectedReturn||revisited||capturedAtRest||rest.resting());
             if(checked!=base){base=checked;fusion.floor(base,time,accepted);}
-            boolean adjusted=contact.adjusted()||spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
+            if(contact.recovered){
+                fusion.settle(now);
+                // Old local pairs refer to the drifted pose. Keep protected
+                // references and the original contact, discard that baseline.
+                window=measuredWindow=null;
+                oldView.clear();returns.clear();room.clear();obstacles.clear();
+                bridge.reset();vertical.reset();rise=null;
+                cause="appui retrouvé";
+            }
+            boolean adjusted=contact.recovered||contact.adjusted()||spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
             // A correction of the reference is not vertical momentum.
             if(adjusted){bridge.reset();vertical.reset();}
             if(accepted)bridge.observe(m.next(),base.height());
@@ -258,6 +273,10 @@ final class TrackingLoop {
             // must never reach saved, previous or the session memory.
             var measured=accepted&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
+            if(revisited||protectedReturn||contact.recovered||registered&&m.anchor().seed())
+                rapid.foreground.reset();
+            else if(accepted&&(!relative||contact.recent(time)))
+                rapid.foreground.registered(time,sampledPose,fusion.motion,vertical,floor.yaw());
             if(accepted||registered||usedDirect&&adjusted)rapid.anchor(time,sampledPose);
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
@@ -270,7 +289,7 @@ final class TrackingLoop {
             else if(!registered&&measuredWindow==window&&window!=null&&!fusion.tentative())
                 advanced=advanced.withBackup(window);
             window=advanced;
-            scene.resolve(m.next(),accepted?base:null,revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
+            scene.resolve(m.next(),accepted?base:null,contact.recovered||revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
         }else{
             scene.resolve(m.next(),null,true,false);
             oldView.clear();returns.clear();window=null;vertical.reset();cause="analyse tardive";

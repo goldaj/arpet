@@ -22,6 +22,11 @@ if [[ ${1:-} == --scan ]]; then
   java -cp "$tmp" fr.arpet.app.lite.ScanReplay "$@"
   exit
 fi
+if [[ ${1:-} == --furniture ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.RoomOcclusion "$@"
+  exit
+fi
 if [[ ${1:-} == --room ]]; then
   shift
   java -cp "$tmp" fr.arpet.app.lite.RoomReplay "$@"

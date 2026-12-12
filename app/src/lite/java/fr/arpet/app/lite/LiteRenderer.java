@@ -263,15 +263,30 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(guides!=null)guides.clear();
         this.width=width;this.height=height;displayed=null;stream++;GLES20.glViewport(0,0,width,height);
     }
+    private void logForegroundMotion(ForegroundMotion.Step step){
+        var fit=step.scale();
+        SessionLog.event("lite.foregroundMotion","captureNs",step.time(),"fromNs",step.from(),
+            "source",step.source(),"ageNs",step.age(),"deltaPerHeight",step.motion(),"heightRatio",step.ratio(),
+            "mismatchMps",Double.isFinite(step.mismatch())?step.mismatch():null,"thresholdMps",step.threshold(),
+            "layerVotes",step.votes(),"clearanceM",Double.isFinite(step.clearance())?step.clearance():null,
+            "gravityMps2",step.gravity(),"scaleUsed",step.usedScale(),"scaleM",fit==null?null:fit.depth(),
+            "velocityMps",fit==null?null:fit.velocity(),"riseMps",fit==null?null:fit.rise(),
+            "spanNs",fit==null?null:fit.span(),"correlation",fit==null?null:fit.correlation(),
+            "residualMps",fit==null?null:fit.rms());
+    }
     private void pollDirect(long now,long through){
         for(DirectWorker.Result r;(r=tracking.direct.poll(through))!=null;){
             var d=r.delta();
-            tracking.rapid.add(r.time(),d);
+            var adjustment=tracking.directResult(r.time(),d);
+            if(adjustment!=null)logForegroundMotion(adjustment);
             tracking.rest.optical(d);
+            var nearby=tracking.rapid.foreground;
             if(d!=null)directSolved++;
             directSkipped+=r.skipped();
             SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
                 "skipped",r.skipped(),"failed",r.failed(),"early",r.early(),"ageNs",now-r.time(),"usable",d!=null,
+                "biasMps2",nearby.horizontalBias(),"quietSeconds",nearby.calibratedSeconds(),
+                "blindNs",nearby.blindNs<0?null:nearby.blindNs,"driftLimited",nearby.driftLimited,"directionOnly",nearby.direction,
                 "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
                 "heightRatio",d==null?null:d.ratio(),"samples",d==null?0:d.samples(),
                 "bins",d==null?0:d.bins(),"correlation",d==null?null:d.correlation(),
@@ -469,9 +484,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             var measurement=tracking.poll(now);
             if(measurement!=null){
-                if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
+                if(tracking.contact.recovered||tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
                 if(tracking.bridging)lastLift=now;
-                if(tracking.revisited||tracking.protectedReturn||measurement.anchor()!=null&&measurement.anchor().seed())
+                if(tracking.contact.recovered||tracking.revisited||tracking.protectedReturn||measurement.anchor()!=null&&measurement.anchor().seed())
                     assist.reset();
                 if(tracking.sampledPose!=null){
                     double trust=tracking.accepted?Math.min(.98,.44+tracking.fusion.inliers()*.026):0;
@@ -492,7 +507,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "ageNs",time-rapid.end(),"historyNs",gap.history(),"samples",gap.samples(),
                 "advanceM",gap.displacement(),"riseM",gap.rise(),"quality",rapid.quality());
             if(distinct&&rapidFrame)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
-                "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
+                "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),"filtered",rapid.filtered(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
             var camera=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
             var rawBasis=pose.deviceToEnu();
@@ -640,6 +655,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             var fitPatch=sample.fit();
             SessionLog.event("lite.contact","captureNs",sample.time(),"referenceNs",contact.referenceTime(),
                 "costNs",sample.blurred()?null:sample.costNs(),"decision",contact.decision,"pixels",sample.blurred()?null:sample.pixels(),
+                "searched",sample.searched(),"broad",sample.broad(),"grain",sample.broad()?sample.grain():null,
+                "agreements",contact.agreements,"recovered",contact.recovered,
                 "keyOffsetM",contact.keyOffset,"keyRatio",contact.keyRatio,
                 "contrast",sample.blurred()?null:sample.contrast(),"support",fitPatch==null?null:fitPatch.support(),
                 "margin",fitPatch==null?null:fitPatch.margin(),"scale",fitPatch==null?null:fitPatch.scale(),

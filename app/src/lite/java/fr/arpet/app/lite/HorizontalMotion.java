@@ -28,9 +28,12 @@ final class HorizontalMotion {
     }
     synchronized void clearSamples(){count=index=0;}
     synchronized Impulse integrate(long a,long b){
-        var x=AxisIntegral.between(times,east,index,count,0,a,b);
+        return b-a<35*MS?null:shortMotion(a,b);
+    }
+    synchronized Impulse shortMotion(long a,long b){
+        var x=AxisIntegral.interval(times,east,index,count,0,a,b);
         if(x==null)return null;
-        var z=AxisIntegral.between(times,south,index,count,0,a,b);
+        var z=AxisIntegral.interval(times,south,index,count,0,a,b);
         return z==null?null:new Impulse(new Vec2(x.dv(),z.dv()),new Vec2(x.distance(),z.distance()));
     }
     void reset(){anchor=-1;mean=speed=ZERO;confidence=0;inertial=false;}

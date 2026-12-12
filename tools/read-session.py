@@ -186,7 +186,7 @@ class Mode:
         self.geometry = Counter()
         self.metrics = defaultdict(lambda: array("d"))
         self.peaks = {}
-        self.draw = self.previous = None
+        self.draw = self.previous = self.last_accel = None
         self.periods = defaultdict(list)
         self.t = 0
 
@@ -294,6 +294,24 @@ class Mode:
         elif name in ("lite.anchor", "lite.reset", "lite.stream", "lite.movement") or (
                 name == "simulation.control" and d.get("action") in ("preview", "reset", "overview")):
             self.previous = None
+            if name in ("lite.reset", "lite.stream"):
+                self.last_accel = None
+        elif name == "lite.accel":
+            sample, received = d.get("sensorNs"), d.get("receivedNs")
+            if finite(sample) and sample > 0:
+                if finite(received) and received >= sample:
+                    self.add("Retard accéléromètre (ms)", received-sample, 1e-6)
+                if self.last_accel is not None and sample > self.last_accel:
+                    spacing = sample-self.last_accel
+                    self.add("Intervalle accéléromètre (ms)", spacing, 1e-6)
+                    if spacing > 55_000_000:
+                        self.states["intervalles inertiels trop longs"] += 1
+                self.last_accel = sample
+            if all(finite(d.get(k)) for k in ("eastMs2", "southMs2", "verticalMs2")):
+                self.add("Accélération horizontale (m/s²)", math.hypot(d["eastMs2"], d["southMs2"]))
+                self.add("Verticale avec gravité (m/s²)", d["verticalMs2"])
+            else:
+                self.states["mesures sans projection inertielle"] += 1
         elif name == "lite.spawn":
             if d.get("placed"):
                 self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
@@ -427,13 +445,21 @@ class Mode:
                     self.add("Origine de zone XZ (cm)", math.hypot(*d["keyOffsetM"]), 100)
                 if finite(d.get("keyRatio")):
                     self.add("Écart d’échelle initial (%)", abs(d["keyRatio"]-1), 100)
-            if decision in ("aligned", "corrected"):
+            if d.get("searched"):
+                self.states["recherches élargies"] += 1
+            if d.get("broad"):
+                self.states["zones retrouvées candidates"] += 1
+                self.add("Accord du grain", d.get("grain"))
+                self.add("Confirmations élargies", d.get("agreements"))
+            if decision == "recovered":
+                self.states["appuis retrouvés après dérive"] += 1
+            if decision in ("aligned", "corrected", "recovered"):
                 self.states["appuis reconnus"] += 1
                 if vector(d.get("gapM"), 2):
                     self.add("Écart de zone XZ (cm)", math.hypot(*d["gapM"]), 100)
                 if finite(d.get("riseGapM")):
                     self.add("Écart de zone Y (cm)", abs(d["riseGapM"]), 100)
-            if decision == "corrected":
+            if decision in ("corrected", "recovered"):
                 self.states["appuis corrigés"] += 1
                 if vector(d.get("appliedM"), 2):
                     self.add("Correction de zone XZ (cm)", math.hypot(*d["appliedM"]), 100)
@@ -553,6 +579,33 @@ class Mode:
             self.add("Âge paire rapide (ms)", d.get("ageNs"), 1e-6)
             self.add("Corrélation directe", d.get("correlation"))
             self.add("Dispersion directe", d.get("spread"))
+            self.add("Temps calme cumulé (s)", d.get("quietSeconds"))
+            if vector(d.get("biasMps2"), 2):
+                self.add("Biais horizontal estimé (m/s²)", math.hypot(*d["biasMps2"]))
+            if finite(d.get("blindNs")):
+                self.add("Depuis le dernier appui visuel (ms)", d["blindNs"], 1e-6)
+            if d.get("directionOnly"):
+                self.states["confirmations de direction seule"] += 1
+            if d.get("driftLimited"):
+                self.states["relais interrompus par limite inertielle"] += 1
+        elif name == "lite.foregroundMotion":
+            kind = {"plane": "paires sur une surface surélevée", "blend": "paires pondérées",
+                    "inertia": "paires remplacées par inertie"}.get(str(d.get("source")))
+            if kind:
+                self.states[kind] += 1
+            self.add("Désaccord de vitesse (m/s)", d.get("mismatchMps"))
+            self.add("Seuil de vitesse (m/s)", d.get("thresholdMps"))
+            self.add("Âge du dernier accord (ms)", d.get("ageNs"), 1e-6)
+            self.add("Gravité du relais (m/s²)", d.get("gravityMps2"))
+            self.add("Distance au plan estimée (cm)", d.get("clearanceM"), 100)
+            if finite(d.get("scaleM")):
+                self.states["estimations d’échelle par mouvement"] += 1
+                self.add("Distance par le mouvement (cm)", d["scaleM"], 100)
+                self.add("Résidu de vitesse (m/s)", d.get("residualMps"))
+                self.add("Durée mesure d’échelle (ms)", d.get("spanNs"), 1e-6)
+                self.add("Accord des vitesses", d.get("correlation"))
+                if d.get("scaleUsed"):
+                    self.states["échelles utilisées"] += 1
         elif name == "lite.rapidGap":
             self.states["relais inertiels courts"] += 1
             self.add("Temps sans paire (ms)", d.get("ageNs"), 1e-6)
@@ -564,6 +617,9 @@ class Mode:
         elif name == "lite.rapid":
             self.states["images avec suivi rapide"] += 1
             self.add("Paires enchaînées", d.get("links"))
+            if finite(d.get("filtered")) and d["filtered"] > 0:
+                self.states["images sous contrôle inertiel"] += 1
+                self.add("Paires filtrées dans la chaîne", d["filtered"])
             self.add("Avance rapide (ms)", d.get("ageNs"), 1e-6)
             self.add("Qualité rapide", d.get("quality"))
         elif name == "lite.remoteRequest":

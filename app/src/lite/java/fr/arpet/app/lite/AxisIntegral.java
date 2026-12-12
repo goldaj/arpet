@@ -5,7 +5,14 @@ package fr.arpet.app.lite;
 record AxisIntegral(double dv,double distance,double gravity,double peak){
     private static final long MS=1_000_000L;
     static AxisIntegral between(long[] times,double[] values,int index,int count,double gravity,long from,long to){
-        if(from<=0||to-from<35*MS||to-from>1050*MS||count<3)return null;
+        if(to-from<35*MS)return null;
+        return interval(times,values,index,count,gravity,from,to);
+    }
+    // Camera-to-camera intervals at 30 or 60 Hz can be shorter than
+    // the minimum baseline for trajectory estimates. They too require
+    // bracketing real samples and the same gap and shock checks.
+    static AxisIntegral interval(long[] times,double[] values,int index,int count,double gravity,long from,long to){
+        if(from<=0||to-from<8*MS||to-from>1050*MS||count<3)return null;
         long previous=-1;
         double a=0,velocity=0,distance=0,peak=0;
         for(int i=0;i<count;i++){

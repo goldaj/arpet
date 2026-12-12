@@ -8,11 +8,11 @@ import java.util.ArrayDeque;
  * displacements are replayed. A discontinuity must start a new chain. */
 final class RapidTrack {
     private static final long MS=1_000_000L;
-    private static final long LIMIT=1650*MS,LEAD=68*MS;
+    private static final long LIMIT=1650*MS,EXTEND=3480*MS,LEAD=68*MS;
     private static final Vec2 ZERO=new Vec2(0,0);
-    record Estimate(LivePoseFusion.Pose pose,long origin,long end,int links,double quality,Gap gap){
+    record Estimate(LivePoseFusion.Pose pose,long origin,long end,int links,double quality,Gap gap,int filtered){
         Estimate(LivePoseFusion.Pose pose,long origin,long end,int links,double quality){
-            this(pose,origin,end,links,quality,null);
+            this(pose,origin,end,links,quality,null,0);
         }
     }
     /** A local comparison has no authority to close a loop. A repeated
@@ -21,7 +21,7 @@ final class RapidTrack {
      * Independently confirmed returns have their own acceptance rules. */
     record Comparison(double horizontal,double vertical,double tolerance,boolean reference,boolean conflict){}
     static Comparison compare(Estimate chain,AnchoredPose.Pose candidate,long time,boolean reference){
-        if(chain==null||chain.gap()!=null||candidate==null||chain.links()<2||chain.end()!=time||chain.origin()>=time||
+        if(chain==null||chain.gap()!=null||chain.filtered()>0||candidate==null||chain.links()<2||chain.end()!=time||chain.origin()>=time||
                 time-chain.origin()>(reference?1050:465)*MS||chain.quality()<.88)return null;
         double horizontal=candidate.horizontal().distance(chain.pose().horizontal());
         double vertical=Math.abs(candidate.height()-chain.pose().height());
@@ -32,26 +32,45 @@ final class RapidTrack {
         boolean conflict=horizontal>tolerance||(!reference&&vertical>tolerance);
         return new Comparison(horizontal,vertical,tolerance,reference,conflict);
     }
-    private final ArrayDeque<DirectFloor.Delta> recent=new ArrayDeque<>(64);
+    // Never report a motion constrained by inertia as a raw optical
+    // pair. Specifically, it cannot veto an independently matched view
+    // or serve as the velocity source for a second extrapolation.
+    private record Link(long from,long time,Vec2 motion,double ratio,DirectFloor.Delta raw,boolean filtered){}
+    final ForegroundMotion foreground=new ForegroundMotion();
+    private final ArrayDeque<Link> recent=new ArrayDeque<>(64);
     private LivePoseFusion.Pose base;
     private long anchor=-1;
-    private long observed=-1;
-    void reset(){base=null;observed=anchor=-1;recent.clear();}
-    void add(long time,DirectFloor.Delta d){
+    private long observed=-1,raised=-1;
+    void reset(){foreground.reset();base=null;raised=observed=anchor=-1;recent.clear();}
+    void add(long time,DirectFloor.Delta d){add(time,d,null);}
+    void add(long time,DirectFloor.Delta d,ForegroundMotion.Step step){
         if(time<=observed)return;
         observed=time;
-        if(d==null||d.time()!=time||d.from()>=time||d.motion()==null||!(d.ratio()>0))return;
-        while(!recent.isEmpty()&&(recent.size()>=64||time-recent.peekFirst().time()>LIMIT+200*MS))
+        if(step==null&&(d==null||d.time()!=time||d.from()>=time||d.motion()==null||!(d.ratio()>0)))return;
+        if(step!=null&&step.source().equals("plane"))raised=time;
+        while(!recent.isEmpty()&&(recent.size()>=130||time-recent.peekFirst().time()>EXTEND+200*MS))
             recent.removeFirst();
-        recent.addLast(d);
+        if(step!=null)recent.addLast(new Link(step.from(),time,step.motion(),step.ratio(),step.source().equals("blend")?d:null,true));
+        else recent.addLast(new Link(d.from(),time,d.motion(),d.ratio(),d,false));
     }
     void anchor(long time,LivePoseFusion.Pose pose){
         if(time<=anchor||pose==null)return;
         anchor=time;base=pose;
     }
     Estimate estimate(long time,boolean forecast){
-        if(base==null||anchor>=time||time-anchor>LIMIT||recent.isEmpty())return null;
-        return estimate(anchor,base,time,forecast);
+        if(base==null||anchor>=time||recent.isEmpty())return null;
+        // Extend only while a nearer layer was independently supported
+        // after the anchor. Missing images alone never raise this limit.
+        if(time-anchor>LIMIT&&(time-raised>1890*MS||raised<=anchor||time-anchor>EXTEND))return null;
+        return estimate(anchor,base,time,forecast,false);
+    }
+    // When the two sensors already agree, a light blend improves display
+    // but should not erase a separate optical check against jumps across
+    // repeated patterns. Rebuild that check from the original pairs only.
+    Estimate opticalCheck(long time,Estimate chain){
+        if(chain==null||chain.filtered()==0)return chain;
+        if(base==null||anchor>=time||time-anchor>1050*MS)return null;
+        return estimate(anchor,base,time,false,true);
     }
     record Gap(Vec2 displacement,double rise,long history,int samples){}
     // Only the display can ask for this bridge. It cannot provide an
@@ -64,7 +83,7 @@ final class RapidTrack {
         long at=last.time(),missing=time-at;
         if(at<anchor||missing<35*MS||missing>170*MS)return null;
         var endpoint=at==anchor?new Estimate(base,anchor,at,0,1):estimate(at,false);
-        if(endpoint==null||endpoint.quality()<.78)return null;
+        if(endpoint==null||endpoint.quality()<.78||endpoint.filtered()>0)return null;
         // Reconstruct metric displacements backwards from the last known
         // height. The last interval can start before a delayed rebase.
         double height=endpoint.pose().height(),older=height;
@@ -75,7 +94,8 @@ final class RapidTrack {
         double lastRise=0;
         var it=recent.descendingIterator();
         while(it.hasNext()&&at-from<98*MS){
-            var d=it.next();
+            var d=it.next().raw();
+            if(d==null)return null;
             if(d.time()!=from||at-d.from()>184*MS||d.time()-d.from()>91*MS||
                     d.time()-d.from()<8*MS||d.bins()<8||d.samples()<156||
                     d.correlation()<.84||d.error()>.94||d.ratio()<.83||d.ratio()>1.20)return null;
@@ -111,12 +131,12 @@ final class RapidTrack {
                 v.x()*advance.x()+v.z()*advance.z()+vy*rise<0)return null;
         if(length>.18){advance=advance.times(.18/length);rise*=.18/length;}
         var p=new LivePoseFusion.Pose(endpoint.pose().horizontal().plus(advance),height+rise);
-        return new Estimate(p,anchor,at,endpoint.links(),endpoint.quality(),new Gap(advance,rise,at-from,n));
+        return new Estimate(p,anchor,at,endpoint.links(),endpoint.quality(),new Gap(advance,rise,at-from,n),0);
     }
-    private Estimate estimate(long start,LivePoseFusion.Pose pose,long time,boolean forecast){
+    private Estimate estimate(long start,LivePoseFusion.Pose pose,long time,boolean forecast,boolean rawOnly){
         long at=start;
         double score=0,vy=0;
-        int n=0;
+        int n=0,filtered=0;
         Vec2 velocity=null;
         for(var d:recent){
             if(d.time()<=at)continue;
@@ -127,15 +147,22 @@ final class RapidTrack {
             // An intermediate endpoint may lie inside a sample skipped by the
             // worker. Interpolate translation, accounting for the new height.
             double from=(at-d.from())*1e-9/dt;
-            double h=pose.height()/(1+(d.ratio()-1)*from);
-            double dh=(d.ratio()-1)*h;
-            Vec2 delta=d.motion().times(h);
+            var raw=d.raw();
+            if(rawOnly&&(raw==null||raw.from()!=d.from()||raw.time()!=d.time()))return null;
+            double growth=(rawOnly?raw.ratio():d.ratio())-1;
+            double h=pose.height()/(1+growth*from);
+            double dh=growth*h;
+            Vec2 delta=(rawOnly?raw.motion():d.motion()).times(h);
             if(Math.abs(dh)>.007+1.68*dt||delta.length()>.010+2.55*dt)return null;
             var p=pose.horizontal().plus(delta.times(part));
             pose=new LivePoseFusion.Pose(p,pose.height()+dh*part);
             if(!(pose.height()>=.40&&pose.height()<=2.40))return null;
-            double quality=d.correlation()*Math.min(1,d.bins()*.11)*Math.min(1,d.samples()/180.);
-            if(quality<.44||d.error()>1.03)return null;
+            double quality;
+            if(d.filtered()&&!rawOnly){filtered++;quality=.80;}
+            else{
+                quality=raw.correlation()*Math.min(1,raw.bins()*.11)*Math.min(1,raw.samples()/180.);
+                if(quality<.44||raw.error()>1.03)return null;
+            }
             double rate=n==0?1:.73;
             velocity=velocity==null?delta.times(1/dt):velocity.times(1-rate).plus(delta.times(rate/dt));
             vy=vy*(1-rate)+rate*dh/dt;
@@ -153,6 +180,6 @@ final class RapidTrack {
             pose=new LivePoseFusion.Pose(pose.horizontal().plus(velocity.times(lead)),pose.height()+vy*lead);
         }
         if(!(pose.height()>=.40&&pose.height()<=2.40))return null;
-        return new Estimate(pose,start,at,n,quality);
+        return new Estimate(pose,start,at,n,quality,null,filtered);
     }
 }

@@ -2,32 +2,45 @@ package fr.arpet.app.lite;
 import fr.arpet.core.Vec2;
 import java.util.function.LongSupplier;
 
-/** GL owns the reference and the two-observation check. A worker only
+/** GL owns the reference and confirmation across exposures. A worker only
  * receives an immutable request and its own scratch space. A placement
  * never resets the scene pose, network, or local camera history. */
 final class GroundContact {
     private static final long MS=1_000_000L;
     private static final Vec2 ZERO=new Vec2(0,0);
-    record Request(long generation,Vec2 target,ContactPatch reference){
+    record Request(long generation,Vec2 target,ContactPatch reference,boolean search){
         Observation measure(GroundFlow.Frame frame,LivePoseFusion.Pose pose,ContactPatch.Scratch scratch){
             return measure(frame,pose,scratch,System::nanoTime);
         }
         Observation measure(GroundFlow.Frame frame,LivePoseFusion.Pose pose,ContactPatch.Scratch scratch,
                             LongSupplier clock){
             if(reference==null&&frame.blurred())
-                return new Observation(generation,frame.time(),0,0,0,null,null,true);
+                return new Observation(generation,frame.time(),0,0,0,null,null,true,false,Double.NaN);
             long start=clock.getAsLong();
             // The one retained grid owns its pixels. The transient grid
             // may use scratch because only its scalar results leave here.
             float[] storage=reference==null?new float[ContactPatch.N*ContactPatch.N]:scratch.current;
             var grid=new ContactPatch(target,frame,pose,storage);
             var fit=reference==null?null:reference.fit(grid,scratch);
+            boolean wider=search&&reference!=null&&!frame.blurred()&&
+                (fit==null||fit.support()<.76||fit.margin()<.08);
+            double grain=Double.NaN;
+            if(wider){
+                if(scratch.wide==null)scratch.wide=new ContactSearch();
+                var result=scratch.wide.find(reference,frame,pose);
+                if(result!=null){fit=result.fit();grain=result.texture();}
+            }
             return new Observation(generation,frame.time(),clock.getAsLong()-start,grid.valid,grid.contrast,
-                reference==null&&grid.usable?grid:null,fit,false);
+                reference==null&&grid.usable?grid:null,fit,false,wider,grain);
         }
     }
     record Observation(long generation,long time,long costNs,int pixels,double contrast,
-                       ContactPatch candidate,ContactPatch.Fit fit,boolean blurred){}
+                       ContactPatch candidate,ContactPatch.Fit fit,boolean blurred,boolean searched,double grain){
+        boolean broad(){return Double.isFinite(grain);}
+    }
+    private long searchAt=-1;
+    int agreements;
+    boolean recovered;
     private long generation,checked=-1,last=-1,ready=-1,confirmedAt=-1;
     private ContactPatch reference;
     private Vec2 target,previous;
@@ -48,16 +61,20 @@ final class GroundContact {
         interrupt();
     }
     void interrupt(){
-        previous=null;checked=ready=confirmedAt=-1;lastRise=0;
+        previous=null;checked=ready=confirmedAt=searchAt=-1;lastRise=0;agreements=0;
         clear();
     }
     void clear(){
-        observation=null;decision="none";
+        observation=null;decision="none";recovered=false;
         gap=null;applied=ZERO;rise=appliedRise=0;
     }
     Request request(long time,boolean resting){
         if(target==null||time<ready||resting&&reference!=null)return null;
-        return new Request(generation,target,reference);
+        boolean search=reference!=null&&time>=searchAt&&time-reference.time>350*MS&&time-confirmedAt>400*MS;
+        // Reserve the attempt now. A missing or late worker result
+        // cannot otherwise enforce a cooldown on a slow device.
+        if(search)searchAt=time+365*MS;
+        return new Request(generation,target,reference,search);
     }
     boolean adjusted(){
         return Math.abs(appliedRise)>.012||applied.length()>.020;
@@ -70,6 +87,7 @@ final class GroundContact {
         observation=sample;last=time;
         // A slow device gets more time between attempts. No waiting on GL.
         ready=time+Math.min(320*MS,Math.max(0,sample.costNs()-8*MS)*12);
+        if(sample.searched())searchAt=time+(sample.broad()?150:365)*MS;
         if(reference==null){
             if(sample.blurred()){decision="blur";return base;}
             if(measured&&sample.candidate()!=null&&sample.candidate().target.equals(target)){
@@ -87,9 +105,11 @@ final class GroundContact {
             return base;
         }
         var fit=sample.fit();
-        if(fit==null||fit.key()!=reference.time||fit.support()<.76||fit.margin()<.08){
+        if(fit==null||fit.key()!=reference.time||!sample.broad()&&(fit.support()<.76||fit.margin()<.08)){
             decision=fit==null?"absent":"ambiguous";
-            previous=null;
+            if(agreements==0||sample.searched()||time-checked>530*MS){
+                previous=null;agreements=0;
+            }
             return base;
         }
         // The fit was measured before the full registration arrived.
@@ -99,6 +119,9 @@ final class GroundContact {
         var ray=target.minus(prior.horizontal()).plus(shift).times(1/prior.height());
         gap=target.minus(base.horizontal()).minus(ray.times(base.height()));
         rise=prior.height()/(fit.scale()*keyRatio)-base.height();
+        if(sample.broad())return distant(time,base,ray,measured,hold);
+        if(agreements>0)previous=null;
+        agreements=0;
         if(!Double.isFinite(rise+gap.length())||Math.abs(rise)>.16||gap.length()>.13){
             decision="conflict";previous=null;
             return base;
@@ -124,5 +147,33 @@ final class GroundContact {
         }
         decision="corrected";
         return new AnchoredPose.Pose(base.horizontal().plus(applied),h);
+    }
+    /** Demand several independent exposures before moving the camera
+     * reference. The scene and the virtual point stay in the same world.
+     * A successful pose will be approached gradually by the display. */
+    private AnchoredPose.Pose distant(long time,AnchoredPose.Pose base,Vec2 ray,boolean measured,boolean hold){
+        double height=base.height()+rise;
+        var offset=gap.minus(ray.times(rise));
+        double length=offset.length();
+        if(!(height>=.40&&height<=2.40&&Math.abs(rise)<=.40&&length<=1.90)){
+            decision="conflict";previous=null;agreements=0;return base;
+        }
+        if(!measured||hold){
+            decision="hold";previous=null;agreements=0;return base;
+        }
+        boolean agree=agreements>0&&previous!=null&&time-checked>=75*MS&&time-checked<=530*MS
+            &&previous.distance(offset)<.079&&Math.abs(rise-lastRise)<.064;
+        agreements=agree?agreements+1:1;
+        previous=offset;lastRise=rise;checked=time;
+        int required=length>.68||Math.abs(rise)>.26?4:length>.16||Math.abs(rise)>.12?3:2;
+        if(agreements<required){decision="searching";return base;}
+        confirmedAt=time;
+        previous=null;
+        // A wide search trades precision for coverage. A tiny match
+        // does not warrant re-learning all local pairs or touching the
+        // inertial calibration. Let the fine contact solver finish.
+        if(length<.070&&Math.abs(rise)<.055){decision="aligned";return base;}
+        applied=offset;appliedRise=rise;recovered=true;decision="recovered";
+        return new AnchoredPose.Pose(base.horizontal().plus(offset),height);
     }
 }

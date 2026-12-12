@@ -129,6 +129,18 @@ final class LivePoseFusion {
             targetHeight=corrected.height();bridgedHeight=Double.NaN;
         }else if(!accepted&&time>lastCapture)bridgeHeight(corrected.height());
     }
+    double height(){return height;}
+
+    // Called after floor() changed the accepted pose at the same instant.
+    // The correction carries no velocity and cannot pay a future stride.
+    void settle(long now){
+        double seconds=.28+Math.max(target.distance(position)/1.35,Math.abs(height-targetHeight));
+        smoothingUntil=now+(long)(Math.min(1.75,seconds)*1e9);
+        motion.reset();continued=false;tentative=null;
+        strideDirection=null;directionTime=-1;projection=null;
+        velocity=ZERO;verticalVelocity=predictionWeight=0;
+    }
+
     /** A loop closure has already passed independent image consistency checks.
      * It corrects accumulated error rather than providing a walking velocity. */
     boolean observeRevisit(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual){

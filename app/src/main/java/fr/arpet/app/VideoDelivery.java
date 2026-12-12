@@ -48,6 +48,7 @@ final class VideoDelivery {
         queue.addLast(clip);
         ScreenRecording.presentVideo();
     }
+    boolean selecting(){return !closed&&picking!=0;}
     void save(Bundle state){
         state.putInt("picker",picking);
         if(picking!=0&&selected!=null){
@@ -149,9 +150,13 @@ final class VideoDelivery {
         if(previous!=null)intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse(previous));
         selected=clip;
         picking=tree?FOLDER:SINGLE;
-        try{host.startActivityForResult(intent,picking);}
+        try{
+            host.startActivityForResult(intent,picking);
+            SessionLog.event("video.delivery","stage",tree?"folder_picker":"file_picker",
+                "paired",clip!=null&&clip.paired());
+        }
         catch(RuntimeException missing){
-            picking=0;
+            picking=0;selected=null;
             notice(activity(),"Sélecteur indisponible. La vidéo reste sur le téléphone.");
             if(clip!=null)offer(clip);
         }
@@ -249,7 +254,9 @@ final class VideoDelivery {
                     "file",clip.name,"bytes",clip.bytes,"journalBytes",clip.logBytes,"tree",tree,"auto",auto,"error",error);
                 if(error==null){
                     if(!tree)prefs(app).edit().putString("previous",destination.toString()).apply();
-                    notice(app,clip.paired()?"Vidéo et journal copiés. Vérifie la synchronisation dans Drive.":"Vidéo seule copiée.");
+                    if(!clip.paired())notice(app,"Vidéo seule copiée.");
+                    else if(tree)notice(app,"Vidéo et journal copiés dans le dossier choisi.");
+                    else notice(app,"ZIP enregistré avec la vidéo et le journal.");
                 }else{
                     if(tree)prefs(app).edit().putBoolean("autoPair",false).apply();
                     notice(app,"Échec de copie. Originaux conservés. Réessaie dans Vidéos, journaux et Drive.");

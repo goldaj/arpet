@@ -89,6 +89,21 @@ class SessionVersionTest(unittest.TestCase):
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 
+    def test_foreground_and_wide_recovery(self):
+        text = self.report(self.first+member(
+            event(2, "lite.contact", {"decision": "recovered", "searched": True, "broad": True,
+                                       "grain": .75, "agreements": 3, "appliedM": [.21, -.17]}),
+            event(3, "lite.foregroundMotion", {"source": "plane", "scaleM": .63, "mismatchMps": .5,
+                                               "scaleUsed": True, "clearanceM": .72, "gravityMps2": 9.81}),
+            event(4, "lite.foregroundMotion", {"source": "PRIVATE_LABEL"}),
+            event(5, "lite.rapid", {"filtered": 2, "links": 5}),
+            event(6, "session.end", {})))
+        self.assertNotIn("PRIVATE_LABEL", text)
+        for label in ("appuis retrouvés après dérive ×1", "recherches élargies ×1", "Accord du grain",
+                      "appuis corrigés ×1", "paires sur une surface surélevée ×1", "échelles utilisées ×1",
+                      "images sous contrôle inertiel ×1", "Distance au plan estimée (cm)", "Désaccord de vitesse"):
+            self.assertIn(label, text)
+
     def test_scan_compensation_on_distinct_frames(self):
         image = {"scan": True, "scanNs": 15000000, "scanXY": .01, "scanXZ": .002, "scanYZ": 0}
         text = self.report(self.first+member(
@@ -185,6 +200,23 @@ class SessionVersionTest(unittest.TestCase):
         for label in ("Vitesse VPS", "Part VPS encore utile", "réponses VPS sous le seuil de bruit ×1",
                       "poses déjà recalées localement ×1", "calculs lancés avant le rendu ×1"):
             self.assertIn(label, text)
+
+    def test_accel_stream_and_foreground_limits(self):
+        text = self.report(self.first+member(
+            event(2, "lite.accel", {"sensorNs": 10000000, "receivedNs": 12000000,
+                                    "eastMs2": .079, "southMs2": -.023, "verticalMs2": 9.883}),
+            event(3, "lite.accel", {"sensorNs": 66000000, "receivedNs": 87000000}),
+            event(4, "lite.stream", {}),
+            event(5, "lite.accel", {"sensorNs": 166000000, "receivedNs": 193000000}),
+            event(6, "lite.direct", {"usable": False, "biasMps2": [.05, -.031], "quietSeconds": .31,
+                                     "driftLimited": True, "directionOnly": True, "blindNs": 495000000}),
+            event(7, "lite.frame", {"free": False}, frame=1),
+            event(8, "session.end", {})))
+        for k in ("Retard accéléromètre", "Accélération horizontale", "intervalles inertiels trop longs ×1",
+                  "mesures sans projection inertielle ×2", "Biais horizontal estimé", "Temps calme cumulé",
+                  "relais interrompus par limite inertielle ×1", "Depuis le dernier appui visuel",
+                  "confirmations de direction seule"):
+            self.assertIn(k, text)
 
     def test_idle_and_rapid_do_not_inflate_outages(self):
         state = {"active": True, "visual": True, "fresh": False}

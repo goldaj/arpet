@@ -34,6 +34,11 @@ public final class ScreenRecording extends Fragment {
     private Intent grant;
     private final VideoDelivery delivery=new VideoDelivery(this);
 
+    static boolean selectingDestination(Activity activity){
+        if(activity.isFinishing()||activity.isDestroyed())return false;
+        Fragment control=activity.getFragmentManager().findFragmentByTag(TAG);
+        return control instanceof ScreenRecording screen&&screen.delivery.selecting();
+    }
     static void videoSettings(Activity activity){
         ScreenRecording control=(ScreenRecording)activity.getFragmentManager().findFragmentByTag(TAG);
         if(control!=null&&foreground()&&front.get()==control){
