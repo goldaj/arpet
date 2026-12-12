@@ -1,0 +1,112 @@
+package fr.arpet.app.lite;
+
+import android.graphics.ImageFormat;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.util.Size;
+import fr.arpet.app.SessionLog;
+import fr.arpet.app.render.VisualFrameReader;
+import java.util.ArrayDeque;
+
+/** Separate latest-image path. No YUV callback or CPU copy on GL or UI.
+ * Buffer lookup always matches the camera timestamp. GLES is a fallback. */
+final class CameraLuma {
+    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean){}
+    private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){}
+    private volatile View view;
+    private volatile ImageReader reader;
+    private HandlerThread thread;
+    private final ArrayDeque<Sample> recent=new ArrayDeque<>(6);
+    private volatile long last;
+    void configure(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){
+        var old=view;
+        if(old==null||old.stream!=stream||!old.crop.equals(crop)||!old.optics.equals(optics)){
+            synchronized(recent){
+                recent.clear();last=0;
+                view=new View(optics,crop,stream);
+            }
+        }
+    }
+    void disable(){
+        synchronized(recent){recent.clear();view=null;last=0;}
+    }
+    Sample exact(long timestamp){
+        synchronized(recent){
+            for(var frame:recent)if(frame.stamp==timestamp)return frame;
+        }
+        return null;
+    }
+    boolean recent(long now){return last>0&&now-last<190_000_000L;}
+    static Size select(Size preview,Size[] choices){
+        if(choices==null)return null;
+        Size best=null;
+        double ratio=preview.getWidth()/(double)preview.getHeight(),score=Double.MAX_VALUE;
+        for(var s:choices){
+            int w=s.getWidth(),h=s.getHeight();
+            double a=w/(double)h;
+            // Never upsample an unavailable portion of the preview.
+            if(w<320||h<180||w>1280||h>720||w>preview.getWidth()||h>preview.getHeight()
+                    ||a>ratio+.01||a<1.28)continue;
+            double distance=Math.abs(Math.log(w/640.))+.16*Math.abs(a-ratio);
+            if(distance<score){score=distance;best=s;}
+        }
+        return best;
+    }
+    android.view.Surface open(Size size){
+        close();
+        var source=ImageReader.newInstance(size.getWidth(),size.getHeight(),ImageFormat.YUV_420_888,3);
+        reader=source;
+        thread=new HandlerThread("ARPet-luma");
+        thread.start();
+        source.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener(){
+            private PlaneSampler sampler;
+            private View layout;
+            private int failures;
+            @Override public void onImageAvailable(ImageReader source){
+                if(source!=reader)return;
+                long start=SystemClock.elapsedRealtimeNanos();
+                try(Image image=source.acquireLatestImage()){
+                    View current=view;
+                    if(source!=reader||image==null||current==null||failures>=3)return;
+                    var plane=image.getPlanes()[0];
+                    int w=image.getWidth(),h=image.getHeight(),stride=plane.getRowStride(),step=plane.getPixelStride();
+                    if(layout!=current||sampler==null||!sampler.matches(w,h,stride,step)){
+                        sampler=new PlaneSampler(w,h,stride,step,current.optics,current.crop,
+                            VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT);
+                        layout=current;
+                    }
+                    var grey=sampler.read(plane.getBuffer());
+                    int light=0;
+                    for(int i=0;i<grey.length;i+=8)light+=grey[i]&255;
+                    long done=SystemClock.elapsedRealtimeNanos();
+                    var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length);
+                    synchronized(recent){
+                        if(source!=reader||view!=current)return;
+                        if(recent.size()==6)recent.removeFirst();
+                        recent.addLast(s);last=done;
+                    }
+                    failures=0;
+                    SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream);
+                }catch(RuntimeException failure){
+                    if(reader==source&&failures++<3)
+                        SessionLog.event("lite.lumaError","error",failure.getClass().getSimpleName());
+                }
+            }
+        },new Handler(thread.getLooper()));
+        SessionLog.event("lite.lumaOpen","width",size.getWidth(),"height",size.getHeight());
+        return source.getSurface();
+    }
+    void close(){
+        var old=reader;reader=null;
+        disable();
+        if(old!=null){
+            old.setOnImageAvailableListener(null,null);
+            // Do not invalidate an acquired buffer while its worker reads it.
+            if(thread==null||!thread.isAlive()||!new Handler(thread.getLooper()).post(old::close))old.close();
+        }
+        if(thread!=null){thread.quitSafely();thread=null;}
+    }
+}

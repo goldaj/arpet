@@ -27,6 +27,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private static final Vec2 ZERO=new Vec2(0,0);
     private final LitePoseSource poseSource;
     private final ExposureHistory exposures;
+    private final CameraLuma luma;
+    private long lastLuma;
+    private double sceneLuma=120;
     private final Consumer<SurfaceTexture> surfaceReady;
     private final Consumer<String> message;
     private final LiteWorld world=new LiteWorld(new Random());
@@ -75,9 +78,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         return Math.toDegrees(Math.atan2(Math.sin(yaw()-fixedYaw),Math.cos(yaw()-fixedYaw)));
     }
 
-    LiteRenderer(LitePoseSource poseSource,ExposureHistory exposures,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
+    LiteRenderer(LitePoseSource poseSource,ExposureHistory exposures,CameraLuma luma,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
         if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion);
-        this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
+        this.luma=luma;this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
     void optics(LiteGeometry.Optics optics){
         this.optics=optics;
@@ -92,6 +95,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void active(boolean value){
         active=value;
         assist.active(value);
+        if(!value)luma.disable();
         if(value){tracking.worker.start();tracking.scene.start();}
         else{displayed=null;tracking.worker.stop();tracking.scene.stop();}
     }
@@ -108,7 +112,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void diagnostics(boolean value){details=value;lastReport=0;}
     void cameraStreamRestarted(){
         SessionLog.event("lite.stream","next",stream+1,"worldPlaced",world.placed());
-        stream++;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
+        stream++;lastLuma=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
         if(preview!=null)preview.resetFrames();
@@ -136,7 +140,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
-        visualEnabled=value;assist.reset();
+        visualEnabled=value;assist.reset();if(!value)luma.disable();
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
@@ -218,20 +222,29 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void analyse(LitePoseSource.Estimate framePose,LiteGeometry.Crop crop,
                          LivePoseFusion.Pose camera,long capture,long now,long stamp){
         if(!visualEnabled||!tracking.worker.canCapture()||stamp==lastCameraTimestamp||
-            now<nextReaderAttempt||readFailures>=3||now-lastVisualTime<tracking.stats.interval())return;
+            now<nextReaderAttempt||readFailures>=3&&!luma.recent(now)||now-lastVisualTime<tracking.stats.interval())return;
+        var cpu=luma.exact(stamp);
+        // The GL callback and the Y plane may be delivered in either order.
+        // Allow one more draw, then use GLES if the two streams do not match.
+        if(cpu==null&&luma.recent(now)){
+            if(lastLuma==0)lastLuma=now;
+            if(now-lastLuma<330*MS)return;
+        }
+        if(cpu!=null)lastLuma=now;
         lastCameraTimestamp=stamp;lastVisualTime=now;
         try{
-            if(reader==null)reader=new VisualFrameReader();
+            if(cpu==null&&reader==null)reader=new VisualFrameReader();
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
-            byte[] grey=reader.capture(preview,crop);
+            byte[] grey=cpu==null?reader.capture(preview,crop):cpu.grey();
             long duration=SystemClock.elapsedRealtimeNanos()-now;
             tracking.stats.read(duration);
+            if(cpu!=null)sceneLuma+=.12*(cpu.mean()-sceneLuma);
             if(SessionLog.enabled()){
                 int n=grey.length,sum=0,square=0;
                 for(byte value:grey){int x=value&255;sum+=x;square+=x*x;}
                 double mean=sum/(double)n;
                 SessionLog.event("lite.read","captureNs",capture,"durationNs",duration,
-                    "mean",mean,"lumaStd",Math.sqrt(Math.max(0,square/(double)n-mean*mean)));
+                    "path",cpu==null?"gl":"camera","sourceNs",cpu==null?duration:cpu.duration(),"mean",mean,"lumaStd",Math.sqrt(Math.max(0,square/(double)n-mean*mean)));
             }
             readFailures=0;
             tracking.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
@@ -287,6 +300,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
+            if(visualEnabled)luma.configure(current,crop,stream);
             boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode.edges);
             // updateTexImage may block. The acquisition clock must be read
             // after it, otherwise a perfectly valid frame can look future-dated.

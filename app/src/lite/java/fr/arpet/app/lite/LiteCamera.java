@@ -24,12 +24,15 @@ import android.util.SizeF;
 import android.view.Surface;
 import java.util.Collections;
 
-/** Camera2 preview only. All camera lifecycle calls are serialized on the UI looper. */
+/** Camera2 preview with an optional low-resolution luminance stream. All camera lifecycle calls are serialized on the UI looper. */
 final class LiteCamera {
     interface Listener {
         void optics(LiteGeometry.Optics optics);
         void error(String message);
     }
+    final CameraLuma luma=new CameraLuma();
+    private boolean singleStream;
+    private int configurations;
     final ExposureHistory exposures=new ExposureHistory();
     private final Context context;
     private final CameraManager manager;
@@ -151,10 +154,31 @@ final class LiteCamera {
             return fallback;
         }
     }
+    void preferPreviewOnly(){singleStream=true;}
+    private void retryPreview(Choice choice,int token,Listener listener,String stage){
+        if(!running||token!=generation)return;
+        if(!singleStream){
+            singleStream=true;
+            SessionLog.event("lite.cameraFallback","stage",stage);
+            if(session!=null){session.close();session=null;}
+            luma.close();
+            configure(choice,token,listener);
+        }else fail("Configuration caméra refusée",listener);
+    }
     private void configure(Choice choice,int token,Listener listener){
+        int config=++configurations;
         try{
             CaptureRequest.Builder request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             request.addTarget(surface);
+            java.util.List<Surface> targets=Collections.singletonList(surface);
+            if(!singleStream){
+                var map=choice.characteristics().get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                var sz=map==null?null:CameraLuma.select(choice.size(),map.getOutputSizes(android.graphics.ImageFormat.YUV_420_888));
+                if(sz!=null){
+                    var extra=luma.open(sz);
+                    targets=java.util.Arrays.asList(surface,extra);request.addTarget(extra);
+                }else singleStream=true;
+            }
             int[] af=choice.characteristics().get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if(contains(af,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO))
                 request.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
@@ -168,9 +192,9 @@ final class LiteCamera {
             }
             CaptureRequest fallback=request.build();
             CaptureRequest floor=floorRequest(choice.characteristics(),request,fallback);
-            device.createCaptureSession(Collections.singletonList(surface),new CameraCaptureSession.StateCallback(){
+            device.createCaptureSession(targets,new CameraCaptureSession.StateCallback(){
                 @Override public void onConfigured(CameraCaptureSession s){
-                    if(token!=generation||!running){s.close();return;}
+                    if(config!=configurations||token!=generation||!running){s.close();return;}
                     session=s;
                     var callback=new CameraCaptureSession.CaptureCallback(){
                         private int consecutiveFailures;
@@ -180,13 +204,14 @@ final class LiteCamera {
                             auto=true;consecutiveFailures=0;
                             SessionLog.event("lite.cameraFallback","stage",reason);
                             try{s.setRepeatingRequest(fallback,this,handler);}
-                            catch(CameraAccessException|RuntimeException e){fail("Aperçu caméra indisponible",listener);}
+                            catch(CameraAccessException|RuntimeException e){retryPreview(choice,token,listener,"preview");}
                         }
                         private boolean currentSessionEnded(){return session!=s||!running;}
                         @Override public void onCaptureFailed(CameraCaptureSession current,CaptureRequest request,
                                 android.hardware.camera2.CaptureFailure failure){
                             if(token!=generation||current!=session||!running)return;
-                            if(++consecutiveFailures>=4)fallback("frames");
+                            if(++consecutiveFailures==4)fallback("frames");
+                            else if(consecutiveFailures>=8&&!singleStream)retryPreview(choice,token,listener,"streams");
                             SessionLog.event("lite.captureFailure","number",failure.getFrameNumber(),"reason",failure.getReason());
                         }
                         private float lastFocal;
@@ -221,21 +246,22 @@ final class LiteCamera {
                     try{s.setRepeatingRequest(floor,callback,handler);}
                     catch(CameraAccessException|RuntimeException e){
                         if(floor!=fallback)callback.fallback("submit");
-                        else fail("Aperçu caméra indisponible",listener);
+                        else retryPreview(choice,token,listener,"submit");
                     }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s){
-                    s.close();if(token==generation)fail("Configuration caméra refusée",listener);
+                    s.close();if(token==generation&&config==configurations)retryPreview(choice,token,listener,"configuration");
                 }
             },handler);
-        }catch(CameraAccessException|RuntimeException e){if(token==generation)fail("Configuration caméra impossible",listener);}
+        }catch(CameraAccessException|RuntimeException e){if(token==generation)retryPreview(choice,token,listener,"cpu-stream");}
     }
     private static boolean contains(int[] values,int target){if(values!=null)for(int v:values)if(v==target)return true;return false;}
     private void fail(String message,Listener listener){SessionLog.event("lite.cameraError","reason",message);stop();listener.optics(null);listener.error(message);}
     void stop(){
-        generation++;running=false;exposures.clear();
+        generation++;configurations++;running=false;exposures.clear();
         if(session!=null){session.close();session=null;}
         if(device!=null){device.close();device=null;}
+        luma.close();
         if(surface!=null){surface.release();surface=null;}
     }
 }
