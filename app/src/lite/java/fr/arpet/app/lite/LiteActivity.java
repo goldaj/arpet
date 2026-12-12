@@ -41,6 +41,7 @@ public final class LiteActivity extends Activity {
             ui.postDelayed(this,100);
         }
     };
+    private int guideMode=LiteGuides.EDGES;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
     private boolean movementAllowed=true,sessionCreated,details,expanded,showGuides;
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -106,20 +107,33 @@ public final class LiteActivity extends Activity {
         Button menu=headerAction(header,"Menu");
         fr.arpet.app.ScreenRecording.attach(this, header);
         menu.setOnClickListener(v->finish());
-        TextView key=label("",12);
-        key.setText(android.text.Html.fromHtml(
-            "<font color='#52FBA0'>● suivi</font> · <font color='#FF8580'>× rejet</font> · "+
-            "<font color='#74DDFF'>+ calcul</font> · <font color='#FFCE52'>○ appui</font> · "+
-            "<font color='#FF8CDC'>obstacle</font>",android.text.Html.FROM_HTML_MODE_COMPACT));
-        key.setVisibility(View.GONE);
-        top.addView(key);
+        LinearLayout filters=new LinearLayout(this);
+        filters.setOrientation(LinearLayout.HORIZONTAL);
+        top.addView(filters);
+        Button[] layers={headerAction(filters,"Contours"),headerAction(filters,"Tout"),headerAction(filters,"Calculs")};
+        filters.setVisibility(View.GONE);
+        TextView key=label("",11);
+        key.setVisibility(View.GONE);top.addView(key);
+        for(int i=0;i<layers.length;i++){
+            int choice=i;
+            var button=layers[i];
+            button.getLayoutParams().height=dp(40);
+            button.setOnClickListener(v->{
+                guideMode=choice;
+                selectLayer(layers,key);
+                surface.queueEvent(()->renderer.guides(true,choice));
+            });
+        }
+        selectLayer(layers,key);
         traces.setOnClickListener(v->{
             showGuides=!showGuides;boolean enabled=showGuides;
             ui.removeCallbacks(clock);
             if(enabled)clock.run();else title.setText("Lite");
             traces.setText(enabled?"Masquer":"Tracés");
             key.setVisibility(enabled?View.VISIBLE:View.GONE);
-            surface.queueEvent(()->renderer.guides(enabled));
+            filters.setVisibility(enabled?View.VISIBLE:View.GONE);
+            int choice=guideMode;
+            surface.queueEvent(()->renderer.guides(enabled,choice));
         });
         ScrollView messages=new ScrollView(this){
             @Override protected void onMeasure(int w,int h){
@@ -214,6 +228,22 @@ public final class LiteActivity extends Activity {
         });
         root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         setContentView(root);root.requestApplyInsets();
+    }
+    private void selectLayer(Button[] buttons,TextView key){
+        for(int i=0;i<buttons.length;i++){
+            boolean active=i==guideMode;
+            buttons[i].setSelected(active);
+            buttons[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(active?0xFF80D6C1:0xFF414B54));
+            buttons[i].setTextColor(active?0xFF102826:Color.WHITE);
+        }
+        String edges="<font color='#4DFFF0'>2D</font> · ● coins · 3D "+
+            "<font color='#96FF56'>verticale</font> / <font color='#FFAB57'>horizontale</font> / "+
+            "<font color='#E0B0FF'>oblique</font>";
+        String calc="<font color='#52FBA0'>● suivi</font> · <font color='#FF8580'>× rejet</font> · "+
+            "<font color='#74DDFF'>+ calcul</font> · <font color='#FFCE52'>○ appui</font> · "+
+            "<font color='#FF8CDC'>obstacle</font>";
+        key.setText(android.text.Html.fromHtml(guideMode==LiteGuides.ALL?edges+"<br>"+calc:
+            guideMode==LiteGuides.EDGES?edges:calc,android.text.Html.FROM_HTML_MODE_COMPACT));
     }
     private Button headerAction(LinearLayout row,String name){
         Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextSize(13);

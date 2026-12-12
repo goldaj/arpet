@@ -18,6 +18,21 @@ public final class LiteCameraTexture {
     private final AtomicBoolean pending=new AtomicBoolean();
     private final SurfaceTexture surfaceTexture;
     private final int texture,program,position,texCoord,sampler,transformUniform;
+    private static final String VERTEX=
+        "attribute vec2 aPos;attribute vec2 aUv;uniform mat4 uTex;varying vec2 vUv;void main(){vUv=(uTex*vec4(aUv,0.,1.)).xy;gl_Position=vec4(aPos,0.,1.);}";
+    private static final String CAMERA="#extension GL_OES_EGL_image_external : require\n"+
+        "precision mediump float;varying vec2 vUv;uniform samplerExternalOES uCamera;";
+    // Luma and colour changes on the current preview only. Derivatives use
+    // adjacent fragments, with no new camera fetch, CPU readback or buffer.
+    private static final String EDGES=
+        "#extension GL_OES_standard_derivatives : require\n"+CAMERA+
+        "void main(){vec3 c=texture2D(uCamera,vUv).rgb;"+
+        "vec3 e=abs(dFdx(c))+abs(dFdy(c));"+
+        "float k=smoothstep(.047,.14,max(max(e.r,e.g),e.b));"+
+        "vec3 tint=mix(vec3(.20,1.,.94),vec3(.01,.27,.39),smoothstep(.48,.83,dot(c,vec3(.30,.59,.11))));"+
+        "gl_FragColor=vec4(mix(c,tint,k*.87),1.);}";
+    private int edgeProgram,edgePosition,edgeUv,edgeSampler,edgeTransform;
+    private boolean outlines;
     private long lastFrameNanos;
     private volatile long lastNotification=-1;
     private long timestamp;
@@ -28,9 +43,7 @@ public final class LiteCameraTexture {
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
-        program=Gl.program(
-            "attribute vec2 aPos;attribute vec2 aUv;uniform mat4 uTex;varying vec2 vUv;void main(){vUv=(uTex*vec4(aUv,0.,1.)).xy;gl_Position=vec4(aPos,0.,1.);}",
-            "#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying vec2 vUv;uniform samplerExternalOES uCamera;void main(){gl_FragColor=texture2D(uCamera,vUv);}");
+        program=Gl.program(VERTEX,CAMERA+"void main(){gl_FragColor=texture2D(uCamera,vUv);}");
         position=GLES20.glGetAttribLocation(program,"aPos");texCoord=GLES20.glGetAttribLocation(program,"aUv");
         sampler=GLES20.glGetUniformLocation(program,"uCamera");transformUniform=GLES20.glGetUniformLocation(program,"uTex");
         surfaceTexture=new SurfaceTexture(texture);
@@ -42,18 +55,38 @@ public final class LiteCameraTexture {
     public long lastImageNanos(){return lastFrameNanos==0?-1:lastFrameNanos;}
     public long timestamp(){return timestamp;}
     public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}
-    public boolean draw(LiteGeometry.Crop crop){
+    private boolean enableEdges(){
+        if(edgeProgram==0){
+            String ext=GLES20.glGetString(GLES20.GL_EXTENSIONS);
+            if(ext==null||!ext.contains("GL_OES_standard_derivatives"))edgeProgram=-1;
+            else try{
+                edgeProgram=Gl.program(VERTEX,EDGES);
+                edgePosition=GLES20.glGetAttribLocation(edgeProgram,"aPos");
+                edgeUv=GLES20.glGetAttribLocation(edgeProgram,"aUv");
+                edgeSampler=GLES20.glGetUniformLocation(edgeProgram,"uCamera");
+                edgeTransform=GLES20.glGetUniformLocation(edgeProgram,"uTex");
+            }catch(RuntimeException failure){edgeProgram=-1;}
+        }
+        return edgeProgram>0;
+    }
+    public boolean outlines(){return outlines;}
+    public boolean draw(LiteGeometry.Crop crop,boolean contours){
         if(pending.getAndSet(false)){
             surfaceTexture.updateTexImage();
             long next=surfaceTexture.getTimestamp();
             if(next!=0&&next!=timestamp){timestamp=next;surfaceTexture.getTransformMatrix(transform);lastFrameNanos=SystemClock.elapsedRealtimeNanos();}
         }
         if(timestamp==0)return false;
-        drawCurrent(crop);
+        outlines=contours&&enableEdges();
+        if(outlines)render(crop,edgeProgram,edgePosition,edgeUv,edgeSampler,edgeTransform);
+        else drawCurrent(crop);
         return fresh(SystemClock.elapsedRealtimeNanos());
     }
     /** Draw the same real camera image, with no companion, into the current framebuffer. */
     public void drawCurrent(LiteGeometry.Crop crop){
+        render(crop,program,position,texCoord,sampler,transformUniform);
+    }
+    private void render(LiteGeometry.Crop crop,int program,int position,int texCoord,int sampler,int transformUniform){
         if(timestamp==0)return;
         int producer=LiteGeometry.producerRotation(transform);
         uv.clear();uv.put(LiteGeometry.textureCoordinates(crop,producer)).position(0);

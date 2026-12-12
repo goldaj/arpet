@@ -81,14 +81,19 @@ def layers(data):
     return result
 
 
-def export_svg(path, data, groups):
+def export_svg(path, data, groups, visible_only=False):
     w, h = data["width"], data["height"]
     scale = max(1, min(w, h)/540)
     root = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", width=str(w), height=str(h),
                       viewBox=f"0 0 {w} {h}", overflow="hidden")
     ET.SubElement(root, "rect", width="100%", height="100%", fill="#0c1521", opacity=".9")
     uv = iter(data["uv1e4"])
+    hidden = set(str(data.get("hidden", "")).split())
     for name, kind, argb, count in groups:
+        if visible_only and (not data["visible"] or name in hidden):
+            for _ in range(2 * count):
+                next(uv)
+            continue
         rgb = f"#{argb & 0xffffff:06x}"
         group = ET.SubElement(root, "g", {"data-layer": name})
         ET.SubElement(group, "title").text = name
@@ -96,7 +101,8 @@ def export_svg(path, data, groups):
         if kind == "L":
             group.set("stroke", rgb)
             group.set("stroke-opacity", f"{(argb >> 24)/255:.4f}")
-            group.set("stroke-width", f"{1.6*scale:g}")
+            thickness = 1.7 if name == "edge.image" else 2.7 if name.startswith("edge.") else 1.6
+            group.set("stroke-width", f"{thickness*scale:g}")
             for _ in range(count//2):
                 ET.SubElement(group, "line", x1=str(next(uv)*w/10000), y1=str(next(uv)*h/10000),
                               x2=str(next(uv)*w/10000), y2=str(next(uv)*h/10000))
@@ -108,6 +114,7 @@ def export_svg(path, data, groups):
                 ET.SubElement(group, "rect", x=f"{next(uv)*w/10000-side/2:.4f}",
                               y=f"{next(uv)*h/10000-side/2:.4f}", width=f"{side:g}", height=f"{side:g}")
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+    return len(root.findall("g"))
 
 
 class Mode:
@@ -229,6 +236,8 @@ class Mode:
             if not d.get("recent"):
                 self.states["images périmées"] += 1
             self.add("Âge image (ms)", d.get("ageNs"), 1e-6)
+            if d.get("edgePreview"):
+                self.states["aperçus avec contours GPU"] += 1
             if d.get("distinct"):
                 self.add("Milieu exposition (ms)", d.get("midpointShiftNs"), 1e-6)
         elif name == "lite.capture":
@@ -236,6 +245,35 @@ class Mode:
             self.add("Mise au point (unité caméra)", d.get("focusDioptres"))
         elif name == "lite.optics":
             self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
+        elif name == "lite.edges.preview":
+            self.add("Âge des premiers traits (ms)", d.get("latencyNs"), 1e-6)
+        elif name == "lite.edges.error":
+            self.states["erreurs de détection"] += 1
+        elif name == "lite.edges":
+            for key, label in (("detectNs", "Contours et aide"), ("triangulationNs", "Pistes et triangulation"),
+                               ("latencyNs", "Âge du résultat complet")):
+                self.add(label+" (ms)", d.get(key), 1e-6)
+            for key, label in (("segments", "Lignes image"), ("corners", "Sommets, T inclus"), ("tees", "Jonctions en T"),
+                               ("reused", "Pistes retrouvées"), ("vertical", "Verticales 3D"),
+                               ("horizontal", "Horizontales 3D"), ("oblique", "Obliques 3D")):
+                self.add(label, d.get(key))
+            kinds = d.get("class")
+            if isinstance(kinds, list):
+                count = sum(k in (1, 2, 3) for k in kinds)
+                self.add("Arêtes 3D", count)
+                if count:
+                    self.states["images avec profondeur"] += 1
+            if d.get("chainReset"):
+                self.states["ruptures de pistes"] += 1
+            if d.get("supportUsed"):
+                self.states["bases aidées par arêtes"] += 1
+            if d.get("supportMatches"):
+                self.states["aides proposées"] += 1
+                self.add("Lignes d’appui", d["supportMatches"])
+                self.add("Écart avant aide (px)", d.get("supportBeforePx"))
+                self.add("Écart après aide (px)", d.get("supportAfterPx"))
+            if finite(d.get("skipped")) and d["skipped"] > 0:
+                self.states["détections sautées"] += d["skipped"]
         elif name == "lite.pose":
             self.states["poses alignées" if d.get("aligned") else "poses de repli"] += 1
             if vector(d.get("horizontalLeadM"), 2):
@@ -263,6 +301,13 @@ class Mode:
                 self.add("Base récupérée XZ (cm)", math.hypot(*d["recoveredDelta"]), 100)
             if d.get("continued"):
                 self.states["mouvements corroborés"] += 1
+            if d.get("oldAgreement"):
+                self.states["accords angulaires"] += 1
+            if d.get("oldChecks"):
+                self.add("Angle résiduel (°)", d.get("oldAngleDeg"))
+                self.add("Gain angulaire (%)", d.get("oldGain"), 100)
+            if d.get("deferred"):
+                self.states["essais alternatifs différés"] += 1
             if d.get("protectedReturn"):
                 self.states["retours sur référence protégée"] += 1
             if d.get("revisited") or d.get("protectedReturn"):
@@ -426,12 +471,12 @@ def analyse(args, parser):
         if args.svg.exists() and args.svg.samefile(args.path):
             parser.error("Choisir un fichier SVG distinct du journal.")
         try:
-            export_svg(args.svg, data, groups)
+            exported = export_svg(args.svg, data, groups, args.visible_only)
         except OSError:
             parser.error("Impossible d’écrire le SVG.")
         state = "affichée" if data["visible"] else "masquée"
-        unit = "groupe" if len(groups) == 1 else "groupes"
-        print(f"\nSVG · {key.upper()} · {clock(t-origin)} · géométrie {state} en session · {len(groups)} {unit}")
+        unit = "groupe" if exported == 1 else "groupes"
+        print(f"\nSVG · {key.upper()} · {clock(t-origin)} · géométrie {state} en session · {exported} {unit}")
         if distance > args.window + 1e-9:
             print("Le tracé le plus proche est hors de la fenêtre du bilan.")
 
@@ -448,7 +493,10 @@ if __name__ == "__main__":
     cli.add_argument("--window", type=float, default=1, help="secondes de chaque côté de --at (1 par défaut)")
     cli.add_argument("--svg", type=Path, metavar="CHEMIN.svg",
                      help="exporter le tracé le plus proche de --at, ou le premier tracé disponible")
+    cli.add_argument("--visible-only", action="store_true", help="limiter le SVG aux couches affichées au moment choisi")
     options = cli.parse_args()
+    if options.visible_only and not options.svg:
+        cli.error("--visible-only nécessite --svg.")
     if not finite(options.window) or options.window < 0 or (options.at is not None and not finite(options.at)):
         cli.error("Fenêtre ou instant invalide.")
     try:

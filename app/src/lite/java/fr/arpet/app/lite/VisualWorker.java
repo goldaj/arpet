@@ -63,10 +63,10 @@ final class VisualWorker {
             MatchTrace.start();
             try{
                 long start=System.nanoTime();
-                AnchorTrack.Observation observation=proposal.observe(frame);
+                AnchorTrack.Observation observation=proposal.observe(frame,window,()->System.nanoTime()-start);
                 boolean valid=observation!=null&&observation.fit()!=null;
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
-                // A protected reference always has priority over the local window.
+                // Root and active references always precede the local window.
                 LocalWindow.Match local=!valid&&observation!=null&&!observation.seed()&&window!=null
                     ?window.search(frame):null;
                 MatchTrace trace=MatchTrace.finish();

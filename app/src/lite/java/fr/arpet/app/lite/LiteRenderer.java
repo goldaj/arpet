@@ -39,8 +39,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private long guidesNs,lastRevisit=-1;
     private int revisits;
     private long lastLift=-1;
-    void guides(boolean value){
-        showGuides=value;SessionLog.event("lite.guides","enabled",value);
+    private int guideMode;
+    void guides(boolean value,int mode){
+        guideMode=mode;showGuides=value;lastReport=0;
+        SessionLog.event("lite.guides","enabled",value,"mode",mode);
     }
     private VisualFrameReader reader;
     private volatile PlacementView displayed;
@@ -85,7 +87,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){
         active=value;
-        if(value)tracking.worker.start();else{displayed=null;tracking.worker.stop();}
+        if(value){tracking.worker.start();tracking.scene.start();}
+        else{displayed=null;tracking.worker.stop();tracking.scene.stop();}
     }
     void displayDegrees(int degrees){displayDegrees=degrees;}
     long lastCameraImage(){return lastCameraImage;}
@@ -114,6 +117,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         needsCentre=!world.movementEnabled();maxPetStep=0;
         lastRevisit=lastLift=-1;revisits=0;
         tracking.reset(heightMetres);displayed=null;
+        if(guides!=null)guides.clear();
         previousMessage="";noticeUntil=0;lastFrame=lastReport=0;
         event="nouvelle session";rechecking=false;
         notifyUser("Nouvelle session · vise une zone texturée du sol",1800);
@@ -200,6 +204,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
     }
     @Override public void onSurfaceChanged(GL10 unused,int width,int height){
+        if(this.width>0&&this.height>0)tracking.interrupt("surface redimensionnée");
+        if(guides!=null)guides.clear();
         this.width=width;this.height=height;displayed=null;stream++;GLES20.glViewport(0,0,width,height);
     }
     private void analyse(LitePoseSource.Estimate framePose,LiteGeometry.Crop crop,
@@ -265,7 +271,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            boolean valid=preview.draw(crop);
+            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode!=LiteGuides.CALCULATIONS);
             // updateTexImage may block. The acquisition clock must be read
             // after it, otherwise a perfectly valid frame can look future-dated.
             now=SystemClock.elapsedRealtimeNanos();
@@ -284,7 +290,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             SessionLog.event("lite.image","stampNs",stamp,"captureNs",time,"receiveNs",lastCameraImage,
                 "exposureSourceNs",exposure==null?null:exposure.start(),
                 "midpointShiftNs",current.realtime()&&time>0?Math.max(0,time-stamp):0,
-                "distinct",distinct,"recent",recent,"clamped",current.realtime()&&stamp>lastCameraImage&&time==lastCameraImage,"ageNs",time>0?now-time:null,
+                "edgePreview",preview.outlines(),"distinct",distinct,"recent",recent,"clamped",current.realtime()&&stamp>lastCameraImage&&time==lastCameraImage,"ageNs",time>0?now-time:null,
                 "cropX",crop.x(),"cropY",crop.y(),"tanX",crop.tanX(),"tanY",crop.tanY(),
                 "rotationDeg",crop.desiredRotation());
             if(!recent){
@@ -319,6 +325,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 suspendTracking("Orientation indisponible · aperçu caméra uniquement");return;
             }
             suspended=false;
+            var scene=tracking.scene.poll();
+            if(scene!=null&&guides!=null)guides.scene(scene,stream);
+            var edges=tracking.scene.preview();
+            if(edges!=null&&guides!=null)guides.preview(edges,stream);
             var measurement=tracking.poll(now);
             if(measurement!=null){
                 if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
@@ -354,6 +364,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             if(needsCentre){
                 if(displayed==null||!displayed.place(world,FixedPlacement.CENTRE,tracking.obstacles,now,stream)){
+                    drawGuides(world.snapshot(),lens,hit,now,visualEnabled);
                     status("Vise ou touche une zone dégagée du sol");return;
                 }
                 captureAnchor(lens,"centre initial");
@@ -374,7 +385,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "headingDeltaRad",fixedAnchor==null?null:s.heading()-fixedHeading,
                 "cameraDeltaM",fixedCamera==null?null:fixedCamera.distance(lens),
                 "yawDeltaDeg",fixedCamera==null?null:deltaYaw(),"hiddenS",tracking.stats.hiddenSeconds());
-            if(s.position()==null){drawGuides(s,owner,hit,now,visualEnabled);status("Vise le sol à environ 1 à 1,6 m");return;}
+            if(s.position()==null){
+                drawGuides(s,owner,hit,now,visualEnabled);
+                String extra=showGuides&&guideMode!=LiteGuides.CALCULATIONS&&guides!=null&&visualEnabled
+                    ?"\n"+guides.report(now,stream):"";
+                status("Vise le sol à environ 1 à 1,6 m"+extra);return;
+            }
             if(!world.movementEnabled()&&fixedAnchor==null)captureAnchor(lens,"verrou");
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
@@ -395,7 +411,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
         if(guides==null)return;
         long start=SystemClock.elapsedRealtimeNanos();
-        try{guides.draw(showGuides,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);}
+        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);}
         catch(RuntimeException failure){
             SessionLog.event("lite.guides.error","error",failure.getClass().getSimpleName());guides=null;
         }finally{guidesNs=SystemClock.elapsedRealtimeNanos()-start;}
@@ -418,7 +434,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "delta",result==null?null:result.translation(),"scale",result==null?null:result.heightRatio());
         }
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
-            "searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
+            "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
             "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),
             "rightDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),0),
@@ -440,7 +456,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
             "recoveredDelta",tracking.recoveredDelta,"protectedReturn",tracking.protectedReturn,
             "returnMatches",tracking.returns.count(),"continued",tracking.accepted&&tracking.fusion.continued,
-            "horizontalConfidence",tracking.fusion.motion.confidence(),
+            "horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,
+            "oldAgreement",tracking.oldAgreement,"oldChecks",tracking.oldChecks,
+            "oldAngleDeg",tracking.oldAngle,"oldGain",tracking.oldGain,
             "relative",m.relative()!=null,"accepted",tracking.accepted,"cause",tracking.cause(),
             "tentative",tracking.fusion.tentative(),"delta",fit==null?null:fit.translation(),
             "scale",fit==null?null:fit.heightRatio(),"matches",fit==null?null:fit.matches(),
@@ -472,6 +490,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         double planar=s.position().distance(camera.horizontal());
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
             Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
+        if(showGuides&&guideMode!=LiteGuides.CALCULATIONS&&guides!=null&&visualEnabled)
+            line+="\n"+guides.report(now,stream);
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
                 "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm · %.0f°",

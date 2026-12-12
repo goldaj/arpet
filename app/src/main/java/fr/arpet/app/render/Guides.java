@@ -18,7 +18,7 @@ public final class Guides {
     private static final class Layer {
         String name;
         int color,count;
-        boolean points;
+        boolean points,hidden;
         float[] xy=new float[64];
         void add(float u,float v){
             if(count+2>xy.length)xy=Arrays.copyOf(xy,xy.length*2);
@@ -26,7 +26,7 @@ public final class Guides {
         }
     }
     private final ArrayList<Layer> layers=new ArrayList<>();
-    private boolean visible;
+    private boolean visible,recordOnly;
     private int used,width,height;
     private int program,vertex,color,size;
     private FloatBuffer vertices;
@@ -38,8 +38,10 @@ public final class Guides {
         size=GLES20.glGetUniformLocation(program,"uSize");
     }
     public void begin(boolean visible,int width,int height){
-        this.visible=visible;this.width=width;this.height=height;used=0;
+        recordOnly=false;this.visible=visible;this.width=width;this.height=height;used=0;
     }
+    /** Filter a diagnostic pass on screen without dropping its vertices from the log. */
+    public void recordOnly(boolean hide){recordOnly=hide;}
     private Layer group(String name,int argb,boolean points){
         for(int i=0;i<used;i++){
             Layer l=layers.get(i);
@@ -47,7 +49,7 @@ public final class Guides {
         }
         if(layers.size()==used)layers.add(new Layer());
         Layer l=layers.get(used++);
-        l.name=name;l.color=argb;l.points=points;l.count=0;
+        l.name=name;l.color=argb;l.points=points;l.count=0;l.hidden=recordOnly;
         return l;
     }
     public void line(String layer,int argb,float u,float v,float u1,float v1){
@@ -94,14 +96,36 @@ public final class Guides {
         world("pet.heading",gold,vp,x,0,z,x+.38f*(float)Math.sin(snapshot.heading()),0,z+.38f*(float)Math.cos(snapshot.heading()));
         if(owner!=null)world("pet.owner",0xBCFFE99C,vp,x,0,z,(float)owner.x(),0,(float)owner.z());
     }
+    // Some mobile drivers clamp GL_LINES to one pixel. A short set of
+    // triangles makes scene contours legible against light and dark surfaces.
+    private void edgeStroke(Layer layer,float halfWidth,int argb){
+        int count=layer.count*3;
+        if(vertices==null||vertices.capacity()<count)
+            vertices=ByteBuffer.allocateDirect(layer.xy.length*12).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        vertices.clear();
+        for(int j=0;j<layer.count;j+=4){
+            float u=layer.xy[j],v=layer.xy[j+1],x=layer.xy[j+2],y=layer.xy[j+3];
+            float dx=(x-u)*width,dy=(y-v)*height;
+            float len=(float)Math.sqrt(dx*dx+dy*dy);
+            if(!(len>.01f))continue;
+            float a=-halfWidth*dy/(width*len),b=halfWidth*dx/(height*len);
+            vertices.put(u-a).put(v-b).put(u+a).put(v+b).put(x+a).put(y+b);
+            vertices.put(u-a).put(v-b).put(x+a).put(y+b).put(x-a).put(y-b);
+        }
+        vertices.flip();
+        GLES20.glUniform4f(color,((argb>>16)&255)/255f,((argb>>8)&255)/255f,(argb&255)/255f,(argb>>>24)/255f);
+        GLES20.glVertexAttribPointer(vertex,2,GLES20.GL_FLOAT,false,0,vertices);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertices.remaining()/2);
+    }
     public void end(){
         if(SessionLog.enabled()){
             // Packed top-left UV with subpixel precision, unsigned color bits kept as ARGB.
             // Each descriptor gives the group name, primitive, color, then vertex count.
             int n=0;
-            StringBuilder description=new StringBuilder();
+            StringBuilder description=new StringBuilder(),hidden=new StringBuilder();
             for(int i=0;i<used;i++){
                 Layer l=layers.get(i);n+=l.count;
+                if(l.hidden){if(hidden.length()>0)hidden.append(' ');hidden.append(l.name);}
                 if(i!=0)description.append(' ');
                 description.append(l.name).append('/').append(l.points?'P':'L').append('/')
                     .append(Integer.toHexString(l.color)).append('/').append(l.count/2);
@@ -112,7 +136,7 @@ public final class Guides {
                 for(int j=0;j<l.count;j++)xy[k++]=Math.round(l.xy[j]*10000);
             }
             SessionLog.event("geometry","visible",visible,"width",width,"height",height,
-                "layers",description.toString(),"uv1e4",xy);
+                "hidden",hidden.toString(),"layers",description.toString(),"uv1e4",xy);
         }
         if(visible&&used>0&&width>0&&height>0&&program>=0){
             if(program==0)try{init();}catch(RuntimeException error){
@@ -127,6 +151,13 @@ public final class Guides {
             GLES20.glUniform1f(size,5.5f*scale);GLES20.glLineWidth(1.6f*scale);
             for(int i=0;i<used;i++){
                 Layer l=layers.get(i);
+                if(l.hidden)continue;
+                if(!l.points&&l.name.startsWith("edge.")){
+                    float radius=(l.name.equals("edge.image")?.85f:1.35f)*scale;
+                    edgeStroke(l,radius+.8f*scale,0x990A2332);
+                    edgeStroke(l,radius,l.color);
+                    continue;
+                }
                 if(vertices==null||vertices.capacity()<l.count)
                     vertices=ByteBuffer.allocateDirect(l.xy.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
                 vertices.clear();vertices.put(l.xy,0,l.count);vertices.flip();

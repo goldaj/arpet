@@ -18,12 +18,19 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
         return fit!=null&&fit.inliers()>=12&&fit.inliers()>=.78*fit.matches()&&fit.residual()<=.015;
     }
 
+    private boolean fresh(GroundFlow.Frame next){
+        long gap=next.time()-image.time();
+        return gap>=40_000_000L&&gap<=MAX_GAP;
+    }
+    boolean canUseImage(GroundFlow.Frame next){
+        return fresh(next)&&GroundFlow.compatible(image,next);
+    }
+
     /** A run of direct local displacements compounds height and translation
      * errors. Prefer measuring against one fixed, already solved pose. Use
      * the previous solution only to narrow the patch search around it. */
     Match search(GroundFlow.Frame next){
-        long gap=next.time()-image.time();
-        if(gap<40_000_000L||gap>MAX_GAP||Thread.currentThread().isInterrupted())return null;
+        if(!fresh(next)||Thread.currentThread().isInterrupted())return null;
         if(saved!=null&&next.time()-lastSeen<=MAX_GAP){
             var origin=saved.pose();
             Vec2 prior=pose.horizontal().minus(origin.horizontal()).times(next.heightMetres()/origin.height());

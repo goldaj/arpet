@@ -5,6 +5,11 @@ import fr.arpet.core.Vec2;
 /** The GL thread owns this state. Measurements refer to a particular camera
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
+    final SceneWorker scene=new SceneWorker();
+    final OldViewCheck oldView=new OldViewCheck();
+    boolean oldAgreement,sceneUsed;
+    double oldAngle,oldGain;
+    int oldChecks;
     final ProtectedReturn returns=new ProtectedReturn();
     boolean protectedReturn;
     final LivePoseFusion fusion=new LivePoseFusion();
@@ -33,12 +38,13 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
+        oldAgreement=sceneUsed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
         atCapture=null;capture=-1;window=measuredWindow=null;relative=false;clearResult();
-        returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
+        scene.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
     }
     long referenceId=-1;
     private String cause="initialisation";
@@ -62,6 +68,7 @@ final class TrackingLoop {
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         atCapture=current;capture=frame.time();
+        scene.offer(frame,current);
         worker.offer(frame,window,memory.suggest(frame,window));
     }
     VisualWorker.Measurement poll(long now){
@@ -100,7 +107,7 @@ final class TrackingLoop {
                 }else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
             }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
             if(accepted){
-                if(registered||revisited)returns.clear();
+                if(registered||revisited){returns.clear();oldView.clear();}
                 if(revisited||protectedReturn)bridge.reset();
                 bridge.observe(time,base.height());
             }else if(registered)bridge.reset();
@@ -110,7 +117,17 @@ final class TrackingLoop {
                 base=new AnchoredPose.Pose(base.horizontal(),heightPrediction.height());
             }
             if(!accepted&&!registered){
-                base=new AnchoredPose.Pose(fusion.estimatedBase(time,base.horizontal()),base.height());
+                var estimate=fusion.estimatedBase(time,base.horizontal());
+                // Only help a missing floor interval, never override an optical
+                // fix or learn a reference from the proposed correction.
+                var d=scene.peek(time);
+                if(d!=null&&d.hint()!=null&&!bridging&&!fusion.tentative()&&window!=null
+                        &&Math.abs(base.height()-window.pose().height())<.025
+                        &&fusion.fresh(now)&&estimate.distance(d.hint().position())<.10){
+                    estimate=estimate.times(.45).plus(d.hint().position().times(.55));
+                    sceneUsed=true;
+                }
+                base=new AnchoredPose.Pose(estimate,base.height());
             }
             var measured=accepted&&LocalWindow.strong(relativeFit)?selected.local():null;
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
@@ -124,7 +141,10 @@ final class TrackingLoop {
             else if(!registered&&measuredWindow==window&&window!=null&&!fusion.tentative())
                 advanced=advanced.withBackup(window);
             window=advanced;
-        }else{returns.clear();window=measuredWindow=null;vertical.reset();bridge.reset();cause="analyse tardive";}
+            scene.resolve(m.next(),accepted?base:null,revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
+        }else{
+            scene.resolve(m.next(),null,true,false);
+            oldView.clear();returns.clear();window=measuredWindow=null;vertical.reset();bridge.reset();cause="analyse tardive";}
         if(!accepted||m.probe()==null||m.probe().fit()==null||revisited)memory.update(null,null,time);
         memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
@@ -139,11 +159,13 @@ final class TrackingLoop {
         Vec2 shift=solved.horizontal().minus(atCapture.horizontal());
         double dy=solved.height()-atCapture.height();
         boolean agreed=m.trace()!=null&&returns.agrees(m.trace().referenceTime(),time,shift,dy,fit);
+        oldAgreement=m.trace()!=null&&oldView.confirm(m.trace().referenceTime(),time,fit,shift,dy);
+        oldChecks=oldView.count();oldAngle=oldView.angleDeg();oldGain=oldView.gain();
         // A return is a correction to the local path. Never extrapolate it
         // as a physical velocity or turn the jump into an obstacle.
         boolean strong=LocalWindow.strong(fit)&&shift.length()>.24&&relative
             &&m.trace()!=null&&time-m.trace().referenceTime()>800_000_000L;
-        if((agreed||strong)&&fusion.relocate(solved,raw,time,now,fit.inliers())){
+        if((agreed||strong||oldAgreement)&&fusion.relocate(solved,raw,time,now,fit.inliers())){
             protectedReturn=true;correction=shift;heightCorrection=dy;
             return true;
         }

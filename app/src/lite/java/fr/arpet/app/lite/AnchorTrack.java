@@ -3,6 +3,7 @@ package fr.arpet.app.lite;
 import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /** Session-scoped floor references. The original image is
  * retained; other references may only be added from successfully registered poses.
@@ -10,6 +11,7 @@ import java.util.List;
 final class AnchorTrack {
     record Observation(long referenceId,boolean seed,LocalGroundAnchor.Fit fit,boolean renew){}
     private static final int MAX_REFERENCES=4;
+    private static final long EXTRA_BUDGET_NS=60_000_000L;
     private static final class Key {
         final long id;final LocalGroundAnchor.Reference reference;
         Vec2 translation=new Vec2(0,0);double scale=1;
@@ -19,6 +21,9 @@ final class AnchorTrack {
     private Key active,root;
     private long nextId,lastRootAttempt=-1;
     private int cursor;
+    private boolean retryAlternative,deferred;
+
+    boolean deferred(){return deferred;}
 
     /** A task owns all mutable matching state. The retained images are read-only. */
     AnchorTrack copy(){
@@ -38,9 +43,14 @@ final class AnchorTrack {
     /** An unsuccessful search can advance the retry order but never replace a reference. */
     void adoptSearchProgress(AnchorTrack attempt){
         cursor=attempt.cursor;
+        retryAlternative=attempt.retryAlternative;
         lastRootAttempt=attempt.lastRootAttempt;
     }
     Observation observe(GroundFlow.Frame frame){
+        return observe(frame,null,()->0);
+    }
+    Observation observe(GroundFlow.Frame frame,LocalWindow nearby,LongSupplier elapsedNs){
+        deferred=false;
         if(active==null){
             Key key=make(frame);if(key==null)return null;
             keys.add(key);active=root=key;
@@ -59,11 +69,21 @@ final class AnchorTrack {
         // One alternative per frame, cycling through all compatible retained views.
         // The root can also be found between periodic attempts after an active miss.
         for(int i=0;i<keys.size();i++){
-            Key other=keys.get(cursor%keys.size());
-            cursor=(cursor+1)%keys.size();
+            int index=cursor%keys.size();
+            Key other=keys.get(index);
+            cursor=(index+1)%keys.size();
             if(other==first||other==root&&triedRoot)continue;
-            float[] saved=other.reference.frame().view();
-            if(GroundFlow.dotAxis(saved,frame.view(),0)<.91||GroundFlow.dotAxis(saved,frame.view(),2)<.91)continue;
+            if(!GroundFlow.compatible(other.reference.frame(),frame))continue;
+            // Only defer a non-root alternative. Keep its turn and force the
+            // next compatible alternative even if every image runs over budget.
+            if(other!=root){
+                if(!retryAlternative&&nearby!=null&&nearby.canUseImage(frame)&&elapsedNs.getAsLong()>=EXTRA_BUDGET_NS){
+                    cursor=index;
+                    deferred=retryAlternative=true;
+                    break;
+                }
+                retryAlternative=false;
+            }
             match=tryFit(other,frame);if(match!=null)return match;
             break; // bounded fallback work per image
         }
