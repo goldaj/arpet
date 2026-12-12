@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -272,3 +272,16 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **17:18:19 et 17:21:23.** Adapter le niveau de pelage à la cadence. Vérifier le rendu et améliorer l’accessibilité des étoiles quand les panneaux sont déployés.
 - **17:24:50.** Confirmer les premiers contrôles GitHub et annoncer l’essai de mise à jour.
 - **17:26:41 et 17:28:32.** Étudier la répétition des lignes de sol à partir du diagnostic, constater la réussite de la mise à jour et une dérive sur une mire animée avec des capteurs immobiles. Les coordonnées privées restent hors du dépôt.
+
+## Appui et enregistrement
+
+**12 décembre 2026 · UTC · Assistant**. Essais de la V1, avec séparation entre relecture de mesures, cas générés et application installée en émulation.
+
+- **17:31:06, 17:34:37 et 17:36:23.** Vérifier les conditions de repos et deux corrections successives de dérive quand le téléphone est posé devant une image animée.
+- **17:38:07 et 17:41:22.** Comparer la hauteur remontée par le suivi à celle qu’indiquent des espacements récurrents du sol. Relever un écart important sans disposer de la trajectoire physique.
+- **17:43:17 et 17:45:52.** Essayer un repère de sol appris en session et construire un banc de mesure qui exécute les traitements d’image et de pose.
+- **17:47:32, 17:49:40 et 17:51:49.** Observer une régression sur les surfaces peu contrastées, mettre en concurrence cinq variantes puis corriger le suivi rapide.
+- **17:54:03, 17:56:41 et 17:58:27.** Vérifier la reprise après trois images sans information et le bouton de contrôle du serveur, y compris après passage en mode avion.
+- **18:01:30 et 18:03:14.** Mesurer les écarts sur le sol synthétique et comparer motifs détectés et retenus parmi les segments journalisés sur le téléphone. Distinguer proposition et application de la correction.
+- **18:05:00 et 18:06:35.** Tester la mise à jour Android, le refus puis la réouverture de la caméra, l’archive vidéo avec journal et les décisions de recalage pendant la capture.
+- **18:08:19 et 18:10:38.** Identifier le coût de l’attente du rendu. Évaluer le calcul sur des expositions supplémentaires lorsque le rendu simulé descend à dix images par seconde.

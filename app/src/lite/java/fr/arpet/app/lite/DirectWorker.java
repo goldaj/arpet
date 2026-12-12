@@ -5,10 +5,11 @@ import java.util.ArrayDeque;
 /** Only the last waiting frame can be picked up. No back pressure on the
  * camera thread, GL, or the independent full reference search. */
 final class DirectWorker {
-    record Result(long time,DirectFloor.Delta delta,long costNs,int skipped,boolean failed){}
+    record Result(long time,DirectFloor.Delta delta,long costNs,int skipped,boolean failed,boolean early){}
     private final ArrayDeque<Result> done=new ArrayDeque<>(12);
     private Thread thread;
-    private long epoch,last;
+    private long epoch,last,producer;
+    private boolean early;
     private GroundFlow.Frame next;
     private int skipped;
     synchronized void start(){
@@ -24,14 +25,30 @@ final class DirectWorker {
         notifyAll();
     }
     synchronized void clear(){
-        epoch++;next=null;last=0;skipped=0;done.clear();notifyAll();
+        epoch++;next=null;last=producer=0;skipped=0;done.clear();notifyAll();
+    }
+    synchronized long generation(){return epoch;}
+    synchronized boolean pending(long stamp,long token){
+        return thread!=null&&token==epoch&&stamp>producer;
     }
     synchronized boolean offer(GroundFlow.Frame f){
-        if(thread==null||f.time()<=last)return false;
+        return offer(f,f.time());
+    }
+    synchronized boolean offer(GroundFlow.Frame f,long stamp){
+        return offer(f,stamp,epoch,false);
+    }
+    synchronized boolean offer(GroundFlow.Frame f,long stamp,long token,boolean fromCamera){
+        // The GL and Y channels can finish in either order. De-duplicate
+        // by the original timestamp, even if a midpoint was clamped by GL.
+        if(!pending(stamp,token)||f.time()<=last)return false;
         if(next!=null)skipped++;
-        last=f.time();next=f;notifyAll();return true;
+        producer=stamp;last=f.time();next=f;early=fromCamera;notifyAll();return true;
     }
     synchronized Result poll(){return done.pollFirst();}
+    synchronized Result poll(long through){
+        if(done.isEmpty()||done.peekFirst().time()>through)return null;
+        return done.removeFirst();
+    }
     private void process(){
         DirectFloor align=new DirectFloor();
         long token=-1;
@@ -39,6 +56,7 @@ final class DirectWorker {
         while(!self.isInterrupted()){
             GroundFlow.Frame frame;
             int lost;
+            boolean direct;
             synchronized(this){
                 try{
                     while(self==thread&&next==null){
@@ -48,14 +66,14 @@ final class DirectWorker {
                 }catch(InterruptedException e){return;}
                 if(self!=thread)return;
                 if(token!=epoch){align.reset();token=epoch;}
-                frame=next;next=null;lost=skipped;skipped=0;
+                frame=next;next=null;lost=skipped;skipped=0;direct=early;
             }
             long start=System.nanoTime();
             DirectFloor.Delta delta=null;
             boolean failed=false;
             try{delta=align.track(frame);}
             catch(RuntimeException e){failed=true;align.reset();}
-            Result result=new Result(frame.time(),delta,System.nanoTime()-start,lost,failed);
+            Result result=new Result(frame.time(),delta,System.nanoTime()-start,lost,failed,direct);
             synchronized(this){
                 if(self!=thread)return;
                 if(token==epoch){

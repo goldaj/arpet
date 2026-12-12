@@ -68,6 +68,14 @@ public final class RoomReplay {
     }
     record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern){}
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace)throws Exception{
+        return run(rapid,grid,route,scene,trace,1,false);
+    }
+    // At low display rates the camera can still supply every exposure.
+    // Compare both paths with exactly the same displayed frames, full
+    // registration cadence, sensor bias and acquisition delay.
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early)throws Exception{
+        int interval=stride==1?5:6;
+        int delay=stride==1?2:stride;
         var loop=new TrackingLoop();loop.reset(H);
         var align=new DirectFloor();
         var error=new ArrayList<Double>();
@@ -75,6 +83,7 @@ public final class RoomReplay {
         int n=route==1?541:369,solved=0,quick=0,pattern=0;
         var p=new LivePoseFusion.Pose(ZERO,H);
         DirectFloor.Delta delta=null;
+        long directAt=-1;
         loop.worker.start();
         if(grid)loop.scene.start();
         try{
@@ -82,10 +91,16 @@ public final class RoomReplay {
                 double t=i*.033;
                 long stamp=stamp(i),now=stamp+87*MS;
                 var c=at(t,route);
-                if(rapid&&i>0)loop.rapid.add(stamp(i-1),delta);
-                if(i%5==2){
+                if(rapid&&directAt>0){loop.rapid.add(directAt,delta);directAt=-1;}
+                if(i%stride!=0){
+                    if(rapid&&early){
+                        delta=align.track(image(i,c,loop.floor.yaw(),scene));directAt=stamp;
+                    }
+                    continue;
+                }
+                if(i%interval==delay){
                     long deadline=System.nanoTime()+3_000*MS;
-                    while(grid&&loop.scene.peek(stamp(i-2))==null&&System.nanoTime()<deadline)Thread.sleep(1);
+                    while(grid&&loop.scene.peek(stamp(i-delay))==null&&System.nanoTime()<deadline)Thread.sleep(1);
                     while(loop.poll(now)==null){
                         if(System.nanoTime()>deadline)throw new AssertionError("Mesure manquante "+i);
                         Thread.sleep(1);
@@ -104,8 +119,8 @@ public final class RoomReplay {
                     if(centre==null||Math.hypot(centre.x()-64,centre.y()-96)>.001)
                         throw new AssertionError("Projection de la caméra de test");
                 }
-                if(rapid)delta=align.track(frame);
-                if(i%5==0)loop.offer(frame,p);
+                if(rapid){delta=align.track(frame);directAt=stamp;}
+                if(i%interval==0)loop.offer(frame,p);
                 double dh=p.height()-c.height();
                 double dx=p.horizontal().distance(c.pos());
                 double drift=Math.hypot(dh,dx);
@@ -131,7 +146,7 @@ public final class RoomReplay {
             }
         }finally{loop.worker.stop();if(grid)loop.scene.stop();}
         Collections.sort(error);
-        var result=new Stats(worst,Math.sqrt(total/n),height,error.get(n*95/100),maxSize,solved,quick,pattern);
+        var result=new Stats(worst,Math.sqrt(total/error.size()),height,error.get(error.size()*95/100),maxSize,solved,quick,pattern);
         System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d%n",
             route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern);
         return result;
@@ -139,6 +154,11 @@ public final class RoomReplay {
     public static void main(String[] args)throws Exception{
         int cases=args.length>0?Integer.parseInt(args[0]):0;
         int route=cases/10,scene=cases%10;
+        if(args.length>1&&args[1].equals("slow")){
+            run(true,true,route,scene,false,3,false);
+            run(true,true,route,scene,false,3,true);
+            return;
+        }
         if(args.length==1||args.length==0){
             run(false,false,route,scene,false);
             run(true,false,route,scene,false);

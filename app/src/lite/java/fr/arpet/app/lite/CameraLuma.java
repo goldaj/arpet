@@ -16,6 +16,8 @@ import java.util.ArrayDeque;
 final class CameraLuma {
     record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination){}
     private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){}
+    private record Prepared(View layout,EarlyFrame early){}
+    private volatile Prepared prepared;
     private volatile View view;
     private volatile ImageReader reader;
     private HandlerThread thread;
@@ -31,7 +33,12 @@ final class CameraLuma {
         }
     }
     void disable(){
-        synchronized(recent){recent.clear();view=null;last=0;}
+        synchronized(recent){recent.clear();view=null;prepared=null;last=0;}
+    }
+    void prepare(int stream,EarlyFrame early){
+        var layout=view;
+        if(layout!=null&&layout.stream()==stream&&layout.optics.realtime()&&layout.crop.equals(early.crop()))
+            prepared=new Prepared(layout,early);
     }
     Sample exact(long timestamp){
         synchronized(recent){
@@ -88,10 +95,19 @@ final class CameraLuma {
                         v.getBuffer(),v.getRowStride(),v.getPixelStride(),w,h);
                     long done=SystemClock.elapsedRealtimeNanos();
                     var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length,colour);
+                    Sample previous;
                     synchronized(recent){
                         if(source!=reader||view!=current)return;
+                        previous=recent.peekLast();
                         if(recent.size()==6)recent.removeFirst();
                         recent.addLast(s);last=done;
+                    }
+                    var plan=prepared;
+                    if(plan!=null&&plan.layout==current){
+                        // Prefer the latest complete sample. Metadata or a
+                        // bracketing IMU reading may still be in flight.
+                        boolean fresh=plan.early.offer(s.stamp,s.grey,done);
+                        if(!fresh&&previous!=null)plan.early.offer(previous.stamp,previous.grey,done);
                     }
                     failures=0;
                     SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream,

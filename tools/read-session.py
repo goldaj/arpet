@@ -463,6 +463,8 @@ class Mode:
             self.add("Lumière (Y)", d.get("mean"))
             self.add("Zones neutres", d.get("neutral"))
         elif name == "lite.direct":
+            if d.get("early"):
+                self.states["calculs lancés avant le rendu"] += 1
             self.states["paires rapides retenues" if d.get("usable") else "paires rapides écartées"] += 1
             if finite(d.get("skipped")) and d["skipped"] > 0:
                 self.states["images rapides remplacées"] += d["skipped"]

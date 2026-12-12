@@ -249,15 +249,15 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(guides!=null)guides.clear();
         this.width=width;this.height=height;displayed=null;stream++;GLES20.glViewport(0,0,width,height);
     }
-    private void pollDirect(long now){
-        for(DirectWorker.Result r;(r=tracking.direct.poll())!=null;){
+    private void pollDirect(long now,long through){
+        for(DirectWorker.Result r;(r=tracking.direct.poll(through))!=null;){
             var d=r.delta();
             tracking.rapid.add(r.time(),d);
             tracking.rest.optical(d);
             if(d!=null)directSolved++;
             directSkipped+=r.skipped();
             SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
-                "skipped",r.skipped(),"failed",r.failed(),"ageNs",now-r.time(),"usable",d!=null,
+                "skipped",r.skipped(),"failed",r.failed(),"early",r.early(),"ageNs",now-r.time(),"usable",d!=null,
                 "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
                 "heightRatio",d==null?null:d.ratio(),"samples",d==null?0:d.samples(),
                 "bins",d==null?0:d.bins(),"correlation",d==null?null:d.correlation(),
@@ -268,6 +268,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                          LivePoseFusion.Pose camera,long capture,long now,long stamp){
         if(!visualEnabled)return;
         long displayedTime=capture;
+        luma.prepare(stream,new EarlyFrame(tracking.direct,tracking.direct.generation(),poseSource,
+            exposures,crop,displayDegrees,heightMetres,tracking.floor.yaw(),now,
+            VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT));
         if(latest==null||latest.stamp()!=stamp){
             previous=latest;latest=new Waiting(framePose,crop,camera,capture,stamp,stream);
         }
@@ -291,7 +294,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             lighting.observe(capture,cpu.mean(),cpu.illumination(),groundView);
             snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
                 groundView.clone(),crop,heightMetres,capture,framePose.owner());
-            tracking.direct.offer(snap);
+            tracking.direct.offer(snap,stamp);
         }
         if(!tracking.worker.canCapture()||stamp<=lastCameraTimestamp||
             cpu==null&&(now<nextReaderAttempt||readFailures>=3)||now-lastVisualTime<tracking.stats.interval())return;
@@ -319,7 +322,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             readFailures=0;
             if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
                 groundView.clone(),crop,heightMetres,capture,framePose.owner());
-            if(cpu==null)tracking.direct.offer(snap);
+            if(cpu==null)tracking.direct.offer(snap,stamp);
             tracking.offer(snap,camera);
         }catch(RuntimeException e){
             if(reader!=null){reader.release();reader=null;}
@@ -433,7 +436,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(scene!=null&&guides!=null)guides.scene(scene,stream);
             var edges=tracking.scene.preview();
             if(edges!=null&&guides!=null)guides.preview(edges,stream);
-            pollDirect(now);
+            pollDirect(now,time);
             var motion=poseSource.motionStatus();
             boolean wasResting=tracking.rest.resting();
             boolean still=tracking.rest.update(time,pose.deviceToEnu(),motion.steps(),aligned&&visualEnabled);
