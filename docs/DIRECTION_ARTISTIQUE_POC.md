@@ -1,5 +1,7 @@
 # AP-POC-003 — Direction artistique du compagnon
 
+> **12 décembre 2026.** La [V1](VERSION_1.md) conserve la silhouette et le diamètre. Le rendu procédural ajoute une réponse à la lumière du décor, un niveau de pelage adapté au coût des images, les réactions et la danse. La planche et les [contrôles en émulation](ESSAIS_V1.md) donnent des repères de comparaison. L’appréciation sur téléphone reste ouverte.
+
 9 décembre 2026 — orientations du propriétaire, révisables, limitées au POC.
 
 ## Décisions exprimées

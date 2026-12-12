@@ -1,4 +1,31 @@
-# Développement du POC
+# Développer AR Pet sur Android
+
+## Mise à jour privée du 12 décembre 2026
+
+Sur `develop`, l’[application unifiée](UNIFIED.md) vise la [première version Android](VERSION_1.md). Voir [les commandes de construction](../README.md#construire-et-vérifier), [les essais V1](ESSAIS_V1.md) et [l’exploitation du service](RECALAGE_DISTANT.md). Les contrats Android et serveur n’utilisent pas le VPS réel en CI. Le test de retard lance le solveur réel par un tube local. Le module `core` reste indépendant des SDK. La navigation automatisée vise un émulateur isolé dont on indique le numéro de série.
+
+~~~sh
+python -B tools/check-android.py --serial "$SERIAL_EMULATEUR"
+~~~
+
+La compilation publique fonctionne sans fichier de configuration. Le paquet privé destiné à la ligne de test existante doit conserver le signataire historique. Le type de construction `release` désactive le débogage et le paramètre explicite `privateUpdate` réemploie le signataire de test sur le poste de livraison. Vérifier la clé par comparaison avec l’APK installé précédemment. Pour une publication sur une boutique, préparer une stratégie de [signature et de mise à jour Android](https://developer.android.com/studio/publish/app-signing) avant toute diffusion. Le dépôt ne contient aucune clé.
+
+Placer hors Git le fichier `pose.properties`. Il comporte une adresse privée sous `address` et le certificat **public** du service en DER encodé en base64, sur une ligne sous `certificate`. La clé privée demeure exclusivement sur le serveur. Dans les commandes suivantes, `CONFIG_AR_PET` est le chemin absolu de ce fichier et `APK_PRECEDENT` celui du dernier APK privé livré.
+
+~~~sh
+gradle --no-daemon --max-workers=1 -PprivateUpdate=true -PposeConfig="$CONFIG_AR_PET" :core:check :app:lintRelease :app:assembleRelease
+python -B tools/check-package.py app/build/outputs/apk/release/app-release.apk --previous "$APK_PRECEDENT" --pose-config "$CONFIG_AR_PET"
+~~~
+
+Le [contrôle de paquet](../tools/check-package.py) lit le manifeste, vérifie le lanceur, les activités, la capture, la déclaration ARCore facultative, la signature et l’alignement. Avec les deux paramètres privés, il vérifie aussi le signataire commun, la progression du code de version, la configuration attendue et l’absence du drapeau de débogage. Le hachage correspond aux octets signés. Un APK de même version reconstruit ailleurs peut présenter une autre empreinte.
+
+1. Consigner le commit de construction, la date et l’empreinte. Installer le paquet antérieur puis la mise à jour avec conservation des données sur un émulateur de test.
+2. Contrôler le parcours sur profil vierge, le profil existant, le mode avion, le retour du service, les trois modes selon compatibilité, les gestes et l’export groupé. Les contrôles [d’accessibilité des vues personnalisées](https://developer.android.com/guide/topics/ui/accessibility/views/custom-views) incluent une activation sans coordonnées de toucher et une vérification à grande police.
+3. Attendre la réussite de la CI. Identifier le paquet privé précédent par son nom, sa signature et son empreinte. Préférer le remplacement du contenu et du nom sur le même fichier pour préserver le lien. Vérifier ensuite le hachage, la taille et l’absence de partage public. Mettre à la corbeille uniquement les anciens APK AR Pet encore visibles et vérifiés dans ce même emplacement. Laisser les médias, journaux et autres applications intacts. Conserver le lien de téléchargement exclusivement dans l’échange privé.
+
+La sauvegarde automatique des préférences est désactivée. Les [règles Android de transfert et de sauvegarde](https://developer.android.com/identity/data/autobackup) sont complétées par les exclusions de `private_data.xml`. Les fichiers publiés dans Téléchargements et Films ont leur propre cycle de vie.
+
+## Historique du POC
 
 ## Version du 12 décembre 2026
 

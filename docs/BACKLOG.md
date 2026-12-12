@@ -2,19 +2,19 @@
 
 ## Première version Android
 
-**12 décembre 2026 · [Périmètre V1](VERSION_1.md) · [Journal](CONVERSATIONS.md)**
+**12 décembre 2026 · [Périmètre V1](VERSION_1.md) · [Preuves de la RC2](ESSAIS_V1.md) · [Journal](CONVERSATIONS.md)**
 
-| ID | Priorité | Dépendances | Problème et solution | État et preuve à réunir |
+| ID | Priorité | Dépendances | Problème et solution | Résultat et vérification restante |
 | --- | --- | --- | --- | --- |
-| AP-V1-01 | P0 | AP-LITE-012, 016 | Approche en Libre interprétée comme intrusion. Distinguer pieds, main et objectif, permettre un examen rapproché et conserver une sortie si le marcheur traverse la position. | En cours. Mesurer déplacement autonome, diamètre et appui pendant une flexion, y compris sans pas et face à un mur. |
-| AP-V1-02 | P0 | AP-LITE-010 à 014 | Le suivi lent perd la parallaxe et dérive en hauteur. Suivre la scène entre deux recherches complètes et contrôler l’échelle. | En cours. Mesurer le retard, l’erreur en mouvement, la dérive au retour, les pertes et les bascules de flux. |
-| AP-V1-03 | P0 | AP-R07, 12, 14, 16 | Rendre le placement, le retour au point fixe et la calibration accessibles et fiables. | À réaliser. Tester la première utilisation, le changement de mode, la relance et la mise à jour. |
-| AP-V1-04 | P1 | AP-R17 à 21 | Améliorer le contact, l’éclairage, les mouvements et le regard en vue proche. | À réaliser. Contrôler le rendu et les transitions sur plusieurs vues et coûts de pelage. |
-| AP-V1-05 | P1 | AP-V1-01 | Proposer des interactions volontaires, des commandes et du jeu sans déplacement imposé en Fixe. | À réaliser. Tester le toucher, la réponse, le jeu, les interruptions et les obstacles. |
-| AP-V1-06 | P1 | AP-V1-05 | Donner au compagnon un nom et un vécu local sans obligation d’entretien. | À réaliser. Tester relance, absence, bornes, conservation du profil et confidentialité des exports. |
-| AP-V1-07 | P1 | AP-V1-03 à 06, AP-APP-003 à 005 | Réunir la première utilisation, l’écran compagnon, la caméra, le profil et les outils avancés. | À réaliser. Vérifier petits écrans, lisibilité, permissions, accès aux trois modes et capture. |
-| AP-V1-08 | P0 | AP-V1-01 à 07 et 09, AP-R22 à 26 | Assembler et livrer la V1 Android. Préserver la mise à jour, les essais reproductibles et les preuves de chaque version. | À réaliser. Essais de référence, CI, installation, comparaison de signature, journaux, remise et limites physiques publiées. |
-| AP-V1-09 | P0 | AP-LITE-017, AP-V1-02 | Activer maintenant l’assistance distante sur le réseau privé. Recalculer une fenêtre de mesures, puis reporter au présent une correction datée. | En cours. Mesurer coût et erreurs, exclure les réponses incohérentes, vérifier coupure, reprise et isolement du service de production. |
+| AP-V1-01 | P0 | AP-LITE-012, 016 | Approche en Libre interprétée comme intrusion. Distinguer pieds, main et objectif, permettre un examen rapproché et conserver une sortie si le marcheur traverse la position. | **Corrigé et rejoué**. Sur l’extrait d’approche, le trajet autonome passe de 84 à 0 cm à caméra enregistrée identique. Vérifier la réaction en Libre sur Redmi. |
+| AP-V1-02 | P0 | AP-LITE-010 à 014 | Le suivi lent perd la parallaxe et dérive en hauteur. Suivre la scène entre deux recherches complètes et contrôler l’échelle. | **Implémenté et mesuré**. Lecture anticipée, mouvements rapides, joints, mémoire locale du sol au point d’appui et relais inertiel court. Vérifier glissement physique, échelle, cadence et chauffe. |
+| AP-V1-03 | P0 | AP-R07, 12, 14, 16 | Rendre le placement, le retour au point fixe et la calibration accessibles et fiables. | **Implémenté et testé**. Réglage initial mémorisé, Fixe par défaut, placement explicite et reprise. Mise à jour Android émulée. Vérifier la distance réelle au premier appui. |
+| AP-V1-04 | P1 | AP-R17 à 21 | Améliorer le contact, l’éclairage, les mouvements et le regard en vue proche. | **Implémenté et testé**. Regard, paupières, ombre de contact, lumière et coût adaptatif du pelage. Géométrie et transitions vérifiées sur PC. Avis sur téléphone attendu. |
+| AP-V1-05 | P1 | AP-V1-01 | Proposer des interactions volontaires, des commandes et du jeu sans déplacement imposé en Fixe. | **Implémenté et testé**. Câlin, sieste, réveil, rappel en Libre, trois étoiles et danse. Position et cap fixes pendant les gestes. Essais de détour et d’attente sur obstacles simulés. |
+| AP-V1-06 | P1 | AP-V1-05 | Donner au compagnon un nom et un vécu local sans obligation d’entretien. | **Implémenté et testé**. Crayon, nom, progression locale et conservation entre relances. Sauvegarde Android exclue. Les journaux n’exportent pas le nom. |
+| AP-V1-07 | P1 | AP-V1-03 à 06, AP-APP-003 à 005 | Réunir la première utilisation, l’écran compagnon, la caméra, le profil et les outils avancés. | **Implémenté et testé**. Accueil illustré, accès aux trois modes selon compatibilité, petite largeur et police à 140 %, capture et copie groupée. Essai du paquet sur Redmi et ARCore matériel encore ouverts. |
+| AP-V1-08 | P0 | AP-V1-01 à 07 et 09, AP-R22 à 26 | Assembler et livrer la V1 Android. Préserver la mise à jour, les essais reproductibles et les preuves de chaque version. | **Candidate privée remise**. 1.0.0-rc.2, code 20, mise à jour signée vérifiée en émulation et sur le fichier privé. [Code et contrôles](ESSAIS_V1.md#application-et-livraison-privée). Recette physique ouverte. |
+| AP-V1-09 | P0 | AP-LITE-017, AP-V1-02 | Activer maintenant l’assistance distante sur le réseau privé. Recalculer une fenêtre de mesures, puis reporter au présent une correction datée. | **Déployé et testé**. Service dédié, correction datée, prise en compte du bruit et du délai, test depuis l’accueil et reprise après coupure. [Résultats et limites](ESSAIS_V1.md#calcul-sur-le-serveur-et-retard). Gain en conditions réelles à établir. |
 
 Les tickets antérieurs restent consultables. Leurs priorités d’époque concernent les campagnes citées.
 
@@ -26,7 +26,7 @@ Les tickets antérieurs restent consultables. Leurs priorités d’époque conce
 
 Les 28 tickets AP-R détaillent les travaux sur les parents existants. Cette section donne l’ordre de reprise courant à périmètre inchangé. Les 33 AP-POC historiques, AP-LITE-001 à 009 et AP-APP-001 gardent leurs identifiants, statuts et critères. Les parents reportés restent reportés. Les priorités de reprise mesurent l’impact des défauts actuels. Elles ne rouvrent pas les décisions artistiques ou fonctionnelles.
 
-**Priorité Lite 0.9.7 du 12 décembre 2026** · [Essai en Libre et critères de reprise](ESSAIS_097.md). Vérifier sur le Redmi la vue Tout et la présence des deux fichiers dans Drive (AP-APP-003 et 005). Mesurer hauteur et appui (AP-LITE-012), puis sortie de marge et rattrapage (015 et 016). La piste distante AP-LITE-017 reste à l’étude.
+**Priorité Lite 0.9.7 du 12 décembre 2026** · [Essai en Libre et critères de reprise](ESSAIS_097.md). Vérifier sur le Redmi la vue Tout et la présence des deux fichiers dans Drive (AP-APP-003 et 005). Mesurer hauteur et appui (AP-LITE-012), puis sortie de marge et rattrapage (015 et 016). La piste distante AP-LITE-017 a ensuite été intégrée en AP-V1-09.
 
 **Campagne Lite 0.9.6 du 12 décembre 2026** · AP-LITE-016 et AP-APP-005. Retrouver le compagnon hors champ, améliorer le premier placement en marche, identifier les prises par version et simplifier leur dépôt volontaire.
 

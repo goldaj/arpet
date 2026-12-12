@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -285,3 +285,45 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **18:01:30 et 18:03:14.** Mesurer les écarts sur le sol synthétique et comparer motifs détectés et retenus parmi les segments journalisés sur le téléphone. Distinguer proposition et application de la correction.
 - **18:05:00 et 18:06:35.** Tester la mise à jour Android, le refus puis la réouverture de la caméra, l’archive vidéo avec journal et les décisions de recalage pendant la capture.
 - **18:08:19 et 18:10:38.** Identifier le coût de l’attente du rendu. Évaluer le calcul sur des expositions supplémentaires lorsque le rendu simulé descend à dix images par seconde.
+
+## Vérification de la première candidate
+
+**12 décembre 2026 · UTC · Assistant**. Essais de continuité du calcul, de lisibilité et d’installation.
+
+- **18:12:27 et 18:14:19.** Mesurer les expositions traitées en amont du rendu et préparer le contrôle de l’effet du serveur sur la pose affichée.
+- **18:15:43, 18:17:22 et 18:19:43.** Reproduire une double correction, tenir compte des mouvements jusqu’à réception de la réponse et distinguer un décalage durable d’une dérive locale déjà résorbée.
+- **18:21:10 et 18:22:38.** Déployer le protocole révisé en conservant la compatibilité puis mesurer les réponses, les corrections retenues et celles effectivement visibles dans une scène émulée.
+- **18:24:34 et 18:27:22.** Lever les chevauchements sur petit écran avec texte agrandi et vérifier le jeu avec les tracés affichés.
+- **18:28:45 et 18:30:12.** Rétablir la limite d’âge des touches sur le pelage et vérifier le paquet signé.
+- **18:31:49 et 18:33:41.** Contrôler la mise à jour depuis la 0.9.7 et les parcours de l’APK en émulation.
+
+**12 décembre 2026 · Assistant, remise privée**. Fournir l’APK 1.0.0-rc.1, expliquer le test du réseau privé et la hauteur initiale. La date de remise est connue. La copie du message de livraison et les identifiants de partage restent hors du dépôt.
+
+## Vérification des retours et des corrections
+
+**12 décembre 2026 · UTC · Assistant**. Essais de robustesse après remise de la première candidate. Les comparaisons de version sur scènes générées sont distinctes de la validation physique.
+
+- **18:38:38 et 18:39:52.** Relever une dégradation lorsque le motif du sol corrige la position latérale, puis un faux raccord sur des lames répétées malgré une majorité de correspondances visuelles.
+- **18:41:31 et 18:43:03.** Distinguer une correspondance locale d’un retour à une ancienne vue. Réduire l’influence des surfaces éloignées et contrôler d’autres sols.
+- **18:44:49 et 18:46:31.** Reproduire un saut lors du tour inverse, vérifier la continuité sur plusieurs images et guider la recherche dans les références protégées.
+- **18:48:22 et 18:50:29.** Tirer du journal de la 0.9.7 une mesure de cohérence des détails affichés. Séparer perte d’analyse complète et perte de l’image dans les essais de flexion.
+- **18:52:30, 18:54:12 et 18:55:49.** Observer que trois petites corrections peuvent détériorer la cohérence avec les repères locaux sur une courte séquence émulée. Tester l’atténuation selon le bruit et le délai, sur des dérives connues puis sur les positions issues de scènes générées.
+- **18:57:12.** Expérimenter une comparaison de la zone d’appui en Fixe et examiner un faux positif sur une surface rayée.
+
+## Zone de contact et perte de vue
+
+**12 décembre 2026 · UTC · Assistant**. Essais de la deuxième candidate. Les chiffres sur les scènes générées servent au diagnostic. La validation sur le téléphone existant reste ouverte.
+
+- **18:58:57, 19:00:25 et 19:01:56.** Écarter les faux positifs sur les rayures, comparer le sol vu sous plusieurs angles et limiter la fréquence du calcul sur les appareils plus lents.
+- **19:04:10 et 19:05:57.** Constater une amélioration sur le tour inverse puis vérifier la signature et l’ordre des versions d’une première construction de la RC2.
+- **19:08:43 et 19:10:26.** Vérifier les réglages, un aller-retour du VPS et l’absence de déplacement distant sur une séquence émulée contenant des réponses tardives, négligeables ou contradictoires.
+- **19:11:54 et 19:14:07.** Rendre le budget de calcul indépendant de la charge du PC pour les comparaisons. Relever un pic d’erreur de hauteur pendant trois images blanches.
+- **19:15:32 et 19:17:16.** Tester la continuité avec l’accéléromètre entre deux vues, le freinage et les pertes de capteurs. Harmoniser la durée des historiques des axes lors des mesures à cadence élevée.
+
+## Remise de la deuxième candidate
+
+**12 décembre 2026 · UTC · Assistant**. La RC2 remplace la candidate précédente dans la distribution privée.
+
+- **19:19:30 et 19:21:33.** Confirmer les tests du moteur, du diagnostic et du service. Vérifier l’empreinte installée, les réglages, l’aide hors ligne et le retour du service.
+- **Remise privée le même jour.** Communiquer le lien direct après réussite des deux contrôles GitHub, remplacement du fichier et vérification de son empreinte. Décrire le réglage de la hauteur, le bouton de test et la confirmation de la zone d’appui. Le lien et les informations du compte restent hors du dépôt.
+- **19:23:51 et 19:25:55.** Mesurer le balayage du capteur et tester sur les correspondances déjà enregistrées l’effet potentiel d’une correction progressive. Ces recherches postérieures à la RC2 restent distinctes de la version fournie.
