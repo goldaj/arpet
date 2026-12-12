@@ -1,31 +1,38 @@
 # Vérifier l’appui du compagnon
 
-## Campagne 1.0.0-rc.2 du 12 décembre 2026
+## Campagne 1.0.0-rc.3 du 12 décembre 2026
 
-[Résultats V1](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
+[Résultats RC3](ESSAIS_RC3.md) · [Essais antérieurs](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
 
-Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.2-c20-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
+Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.3-c21-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
 
 **Séquence courte à comparer.** Garder un repère physique précis, par exemple une intersection de joints. Régler la hauteur une fois, activer Fixe puis toucher ce repère. Filmer quelques secondes immobile. Avancer sans toucher l’écran, descendre l’objectif, se relever, reculer et faire un demi-tour autour du point. Revenir au point de départ. Dans une seconde séquence, refaire le trajet avec la même hauteur et changer uniquement l’interrupteur **Aide du VPS**. Pour mesurer la différence, noter la dérive au sol et le diamètre apparent aux mêmes positions. Un passage en Libre sert à observer séparément le comportement du compagnon.
 
-Pour une première prise, laisser le compagnon et le sol lisibles. **Tracés → Tout** réunit le cadran, les lignes, les coins et les constructions. **Mesures** ajoute la légende et les valeurs défilantes. La croix et les lignes ne constituent pas une mesure indépendante de l’appui. Le lecteur hors ligne fonctionne aussi sans superposition.
+Pour une première prise, laisser le compagnon et le sol lisibles. **Tracés → Tout** réunit le cadran, les lignes, les coins et les constructions. **Mesures** ajoute la légende et les valeurs défilantes. La croix et les lignes ne constituent pas une mesure indépendante de l’appui. Pour filmer, le bouton à quatre coins en haut à gauche masque les commandes et garde les tracés déjà actifs. La carte passe de gauche à droite au toucher. **Retour** rétablit les panneaux. Le lecteur hors ligne fonctionne aussi sans superposition.
 
 ~~~sh
 python -B tools/read-session.py JOURNAL.jsonl.gz
 python -B tools/read-session.py JOURNAL.jsonl.gz --video 1
 python -B tools/check-ground.py JOURNAL.jsonl.gz --video 1 --window 0 30
+python -B tools/check-motion.py JOURNAL.jsonl.gz --video 1 --window 0 30
 ~~~
+
+Le [contrôle du mouvement](../tools/check-motion.py) compare le taux de réussite aux déplacements théoriques du centre pendant l’exposition. Sur les anciennes versions, il reconstitue la rotation si les horloges concordent. Les mesures prises en direct et celles calculées après coup sont comptées séparément. La rotation et la visibilité du sol aident à interpréter une perte. Un refus ne prouve pas qu’il y avait du flou.
 
 Le [contrôle de l’appui](../tools/check-ground.py) retrouve la première pose affichée pour chaque extrémité d’une paire d’images. Il projette les points associés sur le sol puis vers la seconde vue et donne leur déplacement résiduel, rapporté à une hauteur d’écran de 2 176 pixels. Répéter `--window DÉBUT FIN` pour isoler des gestes en secondes depuis la vidéo. Comparer les mêmes correspondances avec et sans l’aide distante. Les points retenus peuvent provenir d’un motif répété, d’un passant ou d’un objet en hauteur. Cette vérification de cohérence ne donne aucune distance physique indépendante.
 
 | Événement | Interprétation |
 | --- | --- |
 | `lite.luma`, `lite.read` | Délais de lecture Y, horodatage associé, éclairage, chemin caméra ou OpenGL. Le journal conserve les statistiques de luminance sans enregistrer les pixels. |
+| `lite.cameraPolicy`, `lite.capture` | Paramètres intrinsèques si disponibles, temps d’exposition et de balayage, part des lignes dans l’aperçu. |
+| `lite.image`, `lite.luma` | Décision de correction par image, coefficients de rotation et durée visible. `scanPaused` identifie une surcharge. `sampleNs` isole la lecture du petit plan Y. `smearPx2176` évalue le mouvement du centre pendant l’exposition, en pixels pour une hauteur de 2 176 px. |
+| `lite.clearView`, `lite.mapSide` | Activation ou sortie de la vue dégagée, état des panneaux et changement de côté de la carte. |
 | `lite.direct`, `lite.rapid` | Paires retenues, coût, rejets, saut de tâche, durée et qualité de chaîne. `early` signale le calcul lancé depuis le canal caméra. |
 | `lite.rapidGap` | Mouvement estimé pendant une brève perte de vue. Temps depuis la dernière paire, historique optique, nombre de mesures, avance et variation de hauteur. Ce relais inertiel reste distinct des images mesurées. |
 | `lite.edges`, `lite.analysis` | Durée du calcul de répétitions, espacement, membres et résidu. `floorUse` distingue proposition seule, hauteur et pose. `floorShiftM` est une proposition. Elle n’est utilisable en XZ que pour `pose`. |
+| `lite.analysis` avec `bridgeOverlap` | Fraction des directions du sol encore dans le champ par rotation seule. `bridgeTurn` signale un arrêt du relais vertical long. `blurRisk` indique une précaution pour les références. |
 | `lite.analysis` avec `rapidGapM` | Écarts horizontal et vertical entre le recalage proposé et la chaîne optique à la même exposition. `rapidReference` distingue la référence protégée, `rapidLimitM` donne le seuil et `rapidConflict` le désaccord. |
-| `lite.contact` | Temps d’observation et de référence, coût de comparaison, couverture, contraste, score, marge sur le second choix, échelle, écarts et corrections de caméra. `learned` indique une mémorisation. `pending` attend une seconde vue. `aligned` et `corrected` indiquent une confirmation. Aucun pixel de la référence n’est écrit. |
+| `lite.contact` | Temps d’observation et de référence, coût de comparaison, couverture, contraste, score, marge sur le second choix, échelle, écarts et corrections de caméra. `blur` et `unstable` retardent l’apprentissage. `learned` indique une mémorisation. `keyOffsetM` et `keyRatio` décrivent le décalage et l’échelle de la première grille par rapport à la pose retenue. `pending` attend une seconde vue. `aligned` et `corrected` indiquent une confirmation. Aucun pixel de la référence n’est écrit. |
 | `lite.pose`, `lite.frame`, `lite.supported` | Position locale et affichée, hauteur nominale et estimée, correction de cap, état sur support, relais rapide. Les états récents sur support et en suivi rapide sont désormais exclus des pertes de suivi. |
 | `lite.remoteRequest`, `lite.remoteResult`, `lite.remoteStatus` | Taille, nombre de mesures, envoi effectif, aller-retour, temps du solveur, âge de la pose proposée, confiance et décision. `neutral` désigne une réponse cohérente sous le seuil de bruit. Une réponse admise n’implique pas un déplacement à l’écran. |
 | `lite.pose` avec `remoteCompared` | `remoteRemaining` est la fraction de correction restant après comparaison inertielle. `remoteAppliedM` et `remoteAppliedHeightM` mesurent ce que l’affichage reçoit effectivement. |

@@ -2,6 +2,8 @@
 
 **12 décembre 2026 · [code livré 9752cb6](https://github.com/goldaj/arpet/tree/9752cb661bf5d7d6a34db41fc8efa54c519f951f) · [CI de la version](https://github.com/goldaj/arpet/actions/runs/49015448435) · [périmètre](VERSION_1.md) · [backlog](BACKLOG.md#première-version-android)**
 
+La [RC3](ESSAIS_RC3.md) poursuit le travail sur le premier appui, le flou, la lecture de la caméra et les changements de direction. Les chiffres ci-dessous décrivent la RC2 et les essais qui y ont conduit.
+
 ## Ce qui glissait sur le téléphone
 
 Le dernier essai fourni a été enregistré avec la [0.9.7-dev, code 18](https://github.com/goldaj/arpet/tree/6e67ccd45a385ee33cb1034667c3ecb14cf516f0), en **Libre**. La vidéo dure 228,769 s. Les événements de début et d’arrêt vont de 12,457 à 241,194 s dans le journal. Son export atteint 241,932 s, avec 124 122 événements sans trou de séquence ni perte déclarée. Les repères temporels qui suivent partent du début de la vidéo. Le MP4 sans son et son journal portent la même référence de prise. La carte et les traits coexistent bien dans Tout. Avec Mesures et Réglages ouverts, il reste peu de place pour examiner le sol. Les prises personnelles restent hors dépôt.

@@ -1,10 +1,10 @@
 # AR Pet
 
-**12 décembre 2026 · Android 1.0.0-rc.2 (20) · `develop`**
+**12 décembre 2026 · Android 1.0.0-rc.3 (21) · `develop`**
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore une zone de 2 m autour du marcheur, revient et se repose. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés.
 
-[Première version](docs/VERSION_1.md) · [Essais et limites](docs/ESSAIS_V1.md) · [Backlog](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
+[Première version](docs/VERSION_1.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Backlog](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
 
 ## Essayer sur le téléphone actuel
 
@@ -19,6 +19,8 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 | [AR Lite](docs/AR_LITE.md) | Priorité sur le téléphone actuel. Caméra, orientation, accélération, pas facultatifs, mémoire de la scène et assistance facultative du serveur privé. |
 | [Simulation](docs/SIMULATION.md) | Observer le modèle, comparer trois niveaux de pelage et vérifier les transitions sans caméra. |
 | [ARCore](docs/RECETTE_POC.md) | Suivi natif sur appareil compatible. Essai sur Pixel 8a différé. |
+
+**Dégager la vue.** Le bouton aux quatre coins en haut à gauche masque les panneaux. Le toucher à nouveau ou utiliser Retour pour les rétablir. **Tracés → Tout** laisse les constructions, le chronomètre et la carte à l’écran. Toucher la carte la déplace de l’autre côté.
 
 **Filmer un essai.** Toucher le rond rouge, autoriser Android, choisir AR Pet si proposé et arrêter avec le carré. MP4 sans son dans `Movies/ARPet`. Sur Android 10 et suivants, un journal compressé par lancement se trouve dans `Download/ARPet`, y compris sans vidéo. Les noms intègrent la version. **Vidéos, journaux et Drive** permet de copier les deux fichiers vers un dossier autorisé ou de reprendre la dernière prise. Pour un transfert manuel, choisir **Ouvrir Drive avec les 2 fichiers**. Les originaux restent sur le téléphone. Voir le [guide des mesures et des tracés](docs/DIAGNOSTIC.md).
 
