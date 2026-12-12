@@ -21,6 +21,10 @@ Le menu et les trois modes partagent le journal pendant un même passage au prem
 
 Le service de premier plan [MediaProjection](https://developer.android.com/media/grow/media-projection) ne fonctionne que pour la capture demandée. La source est détachée à la perte de focus, réattachée lors d’un changement rapide entre modes et arrêtée à la sortie, à la révocation ou après perte de focus prolongée. Le suivi du compagnon reste limité au premier plan. Android 8 et 9 demandent l’écriture de la vidéo en stockage partagé. Les versions suivantes utilisent [MediaStore](https://developer.android.com/training/data-storage/shared/media).
 
+## Distinguer distance et taille dans la 0.9.2
+
+Le [suivi de hauteur](HAUTEUR_LITE.md) ajoute la distance de l’objectif au centre nominal, la profondeur et le diamètre de référence projeté au journal Lite. La grille se lit avec la croix d’appui et un détail physique stable. Le [lecteur](../tools/read-session.py) donne les distributions et les interventions du relais vertical. [check-lift.py](../tools/check-lift.py) compare les déplacements optiques rendus et l’estimation par accélération sous hypothèses de repos aux bornes.
+
 ## Lire les tracés
 
 | Couleur en Lite | Sens |

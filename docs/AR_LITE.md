@@ -2,11 +2,13 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 0.9.1-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+[APK unifié 0.9.2-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
 En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
+
+**[Descente et remontée 0.9.2](HAUTEUR_LITE.md)**. Régler la hauteur de départ une fois, depuis le sol jusqu’à l’objectif. Garder ce réglage pendant le déplacement. Une recherche conjointe de déplacement et de changement d’échelle prend le relais quand la recherche simple est insuffisante. Une prédiction inertielle de la hauteur est possible pendant une seconde au maximum depuis le dernier suivi confirmé. La distance principale va de l’objectif au centre nominal du compagnon. Dans Mesures, Sol indique la séparation horizontale, h la hauteur calculée et « hauteur inertielle » un relais récent.
 
 **[Mémoire locale 0.9.1](MEMOIRE_LITE.md)**. Après rupture du suivi initial, jusqu’à quatre vues confirmées servent de référence dans la scène. Deux correspondances successives doivent retrouver la même vue avec un déplacement compatible. « Vue retrouvée » indique la correction progressive de la caméra. Le flou et les changements de cadrage peuvent la retarder ou l’empêcher. Un changement de hauteur de référence vide ces vues. L’accélération verticale vérifie la variation de hauteur estimée par la vision. Le détecteur de pas tardif peut confirmer une impulsion récente pendant la marche.
 

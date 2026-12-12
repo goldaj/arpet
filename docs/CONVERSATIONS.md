@@ -103,3 +103,22 @@ Synthèses publiables des échanges visibles, heures UTC de l’archive de conve
 - **12:09:00 · Assistant.** Signaler les références réutilisées sur mire, le décalage du cap à la reprise et la durée réduite du fichier vidéo sous émulation.
 
 Couverture arrêtée avant la livraison finale du candidat. Les [résultats du code 2e44d8a](MEMOIRE_LITE.md) séparent l’essai physique de la 0.9.0, les relectures, les simulations et l’émulation Android. La validation de la 0.9.1 sur téléphone reste ouverte.
+
+## 12 décembre 2026 · La taille pendant les flexions et le logo
+
+Heures UTC de l’archive de conversation. Synthèses publiables, sans liens ou fichiers privés, traces brutes, identifiants ni échanges internes.
+
+- **12:10:36 et 12:13:27 · Assistant.** Livrer la 0.9.1, préciser les conditions de mesure, les limites de l’émulation et les vérifications encore attendues sur téléphone.
+- **12:20:12 · Propriétaire.** Constater une amélioration et signaler un glissement important en se baissant et en s’approchant, un grossissement insuffisant puis un glissement à la remontée. Donner accès aux nouveaux fichiers et demander des solutions nouvelles.
+- **12:20:16 · Assistant.** Prévoir de croiser vidéo, hauteur, distance et taille projetée, puis comparer les solutions sur un même mouvement.
+- **12:22:44 · Assistant.** Reproduire la sous-estimation sur un premier trajet contrôlé de 62 cm d’approche. Identifier un frein excessif loin de la hauteur initiale. Les mesures définitives utilisent ensuite les cadences du test décrit dans la fiche de validation.
+- **12:25:18 · Assistant.** Signaler la perte de vision pendant une forte accélération et proposer un relais inertiel bref.
+- **12:28:48 · Assistant.** Donner les premiers résultats sur sol bruité et sur neuf images d’analyse sans repères.
+- **12:31:54 · Assistant.** Distinguer distance horizontale et distance de l’objectif au centre. Ajouter les mesures de projection au journal.
+- **12:35:17 · Assistant.** Rapporter 94 paires résolues sur 94 et une dégradation de 1 à 1,8 cm du maximum sur un tour à faible contraste.
+- **12:36:38 · Propriétaire.** Demander également un logo pour l’application mobile.
+- **12:36:43 · Assistant.** Proposer une boule de poils et un fond contrasté. Signaler le retour à 1 cm sur la sonde d’orbite après ajustement de la marge.
+- **12:38:39 · Assistant.** Prévoir l’adaptation vectorielle du dessin menthe, sa présence sur l’accueil et une version monochrome.
+- **12:41:52 · Assistant.** Confirmer le rendu sur le tableau de bord, annoncer le contrôle du lanceur et la livraison du PNG d’origine en plus de l’APK.
+
+Voir les [essais de hauteur](HAUTEUR_LITE.md) et le [logo de l’application](UNIFIED.md#identité-visuelle-du-12-décembre-2026). Couverture arrêtée avant les dernières vérifications et la réponse de livraison. Seule la 0.9.1 a été observée sur téléphone dans cette campagne.
