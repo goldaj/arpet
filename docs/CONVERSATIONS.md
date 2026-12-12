@@ -84,3 +84,22 @@ Suite chronologique de la reprise. Synthèses publiables des échanges disponibl
 - **11:27:00 · Assistant.** Rapporter la vérification de la signature et de 15 128 événements, le consentement, le fichier suivant et le caractère encore expérimental du résultat.
 
 Couverture arrêtée avant la réponse de livraison et la publication finale. Aucune confirmation d’installation de la 0.9 sur appareil réel à ce stade. Voir [la campagne de diagnostic](DIAGNOSTIC.md).
+
+## 12 décembre 2026 · Retour en zone connue
+
+Synthèses publiables des échanges visibles, heures UTC de l’archive de conversation. Le journal d’application et la vidéo privés servent au diagnostic. Leur contenu brut, leurs identifiants, les liens privés, les sorties des outils et les échanges internes sont exclus.
+
+- **11:29:44 et 11:32:05 · Assistant.** Communiquer le lien direct de l’APK 0.9.0-dev et ses limites.
+- **11:47:21 · Propriétaire.** Constater une amélioration nette mais incomplète. Fournir un journal et l’accès à une vidéo pour poursuivre les corrections.
+- **11:47:26 à 11:52:06 · Assistant.** Rapprocher les deux sources, repérer une variation de hauteur associée au glissement et analyser le décalage entre le début d’exposition et la pose.
+- **11:52:59 · Propriétaire.** Proposer une mémoire des éléments de la scène en cours pour comparer un retour aux mesures antérieures et corriger le calcul.
+- **11:53:07 · Assistant.** Relever l’absence de réutilisation de la référence protégée pendant l’essai. Prévoir des vues locales confirmées, une correction progressive de la caméra et un test de fausse ressemblance.
+- **11:55:52 · Propriétaire.** Tenir compte des cadrages partiels, du flou et des angles différents. Envisager l’accéléromètre, la hauteur, le GPS et les autres mesures.
+- **11:56:01 · Assistant.** Retenir le contrôle inertiel de la hauteur et le recoupement des indices visuels. Conserver Lite sans localisation au vu de la précision recherchée en intérieur.
+- **12:00:36 · Assistant.** Rapporter le retard des notifications matérielles et le rapprochement avec des impulsions récentes. Le décompte obtenu ne valide pas les pas réels.
+- **12:02:20 · Assistant.** Signaler la réussite du retour simple et l’échec du premier essai cumulant flou, masque et nouvelle inclinaison.
+- **12:04:18 · Assistant.** Confirmer le succès du cas synthétique après restriction aux points projetables et vérification de leur répartition. Distinguer le meilleur résidu d’exposition de la précision réelle.
+- **12:06:41 · Assistant.** Confirmer la compilation et la continuité de signature. Prévoir la vérification de la capture après correction du démarrage.
+- **12:09:00 · Assistant.** Signaler les références réutilisées sur mire, le décalage du cap à la reprise et la durée réduite du fichier vidéo sous émulation.
+
+Couverture arrêtée avant la livraison finale du candidat. Les [résultats du code 2e44d8a](MEMOIRE_LITE.md) séparent l’essai physique de la 0.9.0, les relectures, les simulations et l’émulation Android. La validation de la 0.9.1 sur téléphone reste ouverte.

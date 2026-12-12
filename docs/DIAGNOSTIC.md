@@ -2,7 +2,7 @@
 
 **12 décembre 2026** · [Code testé 93c415c](https://github.com/goldaj/arpet/commit/93c415cf98f9ca6aec14ce249f333faa363c122a) · [Backlog](BACKLOG.md) · [AR Lite](AR_LITE.md) · [Retour sur 0.8](REPRISE.md)
 
-Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’écran. La présence dans le monde réel reste à valider. La 0.9 apporte une correction mesurable sur scènes synthétiques et les outils nécessaires pour observer ce qui se passe sur le téléphone. Aucun essai physique de cette version n’est disponible.
+Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’écran. La présence dans le monde réel reste à valider. La 0.9 apporte une correction mesurable sur scènes synthétiques et les outils nécessaires pour observer ce qui se passe sur le téléphone. Un [premier essai réel de la 0.9.0 et les changements de la 0.9.1](MEMOIRE_LITE.md) sont désormais documentés. Les chiffres ci-dessous décrivent la campagne antérieure.
 
 ## Filmer un essai utile
 
@@ -35,6 +35,8 @@ Le service de premier plan [MediaProjection](https://developer.android.com/media
 Les associations correspondent à la dernière image analysée et disparaissent au-delà de 350 ms. La grille et le compagnon utilisent la projection du rendu courant. Le journal distingue ces deux instants. Les commandes de diagnostic ne modifient pas la pose. En Simulation, les traits bleus donnent une règle de 50 cm graduée tous les 10 cm et le sens de marche. En ARCore, les polygones horizontaux passent de l’orange au vert quand la hauteur se stabilise. Les trois axes locaux mesurent 18 cm. Les calculs internes non exposés par le SDK restent inconnus.
 
 ## Examiner un journal hors ligne
+
+Depuis la 0.9.1, l’origine par défaut est la première vidéo confirmée enregistrée. Un fichier incomplet peut laisser une prise de statut inconnu. Les tentatives qui ont échoué restent numérotées pour `--video`. Le service attend la disponibilité du contenu avant de lancer l’encodeur. Les événements `video.visibility` permettent de distinguer la perte du focus de celle du contenu.
 
 Python 3 sans bibliothèque externe, depuis la racine du dépôt.
 

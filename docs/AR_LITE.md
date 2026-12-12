@@ -2,13 +2,15 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 0.9.0-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+[APK unifié 0.9.1-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
 En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
 
-**Mesures** sépare déplacement brut, position corrigée, centre de marche, hauteur et âge. Les distances brutes et corrigées sont des normes depuis l’origine locale. Les variations d’ancre et de cap décrivent le compagnon dans cette scène. Pour vérifier le calage physique, comparer son point d’appui au même détail réel du sol. Le panneau se replie pour dégager la vue.
+**[Mémoire locale 0.9.1](MEMOIRE_LITE.md)**. Après rupture du suivi initial, jusqu’à quatre vues confirmées servent de référence dans la scène. Deux correspondances successives doivent retrouver la même vue avec un déplacement compatible. « Vue retrouvée » indique la correction progressive de la caméra. Le flou et les changements de cadrage peuvent la retarder ou l’empêcher. Un changement de hauteur de référence vide ces vues. L’accélération verticale vérifie la variation de hauteur estimée par la vision. Le détecteur de pas tardif peut confirmer une impulsion récente pendant la marche.
+
+**Mesures** indique le nombre de vues locales et de retours confirmés. Le panneau sépare déplacement brut, position corrigée, centre de marche, hauteur et âge. Les distances brutes et corrigées sont des normes depuis l’origine locale. Les variations d’ancre et de cap décrivent le compagnon dans cette scène. Pour vérifier le calage physique, comparer son point d’appui au même détail réel du sol. Le panneau se replie pour dégager la vue.
 
 La caméra reste active en cas de perte visuelle. Sans texture ou sans variation observable, les pas seuls ne permettent pas de déduire le sens de marche. Le système privilégie la dernière direction observée pendant un court délai et limite ensuite le déplacement estimé. Revenir vers une vue connue peut restaurer la correction. La reprise de l’orientation du téléphone reste incertaine après une interruption. Une image périmée ne peut pas servir au placement.
 
