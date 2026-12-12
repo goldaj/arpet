@@ -6,23 +6,33 @@ import java.util.Arrays;
 import java.util.List;
 
 /** Sparse, rotation-compensated optical flow on an assumed horizontal ground.
- * No external library, mapping, networking or retained camera images beyond two frames.
+ * Uses a transient pair. AnchorTrack keeps up to four references in session memory.
  * A match estimates relative translation, NOT absolute location or semantic floor detection.
  */
 final class GroundFlow {
     private static final int PATCH=2,SEARCH=14;
+    private static final int AREA=(2*PATCH+1)*(2*PATCH+1);
+    // Work space for correlation scores only. Never retain camera pixels here.
+    private static final ThreadLocal<double[]> SCORES=new ThreadLocal<>();
     private static final Vec2 ZERO=new Vec2(0,0);
     record Pixel(double x,double y){}
     record Frame(int width,int height,byte[] grey,float[] view,LiteGeometry.Crop crop,
                  double heightMetres,long time,Vec2 steps){
         int at(int x,int y){return grey[y*width+x]&255;}
     }
-    record Result(Vec2 delta,int matches,int inliers,double residual,List<ObstacleInference.Observation> obstacles){
+    record Result(Vec2 delta,int matches,int inliers,double residual,List<ObstacleInference.Observation> obstacles,
+                  List<Candidate> rays){
+        Result(Vec2 delta,int matches,int inliers,double residual,List<ObstacleInference.Observation> obstacles){
+            this(delta,matches,inliers,residual,obstacles,java.util.Collections.emptyList());
+        }
         boolean reliable(){return delta!=null;}
         static Result none(int matches){return new Result(null,matches,0,Double.NaN,java.util.Collections.emptyList());}
     }
     record Match(int x,int y,double cost){}
-    private record Candidate(Vec2 delta,int x,int y,Vec2 currentGround,double cost){}
+    record Candidate(Vec2 delta,int x,int y,Vec2 currentGround,double cost){
+        Vec2 oldRay(double nominalHeight){return currentGround.plus(delta).times(1/nominalHeight);}
+        Vec2 newRay(double nominalHeight){return currentGround.times(1/nominalHeight);}
+    }
     private GroundFlow(){}
     static Vec2 ground(Frame f,double x,double y){
         float[] v=f.view();
@@ -49,12 +59,25 @@ final class GroundFlow {
     static double dotAxis(float[] a,float[] b,int k){
         return a[k]*b[k]+a[k+4]*b[k+4]+a[k+8]*b[k+8];
     }
+    /** Each ray is unprojected with its own image's crop. A newer focal length
+     * or preview aspect estimate must not permanently invalidate older views. */
+    static boolean compatible(Frame a,Frame b){
+        return a!=null&&b!=null&&a.width()==b.width()&&a.height()==b.height()
+            &&validCrop(a.crop())&&validCrop(b.crop())
+            &&Math.abs(a.heightMetres()-b.heightMetres())<=.005
+            &&dotAxis(a.view(),b.view(),0)>=.91&&dotAxis(a.view(),b.view(),2)>=.91;
+    }
+    static boolean validCrop(LiteGeometry.Crop crop){
+        return crop!=null&&crop.tanX()>0&&crop.tanY()>0
+            &&Double.isFinite(crop.tanX())&&Double.isFinite(crop.tanY());
+    }
     static Result estimate(Frame prev,Frame curr){
-        if(prev==null||curr==null||prev.width()!=curr.width()||prev.height()!=curr.height())return Result.none(0);
+        return estimate(prev,curr,true);
+    }
+    static Result estimate(Frame prev,Frame curr,boolean nominalObstacles){
+        if(!compatible(prev,curr))return Result.none(0);
         double dt=(curr.time()-prev.time())/1e9;
-        if(dt<.04||dt>.55||Math.abs(prev.heightMetres()-curr.heightMetres())>.005
-            ||Math.abs(prev.crop().tanX()-curr.crop().tanX())>.005||Math.abs(prev.crop().tanY()-curr.crop().tanY())>.005
-            ||dotAxis(prev.view(),curr.view(),0)<.91||dotAxis(prev.view(),curr.view(),2)<.91)return Result.none(0);
+        if(dt<.04||dt>.55)return Result.none(0);
         Vec2 prior=curr.steps().minus(prev.steps());
         if(prior.length()>.8)prior=ZERO;
         List<Candidate> found=new ArrayList<>();
@@ -96,19 +119,24 @@ final class GroundFlow {
         if(inliers.size()<6||inliers.size()<found.size()*.66
             ||maxX-minX<prev.width()*.22||maxY-minY<prev.height()*.16)return Result.none(found.size());
         Vec2 refined=median(inliers);double error=0;
-        for(Candidate c:inliers)error+=c.delta().distance(refined);
+        for(Candidate c:inliers){
+            error+=c.delta().distance(refined);
+        }
         error/=inliers.size();
-        if(error>.075)return Result.none(found.size());
+        if(error>.075){
+            return Result.none(found.size());
+        }
         if(refined.length()<.012)refined=ZERO;
         List<ObstacleInference.Observation> obstacles=new ArrayList<>();
-        if(error<=.055&&inliers.size()>=8){
+        if(nominalObstacles&&error<=.055&&inliers.size()>=8){
             for(Candidate c:found){
                 ObstacleInference.Observation observation=ObstacleInference.infer(
                     refined,c.delta(),c.currentGround(),curr.heightMetres(),c.cost());
                 if(observation!=null)obstacles.add(observation);
             }
         }
-        return new Result(refined,found.size(),inliers.size(),error,java.util.Collections.unmodifiableList(obstacles));
+        return new Result(refined,found.size(),inliers.size(),error,java.util.Collections.unmodifiableList(obstacles),
+            java.util.Collections.unmodifiableList(found));
     }
     private static Vec2 median(List<Candidate> candidates){
         double[] x=new double[candidates.size()],z=new double[x.length];
@@ -126,13 +154,29 @@ final class GroundFlow {
         }
         return (xx+yy-Math.sqrt((xx-yy)*(xx-yy)+4*xy*xy))/18;
     }
-    private static double cost(Frame a,int ax,int ay,Frame b,int bx,int by){
+    /** A high-contrast tile can be an ambiguous reference even at a perfect score. */
+    static boolean distinct(Frame f,int x,int y){
+        // Never seed an origin from patches too flat to be matched on the next
+        // frame. Sensor noise may produce large isolated gradients in the dark.
+        int sum=0,square=0;
+        for(int j=-PATCH;j<=PATCH;j++)for(int i=-PATCH;i<=PATCH;i++){
+            int z=f.at(x+i,y+j);
+            sum+=z;square+=z*z;
+        }
+        if(square-sum*sum/(double)AREA<250)return false;
+        for(int j=-12;j<=12;j++)for(int i=-12;i<=12;i++){
+            if(i*i+j*j>9&&cost(f,x,y,f,x+i,y+j)<.065)return false;
+        }
+        return true;
+    }
+    static double cost(Frame a,int ax,int ay,Frame b,int bx,int by){
         if(!inside(b,bx,by))return 2;
-        double sa=0,sb=0,aa=0,bb=0,ab=0;int n=0;
+        int sa=0,sb=0,aa=0,bb=0,ab=0;
         for(int j=-PATCH;j<=PATCH;j++)for(int i=-PATCH;i<=PATCH;i++){
             int x=a.at(ax+i,ay+j),y=b.at(bx+i,by+j);
-            sa+=x;sb+=y;aa+=x*x;bb+=y*y;ab+=x*y;n++;
+            sa+=x;sb+=y;aa+=x*x;bb+=y*y;ab+=x*y;
         }
+        double n=AREA;
         double va=aa-sa*sa/n,vb=bb-sb*sb/n;
         if(va<150||vb<150)return 2;
         return 1-(ab-sa*sb/n)/Math.sqrt(va*vb);
@@ -162,16 +206,24 @@ final class GroundFlow {
         minX=Math.max(PATCH,minX);maxX=Math.min(b.width()-PATCH-1,maxX);
         minY=Math.max(PATCH,minY);maxY=Math.min(b.height()-PATCH-1,maxY);
         if(minX>maxX||minY>maxY)return null;
-        int w=maxX-minX+1;double[] scores=new double[w*(maxY-minY+1)];Arrays.fill(scores,2);
-        for(int y=minY;y<=maxY;y++)for(int x=minX;x<=maxX;x++){
-            boolean near=(p!=null&&Math.abs(x-p.x())<=radius&&Math.abs(y-p.y())<=radius)
-                ||(alternate!=null&&Math.abs(x-alternate.x())<=radius&&Math.abs(y-alternate.y())<=radius);
-            if(!near)continue;
-            double v=cost(a,ax,ay,b,x,y);scores[(y-minY)*w+x-minX]=v;
-            if(v<best){best=v;bx=x;by=y;}
+        int w=maxX-minX+1,n=w*(maxY-minY+1);
+        double[] scores=SCORES.get();
+        if(scores==null||scores.length<n){
+            scores=new double[Math.min(b.width()*b.height(),Math.max(1024,2*n))];
+            SCORES.set(scores);
+        }
+        for(int y=minY;y<=maxY;y++){
+            if(Thread.currentThread().isInterrupted())return null;
+            for(int x=minX;x<=maxX;x++){
+                boolean near=(p!=null&&Math.abs(x-p.x())<=radius&&Math.abs(y-p.y())<=radius)
+                    ||(alternate!=null&&Math.abs(x-alternate.x())<=radius&&Math.abs(y-alternate.y())<=radius);
+                double v=near?cost(a,ax,ay,b,x,y):2;
+                scores[(y-minY)*w+x-minX]=v;
+                if(v<best){best=v;bx=x;by=y;}
+            }
         }
         if(best>.24)return null;
-        for(int y=minY;y<=maxY;y++)for(int x=minX;x<=maxX;x++)if(Math.hypot(x-bx,y-by)>3)
+        for(int y=minY;y<=maxY;y++)for(int x=minX;x<=maxX;x++)if((x-bx)*(x-bx)+(y-by)*(y-by)>9)
             second=Math.min(second,scores[(y-minY)*w+x-minX]);
         if(second-best<.065)return null;
         return new Match(bx,by,best);

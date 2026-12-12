@@ -19,10 +19,11 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.Locale;
 
-/** Experimental V4: local obstacle evidence and stationary-anchor test mode. */
+/** Lite camera experience. UI commands are serialized on the GL thread. */
 public final class LiteActivity extends Activity {
     private static final int CAMERA_REQUEST=63, STEP_REQUEST=64;
     private GLSurfaceView surface;
@@ -32,7 +33,7 @@ public final class LiteActivity extends Activity {
     private SurfaceTexture texture;
     private TextView status,heightLabel;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
-    private boolean movementAllowed=true;
+    private boolean movementAllowed=true,sessionCreated,details,expanded;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final CameraRecovery recovery=new CameraRecovery();
     private final Runnable reopen=()->{if(foreground&&!destroyed&&hasCamera())startCamera();};
@@ -41,7 +42,7 @@ public final class LiteActivity extends Activity {
             if(!foreground||destroyed)return;
             if(hasCamera()&&texture!=null){
                 long now=SystemClock.elapsedRealtimeNanos();
-                if(recovery.shouldRestart(now,renderer.lastCameraImage()))restartCamera(false);
+                if(recovery.shouldRestart(now,renderer.lastDelivery()))restartCamera(false);
             }
             ui.postDelayed(this,800);
         }
@@ -74,7 +75,7 @@ public final class LiteActivity extends Activity {
                 if(!movementAllowed&&Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)<=dp(18)
                     &&v.getWidth()>0&&v.getHeight()>0){
                     double x=event.getX()/v.getWidth(),y=event.getY()/v.getHeight();
-                    surface.queueEvent(()->renderer.touch(x,y));
+                    surface.queueEvent(renderer.placement(x,y));
                 }
                 return true;
             }
@@ -83,15 +84,29 @@ public final class LiteActivity extends Activity {
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);top.setClickable(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
-        TextView title=label("AR Pet · Lite V5.1",17);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView title=label("AR Pet · Lite",17);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button stats=new Button(this);stats.setText("Mesures");stats.setAllCaps(false);header.addView(stats);
+        stats.setOnClickListener(v->{
+            details=!details;boolean open=details;
+            stats.setText(open?"Réduire":"Mesures");
+            surface.queueEvent(()->renderer.diagnostics(open));
+        });
         Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);header.addView(menu);
         menu.setOnClickListener(v->finish());
-        status=label("Initialisation…",13);top.addView(status);
+        ScrollView messages=new ScrollView(this){
+            @Override protected void onMeasure(int w,int h){
+                int max=getResources().getDisplayMetrics().heightPixels/3;
+                if(MeasureSpec.getMode(h)!=MeasureSpec.UNSPECIFIED)max=Math.min(max,MeasureSpec.getSize(h));
+                super.onMeasure(w,MeasureSpec.makeMeasureSpec(max,MeasureSpec.AT_MOST));
+            }
+        };
+        status=label("Initialisation…",13);messages.addView(status);
+        top.addView(messages,new LinearLayout.LayoutParams(-1,-2));
         status.setOnClickListener(v->{
             if(!foreground)return;
             if(!hasCamera()){askCamera();return;}
             long last=renderer.lastCameraImage();
-            if(last<0||SystemClock.elapsedRealtimeNanos()-last>1_500_000_000L||!camera.running())
+            if(last<0||SystemClock.elapsedRealtimeNanos()-last>1_500_000_000L||!camera.running()||status.getText().toString().startsWith("Aperçu interrompu"))
                 restartCamera(true);
         });
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
@@ -103,11 +118,13 @@ public final class LiteActivity extends Activity {
         controls.addView(height,new LinearLayout.LayoutParams(0,dp(44),1));
         height.setContentDescription("Hauteur du téléphone au-dessus du sol");
         height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            private boolean dragging;
             @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
+                if(user&&!dragging){double adjusted=.65+.05*progress;surface.queueEvent(()->renderer.cameraHeight(adjusted));}
                 double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur estimée : %.2f m",metres));
             }
-            @Override public void onStartTrackingTouch(SeekBar s){}
-            @Override public void onStopTrackingTouch(SeekBar s){double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}
+            @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
+            @Override public void onStopTrackingTouch(SeekBar s){dragging=false;double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}
         });
         Button reset=new Button(this);reset.setText("Replacer");reset.setAllCaps(false);
         controls.addView(reset,new LinearLayout.LayoutParams(-2,dp(46)));
@@ -137,7 +154,20 @@ public final class LiteActivity extends Activity {
         steps.setOnClickListener(v->{
             if(!poseSource.hardwareAvailable())show("Capteur de pas absent : accéléromètre utilisé.");
             else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Détecteur de pas activé si disponible.");}
-            else if(Build.VERSION.SDK_INT>=29){stepPermissionAsked=true;requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);}
+            else if(stepPermissionAsked&&!shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)){
+                openSettings();
+            }
+            else{stepPermissionAsked=true;requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);}
+        });
+        heightLabel.setVisibility(View.GONE);height.setVisibility(View.GONE);
+        motionControls.setVisibility(View.GONE);strideLabel.setVisibility(View.GONE);
+        Button settings=new Button(this);settings.setText("Réglages");settings.setAllCaps(false);
+        controls.addView(settings,new LinearLayout.LayoutParams(0,dp(46),1));
+        settings.setOnClickListener(v->{
+            expanded=!expanded;int visibility=expanded?View.VISIBLE:View.GONE;
+            settings.setText(expanded?"Réduire":"Réglages");
+            height.setVisibility(visibility);heightLabel.setVisibility(visibility);
+            motionControls.setVisibility(visibility);strideLabel.setVisibility(visibility);
         });
         LinearLayout testControls=new LinearLayout(this);
         testControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(testControls);
@@ -161,7 +191,18 @@ public final class LiteActivity extends Activity {
     private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
     private void show(String s){if(status!=null)status.setText(s);}
     private boolean hasCamera(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
-    private void askCamera(){permissionAsked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);}
+    private void openSettings(){
+        startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package",getPackageName(),null)));
+    }
+    private void askCamera(){
+        if(permissionAsked&&!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
+            show("Caméra refusée · autorise-la dans les paramètres de l’application.");
+            openSettings();
+            return;
+        }
+        permissionAsked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);
+    }
     private void maybeAskSteps(){
         if(foreground&&hasCamera()&&Build.VERSION.SDK_INT>=29&&poseSource.hardwareAvailable()&&
             !poseSource.hardwareAllowed()&&!stepPermissionAsked){
@@ -202,7 +243,8 @@ public final class LiteActivity extends Activity {
         super.onResume();foreground=true;recovery.reset();ui.removeCallbacks(watchdog);ui.postDelayed(watchdog,800);
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
-        renderer.active(hasCamera());surface.onResume();surface.queueEvent(renderer::resetSession);
+        renderer.active(hasCamera());surface.onResume();
+        if(!sessionCreated){sessionCreated=true;surface.queueEvent(renderer::resetSession);}
         if(hasCamera()){startCamera();maybeAskSteps();}
         else if(!permissionAsked)askCamera();
         else show("Autorise la caméra via Replacer pour tester.");
@@ -210,10 +252,10 @@ public final class LiteActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(code==CAMERA_REQUEST){
-            if(hasCamera()&&foreground){renderer.active(true);startCamera();maybeAskSteps();}else show("Caméra refusée · touche Replacer pour réessayer");
+            if(hasCamera()){if(foreground){renderer.active(true);startCamera();maybeAskSteps();}}else show("Caméra refusée · touche Replacer pour réessayer");
         }else if(code==STEP_REQUEST&&foreground){
             poseSource.refreshStepSensor();
-            if(!poseSource.hardwareAllowed())show("Autorisation pas refusée : accéléromètre de secours.");
+            if(!poseSource.hardwareAllowed())show("Pas refusés · accéléromètre de secours");
         }
     }
     @Override protected void onPause(){

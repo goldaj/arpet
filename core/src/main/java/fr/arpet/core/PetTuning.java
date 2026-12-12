@@ -11,6 +11,9 @@ public final class PetTuning {
     public static final double RELEASE_AT = 1.25;
     // Conservative centre-to-centre personal space. Includes the 48 cm avatar's radius.
     public static final double PERSONAL_SPACE = .90;
+    // Hide only the unavoidable overlap of the pet and the owner's estimated footprint.
+    // The wider navigation clearance still applies to every voluntary segment.
+    public static final double OVERLAP_RADIUS = DIAMETER / 2 + .12;
     public static final double ANTICIPATE_RETREAT = 1.25;
     public static final double ANTICIPATE_FOLLOW = 1.45;
     public static final double WANDER_MAX_DISTANCE = .80;

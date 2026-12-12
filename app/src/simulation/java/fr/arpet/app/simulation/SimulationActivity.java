@@ -2,14 +2,16 @@ package fr.arpet.app.simulation;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -23,16 +25,16 @@ import fr.arpet.app.render.FurQuality;
 import fr.arpet.core.GeoFix;
 import java.util.Locale;
 
-/** Test harness only; the AR flavor does not include this activity or its controls. */
+/** Standalone test scene in the unified app. */
 public final class SimulationActivity extends Activity {
     private GLSurfaceView surface;
     private SimulationRenderer renderer;
     private ForegroundLocation location;
     private TextView metrics,gps;
-    private Button walkButton,floorButton,viewButton;
+    private Button walkButton,floorButton,viewButton,advanceButton;
     private Spinner animations;
     private SeekBar zoom;
-    private boolean walking,floor=true,overview,foreground,gpsRequested;
+    private boolean walking,floor=true,overview,foreground,gpsRequested,locationBlocked;
     private float lastX;
     private static final int GPS_PERMISSION=41;
     @Override public void onCreate(Bundle bundle){
@@ -73,19 +75,21 @@ public final class SimulationActivity extends Activity {
         walkButton=button(row1,"Marcher");walkButton.setOnClickListener(v->{
             walking=!walking;boolean value=walking;walkButton.setText(value?"Arrêter":"Marcher");surface.queueEvent(()->renderer.walking(value));
         });
-        button(row1,"+3,5 m").setOnClickListener(v->surface.queueEvent(renderer::advance));
+        advanceButton=button(row1,"+3,5 m");
+        advanceButton.setOnClickListener(v->surface.queueEvent(renderer::advance));
         viewButton=button(row1,"Vue large");viewButton.setOnClickListener(v->{
             overview=!overview;boolean value=overview;viewButton.setText(value?"Gros plan":"Vue large");surface.queueEvent(()->renderer.overview(value));
         });
         LinearLayout row2=row(root);
         floorButton=button(row2,"Perdre sol");floorButton.setOnClickListener(v->{
             floor=!floor;boolean value=floor;floorButton.setText(value?"Perdre sol":"Rétablir sol");surface.queueEvent(()->renderer.floor(value));
+            controls(true);
         });
         button(row2,"Réinitialiser").setOnClickListener(v->{
             walking=false;floor=true;overview=false;walkButton.setText("Marcher");floorButton.setText("Perdre sol");viewButton.setText("Vue large");
-            animations.setSelection(0);zoom.setProgress(20);surface.queueEvent(renderer::reset);
+            controls(true);animations.setSelection(0);zoom.setProgress(20);surface.queueEvent(renderer::reset);
         });
-        button(row2,"GPS réel").setOnClickListener(v->askGps());
+        button(row2,"Localisation").setOnClickListener(v->askGps());
         LinearLayout row3=row(root);
         animations=new Spinner(this);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
@@ -95,7 +99,8 @@ public final class SimulationActivity extends Activity {
         row3.addView(animations,new LinearLayout.LayoutParams(0,dp(45),1));
         animations.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(AdapterView<?> parent,android.view.View view,int pos,long id){
-                SimulationWorld.Preview p=SimulationWorld.Preview.values()[pos];surface.queueEvent(()->renderer.preview(p));
+                SimulationWorld.Preview p=SimulationWorld.Preview.values()[pos];
+                controls(p==SimulationWorld.Preview.AUTO);surface.queueEvent(()->renderer.preview(p));
             }
             @Override public void onNothingSelected(AdapterView<?> parent){}
         });
@@ -122,9 +127,13 @@ public final class SimulationActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> parent){}
         });
-        gps=label("GPS : optionnel, aucune coordonnée enregistrée",11);
+        gps=label("Localisation facultative · aucune coordonnée enregistrée",11);
         gps.setPadding(dp(12),dp(2),dp(12),dp(6));root.addView(gps);
         setContentView(root);root.requestApplyInsets();
+    }
+    private void controls(boolean auto){
+        walkButton.setEnabled(auto&&floor);advanceButton.setEnabled(auto&&floor);
+        floorButton.setEnabled(auto);viewButton.setEnabled(auto);
     }
     private int dp(int value){return (int)(value*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String text,int sp){
@@ -144,18 +153,42 @@ public final class SimulationActivity extends Activity {
     }
     private void askGps(){
         gpsRequested=true;
-        if(hasGps()){location.start();refreshGps();}
+        if(hasGps()&&location.state()==ForegroundLocation.State.DISABLED)
+            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        else if(hasGps()){location.start();refreshGps();}
+        else if(locationBlocked)startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",getPackageName(),null)));
         else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},GPS_PERMISSION);
     }
     private void refreshGps(){
-        if(!gpsRequested||!hasGps()){gps.setText("GPS : optionnel, bouton pour activer");return;}
+        if(!gpsRequested)return;
+        if(!hasGps()){
+            gps.setText(locationBlocked ? "Accès refusé · Localisation ouvre les réglages de l’application."
+                    : "Accès refusé · la simulation fonctionne sans localisation.");
+            return;
+        }
         GeoFix fix=location.latest();
-        gps.setText(fix==null?"GPS : recherche…":String.format(Locale.FRANCE,"GPS : précision %.0f m · %s",fix.accuracyMetres(),
-            fix.usable(SystemClock.elapsedRealtime(),15000,100)?"contexte disponible":"signal ancien/imprécis"));
+        if(fix==null){
+            gps.setText(switch(location.state()){
+                case DISABLED -> "Localisation désactivée · touchez Localisation pour ouvrir les réglages.";
+                case UNAVAILABLE -> "Source de localisation indisponible · touchez Localisation pour réessayer.";
+                case DENIED -> "Accès à la localisation refusé.";
+                default -> "Localisation en attente…";
+            });
+            return;
+        }
+        String source=fix.source()==GeoFix.Source.GPS?"GPS":"Réseau";
+        long age=SystemClock.elapsedRealtime()-fix.elapsedMillis();
+        String quality=age<0||age>15000?"ancienne":fix.accuracyMetres()>100?"imprécise":"récente";
+        gps.setText(String.format(Locale.FRANCE,"%s · mesure %s · ±%.0f m · %d s",
+                source,quality,fix.accuracyMetres(),Math.max(0,age)/1000));
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
-        if(code==GPS_PERMISSION&&foreground&&hasGps()){location.start();refreshGps();}
+        if(code==GPS_PERMISSION){
+            locationBlocked=results.length>0&&!hasGps()&&!shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION);
+            if(foreground){location.start();refreshGps();}
+        }
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;surface.onResume();surface.queueEvent(renderer::resumeClock);

@@ -10,7 +10,9 @@ import java.util.ArrayDeque;
 final class StepOdometer {
     static final double DEFAULT_STRIDE=.70;
     static final long MIN_STEP_NS=240_000_000L;
-    static final long MAX_DELAY_NS=2_500_000_000L;
+    // Late confirmation may return two pulses together. The old pulse is
+    // history, not another stride due at the instant of receipt.
+    static final long MAX_DELAY_NS=240_000_000L;
     private static final long BLEND_NS=220_000_000L;
     private Vec2 start=new Vec2(0,0),target=start;
     private record Segment(long time,Vec2 start,Vec2 target){}
@@ -23,11 +25,11 @@ final class StepOdometer {
     synchronized void stride(double value){if(Double.isFinite(value))stride=Math.max(.35,Math.min(1.05,value));}
     synchronized boolean accept(long eventTime,long receivedTime,Vec2 heading){
         if(eventTime<0||receivedTime<eventTime||receivedTime-eventTime>MAX_DELAY_NS||
-            (steps>0&&receivedTime<started)||
+            (steps>0&&receivedTime-started<BLEND_NS)||
             (lastStep>=0&&(eventTime<=lastStep||eventTime-lastStep<MIN_STEP_NS))||
             heading==null||heading.length()<.5)return false;
         start=position(receivedTime);
-        target=target.plus(heading.unit().times(stride));
+        target=start.plus(heading.unit().times(stride));
         started=receivedTime;lastStep=eventTime;steps++;distance+=stride;
         history.addLast(new Segment(started,start,target));
         while(history.size()>1&&(history.size()>40||receivedTime-history.peekFirst().time()>5_000_000_000L))history.removeFirst();

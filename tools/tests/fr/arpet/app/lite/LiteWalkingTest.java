@@ -65,7 +65,8 @@ public final class LiteWalkingTest {
             if(s.state()==PetController.State.CATCH_UP)catchup=true;
             max=Math.max(max,s.position().distance(owner));if(s.position().distance(owner)<=2.00001)withinRadius++;
             if(s.position().distance(owner)>2)check(s.visible(),"pet hidden beyond radius");
-            if(s.visible())check(s.position().distance(owner)>=.89999,"visible inside personal space");
+            if(s.visible())check(s.position().distance(owner)>=PetTuning.OVERLAP_RADIUS-1e-8,"visible during overlap");
+            else check(s.proximityHidden(),"unexpected disappearance");
         }
         check(catchup,"shared follow rules not exercised");
         check(withinRadius>1000,"too often beyond target during nominal walking: "+withinRadius);

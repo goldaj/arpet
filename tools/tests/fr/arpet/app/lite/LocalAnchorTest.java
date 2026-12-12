@@ -43,9 +43,11 @@ public final class LocalAnchorTest {
         return pairs;
     }
     private static LocalGroundAnchor.Fit known(Vec2 t,double s){return new LocalGroundAnchor.Fit(t,s,18,20,.003);}
-    private static AnchoredPose.Pose settle(AnchoredPose p,Vec2 raw,long start){
-        AnchoredPose.Pose pose=null;
-        for(int i=0;i<=30;i++)pose=p.pose(raw,raw,HEIGHT,start+i*10*MS);
+    private static final LivePoseFusion fusion=new LivePoseFusion();
+    private static LivePoseFusion.Pose settle(AnchoredPose p,Vec2 raw,long start){
+        check(fusion.observe(p.observationPose(),raw,start,start,18),"live fusion rejected reference");
+        LivePoseFusion.Pose pose=null;
+        for(int i=0;i<=30;i++)pose=fusion.update(raw,start,start+i*10*MS);
         return pose;
     }
     public static void main(String[] args){
@@ -90,7 +92,7 @@ public final class LocalAnchorTest {
         near(recovered.fit().translation().length(),0,.001);
         System.out.println("PASS keyframe retained across brief loss and small hand movements");
         AnchoredPose pose=new AnchoredPose();
-        pose.pose(ZERO,ZERO,HEIGHT,1000*MS);
+        fusion.reset(HEIGHT);fusion.update(ZERO,1000*MS);
         pose.accept(new AnchorTrack.Observation(1,true,null,false),ref,ZERO,HEIGHT,1000*MS);
         for(int i=1;i<=5;i++){
             long now=(1000+i*400)*MS;
@@ -111,17 +113,17 @@ public final class LocalAnchorTest {
         System.out.println("PASS full small-motion correction, no cumulative drift, return to origin");
         pose.accept(new AnchorTrack.Observation(1,false,known(new Vec2(.12,0),1.10),true),ref,ZERO,HEIGHT,9500*MS);
         var p=settle(pose,ZERO,9500*MS);near(p.height(),1.21,.002);near(p.horizontal().x(),.12,.001);
-        pose.transferReference(2);
+        pose.addReference(2,pose.observationPose());
         pose.accept(new AnchorTrack.Observation(2,false,known(new Vec2(.02,0),1),false),ref,ZERO,HEIGHT,10000*MS);
         p=settle(pose,ZERO,10000*MS);near(p.horizontal().x(),.142,.002);near(p.height(),1.21,.002);
-        var atLoss=pose.pose(new Vec2(.7,0),new Vec2(.7,0),HEIGHT,11000*MS);
+        var atLoss=fusion.update(ZERO,11000*MS);
         near(atLoss.horizontal().distance(p.horizontal()),0,1e-8);
-        var fallback=pose.pose(new Vec2(.8,0),new Vec2(.8,0),HEIGHT,11100*MS);
-        near(fallback.horizontal().x(),p.horizontal().x()+.1,1e-7);
+        var fallback=fusion.update(new Vec2(.1,0),11100*MS);
+        check(fallback.horizontal().x()>p.horizontal().x()&&fallback.horizontal().x()<p.horizontal().x()+.1,"unbounded fallback");
         System.out.println("PASS exact reference handoff, height continuity and no fallback teleport");
         var world=new LiteWorld(new Random(5));
         world.step(0,ZERO,SPAWN,true);world.setMovementEnabled(false);
-        pose.reset();pose.pose(ZERO,ZERO,HEIGHT,12000*MS);
+        pose.reset();fusion.reset(HEIGHT);fusion.update(ZERO,12000*MS);
         pose.accept(new AnchorTrack.Observation(1,true,null,false),ref,ZERO,HEIGHT,12000*MS);
         for(int i=0;i<60;i++){
             long now=(12000+i*400)*MS;

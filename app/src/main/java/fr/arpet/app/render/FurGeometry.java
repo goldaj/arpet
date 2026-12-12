@@ -29,15 +29,15 @@ final class FurGeometry {
     private static void skin(Builder b,V a,V c,V d){
         for(V n:new V[]{a,c,d}){
             // Fine, low-contrast variation instead of random flat-shaded facets.
-            double shade=.84+.055*Math.sin(19*n.x+11*n.y)*Math.cos(23*n.z-9*n.x);
+            double shade=.81+.09*Math.sin(13*n.x+9*n.y)*Math.cos(15*n.z-6*n.x);
             b.vertex(n.times(radius(n)),n,shade);
         }
     }
 
     private static double radius(V n){
         // Smooth variation keeps the character recognisably spherical.
-        return .865+.011*Math.sin(9*n.x+5*n.y)*Math.cos(8*n.z-4*n.y)
-            +.009*Math.sin(13*n.y+7*n.z)*Math.cos(6*n.x);
+        return .889+.013*Math.sin(9*n.x+5*n.y)*Math.cos(8*n.z-4*n.y)
+            +.008*Math.sin(13*n.y+7*n.z)*Math.cos(6*n.x);
     }
 
     private static void coat(Builder b,int count,boolean guard,FurQuality quality){
@@ -55,25 +55,27 @@ final class FurGeometry {
             bitangent=n.cross(tangent).unit();
 
             // Keep the eye area clear; shorten the surrounding fringe rather than cut a bald hole.
-            double eyeDistance=Math.hypot((Math.abs(n.x)-.34)/.30,(n.y-.14)/.32);
-            double face= n.z>.52 ? smooth(.63,1.30,eyeDistance) : 1;
+            double eyeDistance=Math.hypot((Math.abs(n.x)-.34)/.29,(n.y-.14)/.31);
+            double face= n.z>.52 ? smooth(.84,1.34,eyeDistance) : 1;
             double base=radius(n);
             double patch=.5+.5*Math.sin(12*n.x+8*n.z)*Math.cos(10*n.y-5*n.x);
-            double length=(guard?.065:.026)+(guard?.050:.046)*random.nextDouble();
-            length*=.48+.52*face;
+            double length=(guard?.054:.029)+(guard?.054:.045)*random.nextDouble();
+            length*=.08+.92*face;
             length*=.86+.25*patch;
             // Keep the underside short for believable contact, especially when resting.
             if(n.y<-.78)length*=.48+.52*smooth(-1,-.78,n.y);
-            double width=(guard?.0024:.0045)*( .78+.70*random.nextDouble());
-            // Coarser levels retain more coverage instead of leaving sparse spikes.
-            if(quality==FurQuality.LOW)width*=1.6;
-            else if(quality==FurQuality.MEDIUM)width*=1.2;
+            // Wider, overlapping locks at the roots preserve coverage on Lite
+            // without adding triangles or an alpha-tested texture.
+            double width=(guard?.0055:.0125)*(.78+.62*random.nextDouble());
+            if(quality==FurQuality.LOW)width*=1.85;
+            else if(quality==FurQuality.MEDIUM)width*=1.28;
             V down=new V(0,-1,0).minus(n.times(-n.y));
-            V flow=down.plus(tangent.times(.28*Math.sin(n.y*13+n.z*7)));
+            // Neighbouring strands share a swirl and then separate at their tips.
+            V flow=down.times(.68).plus(tangent.times(.48*Math.sin(n.y*9+n.z*6)+.18));
             double angle=random.nextDouble()*2*Math.PI;
             V variation=tangent.times(Math.cos(angle)).plus(bitangent.times(Math.sin(angle)));
-            V bend=flow.times(.30).plus(variation.times(guard?.52:.32)).times(length);
-            double tone=(guard?.92:.78)+random.nextDouble()*(guard?.30:.23)+.09*patch;
+            V bend=flow.plus(variation.times(guard?.40:.22)).times(length);
+            double tone=(guard?.89:.74)+random.nextDouble()*(guard?.35:.31)+.17*patch;
             double rootRadius=base-.004;
             double tipRadius=Math.min(.991,base+length);
             V root=n.times(rootRadius);
@@ -90,12 +92,12 @@ final class FurGeometry {
     }
     private static void ribbon(Builder b,V normal,V axis,V root,V middle,V tip,V side,double width,double tone){
         V r1=within(root.plus(side.times(width)),1),r2=within(root.minus(side.times(width)),1);
-        V m1=within(middle.plus(side.times(width*.48)),1),m2=within(middle.minus(side.times(width*.48)),1);
+        V m1=within(middle.plus(side.times(width*.53)),1),m2=within(middle.minus(side.times(width*.53)),1);
         // Keep normals radial with slight strand-direction variation for soft volume lighting.
         V midNormal=normal.plus(axis.times(.13)).unit(),tipNormal=normal.plus(axis.times(.27)).unit();
-        b.vertex(r1,normal,tone*.55);b.vertex(r2,normal,tone*.55);b.vertex(m1,midNormal,tone);
-        b.vertex(m1,midNormal,tone);b.vertex(r2,normal,tone*.55);b.vertex(m2,midNormal,tone);
-        b.vertex(m1,midNormal,tone);b.vertex(m2,midNormal,tone);b.vertex(tip,tipNormal,tone*1.14);
+        b.vertex(r1,normal,tone*.65);b.vertex(r2,normal,tone*.65);b.vertex(m1,midNormal,tone);
+        b.vertex(m1,midNormal,tone);b.vertex(r2,normal,tone*.65);b.vertex(m2,midNormal,tone);
+        b.vertex(m1,midNormal,tone);b.vertex(m2,midNormal,tone);b.vertex(tip,tipNormal,tone*1.10);
     }
     private static double smooth(double a,double b,double x){double t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
     private static V within(V v,double limit){double n=v.length();return n>limit?v.times(limit/n):v;}

@@ -6,7 +6,7 @@ import java.nio.FloatBuffer;
 import fr.arpet.core.Vec2;
 import fr.arpet.core.PetTuning;
 
-/** Lightweight flat stage with scale cues; only compiled in the simulation flavor. */
+/** Lightweight flat stage with scale cues; used by simulation only. */
 public final class SimulationStage {
     private final int program,position,matrix,color;
     private final FloatBuffer plane=Gl.buffer(new float[]{-30,0,-30,30,0,-30,-30,0,30,30,0,30});
@@ -35,7 +35,10 @@ public final class SimulationStage {
         Matrix.setIdentityM(model,0);
         Matrix.translateM(model,0,(float)Math.floor(owner.x()),0,(float)Math.floor(owner.z()));
         if(floor)drawBuffer(plane,GLES20.GL_TRIANGLE_STRIP,4,.65f,.67f,.67f,1);
-        drawBuffer(lines,GLES20.GL_LINES,lines.capacity()/3,.40f,.43f,.44f,1);
+        // Draw coplanar scale cues on top of the floor. A 16-bit depth
+        // buffer cannot separate them in the distance. Keep close-ups clean.
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);
+        if(overview||!floor)drawBuffer(lines,GLES20.GL_LINES,lines.capacity()/3,.50f,.53f,.54f,1);
         if(overview){
             for(double radius:new double[]{PetTuning.PREFERRED_MIN,PetTuning.RELEASE_AT,PetTuning.PREFERRED_MAX,PetTuning.CATCH_AT,PetTuning.RADIUS}){
                 Matrix.setIdentityM(model,0);Matrix.translateM(model,0,(float)owner.x(),0,(float)owner.z());
@@ -48,6 +51,7 @@ public final class SimulationStage {
             Matrix.scaleM(model,0,.12f,1,.12f);
             drawBuffer(ring,GLES20.GL_LINE_LOOP,72,.12f,.25f,.76f,1);
         }
+        GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
     }
     private void drawBuffer(FloatBuffer buffer,int mode,int count,float r,float g,float b,float a){
         Matrix.multiplyMM(mvp,0,vp,0,model,0);

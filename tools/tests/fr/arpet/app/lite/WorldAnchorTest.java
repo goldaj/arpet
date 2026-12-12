@@ -19,10 +19,10 @@ public final class WorldAnchorTest {
         float s=(float)Math.sin(radians),c=(float)Math.cos(radians);
         return new float[]{1,0,0,0,s,-c,0,c,s};
     }
-    private static float[] basis(double angle){
+    static float[] basis(double angle){
         float[] v=new float[16];LiteGeometry.view(tilt(angle),0,ZERO,BASE,v);return v;
     }
-    private static GroundFlow.Frame f(byte[] image,float[] view,long time){
+    static GroundFlow.Frame f(byte[] image,float[] view,long time){
         return new GroundFlow.Frame(W,H,image,view,CROP,BASE,time,ZERO);
     }
     private static final byte[] TEXTURE=new byte[512*512];
@@ -37,7 +37,7 @@ public final class WorldAnchorTest {
     }
     /** Render a static planar textured floor from the exact camera rays, not
      * artificial pairs of pre-matched feature coordinates. */
-    private static byte[] scene(float[] v,Vec2 t,double scale){
+    static byte[] scene(float[] v,Vec2 t,double scale){
         byte[] image=new byte[W*H];
         var empty=f(image,v,0);
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
@@ -108,20 +108,20 @@ public final class WorldAnchorTest {
         check(pose.accept(seed,ref,ZERO,BASE,1000*MS),"seed pose rejected");
         check(pose.accept(tracked,rise,ZERO,BASE,1140*MS),"valid match rejected");
         var accepted=pose.observationPose();
-        long pinned=track.pin(rise);check(pinned>0,"pin failed");
-        pose.addReference(pinned,accepted);pose.retainReferences(track.ids());
+        long renewed=track.renew(rise);check(renewed>0,"renew failed");
+        pose.addReference(renewed,accepted);pose.retainReferences(track.ids());
         for(int i=0;i<4;i++){
             var missing=track.observe(f(new byte[W*H],down,(4000+i*1000)*MS));
             check(missing!=null&&!missing.seed()&&missing.fit()==null,"lost scene silently reseeded");
-            pose.invalidate();check(!pose.locked((4000+i*1000)*MS),"lost scene still trusted");
+            check(!pose.accept(missing,rise,ZERO,BASE,(4000+i*1000)*MS),"lost scene accepted");
         }
-        check(track.ids().contains(pinned),"protected reference discarded");
+        check(track.ids().contains(seed.referenceId())&&track.ids().contains(renewed),"protected reference discarded");
         var found=track.observe(f(rise.grey(),down,9000*MS));
-        check(found!=null&&found.fit()!=null&&!found.seed(),"original pinned frame not recovered");
+        check(found!=null&&found.fit()!=null&&!found.seed(),"original reference not recovered");
         check(pose.accept(found,rise,ZERO,BASE,9000*MS),"known world reference rejected");
         near(pose.observationPose().horizontal().distance(accepted.horizontal()),0,.02);
         near(pose.observationPose().height(),accepted.height(),.025);
-        System.out.println("PASS manual reference survives long tracking loss and resumes same world");
+        System.out.println("PASS original reference survives long tracking loss and resumes same world");
         // Exact captured-image pose reconstruction (no stale orientation / different height).
         var solved=pose.observationPose();float[] reconstructed=new float[16],expected=new float[16];
         LiteGeometry.viewFromBasis(v,solved.horizontal(),solved.height(),reconstructed);

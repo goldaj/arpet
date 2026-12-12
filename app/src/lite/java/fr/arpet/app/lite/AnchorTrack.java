@@ -4,7 +4,7 @@ import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Session-scoped floor references. The initial or explicitly pinned image is
+/** Session-scoped floor references. The original image is
  * retained; other references may only be added from successfully registered poses.
  * Loss never automatically establishes a new world. */
 final class AnchorTrack {
@@ -18,6 +18,28 @@ final class AnchorTrack {
     private final List<Key> keys=new ArrayList<>();
     private Key active,root;
     private long nextId,lastRootAttempt=-1;
+    private int cursor;
+
+    /** A task owns all mutable matching state. The retained images are read-only. */
+    AnchorTrack copy(){
+        AnchorTrack result=new AnchorTrack();
+        result.nextId=nextId;
+        result.adoptSearchProgress(this);
+        for(Key k:keys){
+            Key other=new Key(k.id,k.reference);
+            other.translation=k.translation;
+            other.scale=k.scale;
+            result.keys.add(other);
+            if(k==active)result.active=other;
+            if(k==root)result.root=other;
+        }
+        return result;
+    }
+    /** An unsuccessful search can advance the retry order but never replace a reference. */
+    void adoptSearchProgress(AnchorTrack attempt){
+        cursor=attempt.cursor;
+        lastRootAttempt=attempt.lastRootAttempt;
+    }
     Observation observe(GroundFlow.Frame frame){
         if(active==null){
             Key key=make(frame);if(key==null)return null;
@@ -25,7 +47,8 @@ final class AnchorTrack {
             return new Observation(key.id,true,null,false);
         }
         // Try the protected reference periodically to reduce drift on a return.
-        if(root!=active&&(lastRootAttempt<0||frame.time()-lastRootAttempt>700_000_000L)){
+        boolean triedRoot=root!=active&&(lastRootAttempt<0||frame.time()-lastRootAttempt>700_000_000L);
+        if(triedRoot){
             lastRootAttempt=frame.time();
             Observation rootFit=tryFit(root,frame);
             if(rootFit!=null)return rootFit;
@@ -33,8 +56,14 @@ final class AnchorTrack {
         Key first=active;
         Observation match=tryFit(first,frame);
         if(match!=null)return match;
-        for(int i=keys.size()-1;i>=0;i--){
-            Key other=keys.get(i);if(other==first||other==root)continue;
+        // One alternative per frame, cycling through all compatible retained views.
+        // The root can also be found between periodic attempts after an active miss.
+        for(int i=0;i<keys.size();i++){
+            Key other=keys.get(cursor%keys.size());
+            cursor=(cursor+1)%keys.size();
+            if(other==first||other==root&&triedRoot)continue;
+            float[] saved=other.reference.frame().view();
+            if(GroundFlow.dotAxis(saved,frame.view(),0)<.91||GroundFlow.dotAxis(saved,frame.view(),2)<.91)continue;
             match=tryFit(other,frame);if(match!=null)return match;
             break; // bounded fallback work per image
         }
@@ -56,15 +85,29 @@ final class AnchorTrack {
         return LocalGroundAnchor.fit(geometry)==null?null:new Key(++nextId,candidate);
     }
     List<Long> ids(){List<Long> ids=new ArrayList<>();for(Key key:keys)ids.add(key.id);return ids;}
-    long renew(GroundFlow.Frame frame){return add(frame,false);}
-    long pin(GroundFlow.Frame frame){return add(frame,true);}
-    private long add(GroundFlow.Frame frame,boolean protect){
+    long renew(GroundFlow.Frame frame){
         Key candidate=make(frame);if(candidate==null)return -1;
         keys.add(candidate);active=candidate;
-        if(protect||root==null)root=candidate;
-        while(keys.size()>MAX_REFERENCES){
-            for(int i=0;i<keys.size();i++)if(keys.get(i)!=root&&keys.get(i)!=active){keys.remove(i);break;}
-        }
+        if(root==null)root=candidate;
+        if(keys.size()>MAX_REFERENCES)removeRedundantView();
         return candidate.id;
+    }
+
+    private void removeRedundantView(){
+        // Drop the oldest of nearly duplicate orientations first. During a pure
+        // translation all views have equal orientation, so the oldest still goes.
+        Key discard=null;
+        double closest=-Double.MAX_VALUE;
+        for(Key k:keys){
+            if(k==active||k==root)continue;
+            float[] a=k.reference.frame().view();
+            for(Key other:keys){
+                if(k==other)continue;
+                float[] b=other.reference.frame().view();
+                double similarity=GroundFlow.dotAxis(a,b,0)+GroundFlow.dotAxis(a,b,2);
+                if(similarity>closest+1e-5){closest=similarity;discard=k;}
+            }
+        }
+        if(discard!=null)keys.remove(discard);
     }
 }

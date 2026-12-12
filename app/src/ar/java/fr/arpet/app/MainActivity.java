@@ -2,10 +2,13 @@ package fr.arpet.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -21,15 +24,16 @@ import fr.arpet.app.location.ForegroundLocation;
 
 /** The POC owns camera and location only while the activity is resumed. */
 public final class MainActivity extends Activity {
-    private static final int REQUEST_PERMISSIONS = 100;
+    private static final int CAMERA_REQUEST = 100, LOCATION_REQUEST = 101;
     private GLSurfaceView surface;
     private TextView status;
     private ArRenderer renderer;
     private ForegroundLocation location;
     private Session session;
-    private boolean foreground, running, installRequested, permissionRequested, locationRequested;
+    private boolean foreground, running, installRequested, permissionRequested, locationRequested, cameraBlocked;
+    private int availabilityChecks;
     private String lastStatus = "";
-    private int generation;
+    private volatile int generation;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -45,7 +49,10 @@ public final class MainActivity extends Activity {
         location = new ForegroundLocation(this);
         renderer = new ArRenderer(() -> getWindowManager().getDefaultDisplay().getRotation(),
             location::latest, SystemClock::elapsedRealtime,
-            message -> runOnUiThread(() -> { if (foreground) show(message); }));
+            message -> {
+                int source=generation;
+                runOnUiThread(() -> { if (foreground && source==generation) show(message); });
+            });
         surface.setRenderer(renderer);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
@@ -63,7 +70,13 @@ public final class MainActivity extends Activity {
         show("Initialisation de la réalité augmentée…");
         status.setOnClickListener(v -> {
             if (!foreground || (running && !lastStatus.startsWith("Suivi interrompu"))) return;
+            if(cameraBlocked && !granted(Manifest.permission.CAMERA)){
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package",getPackageName(),null)));
+                return;
+            }
             if(running) { stopSession(); disposeSession(); }
+            generation++;availabilityChecks=0;installRequested=false;
             permissionRequested = false;
             startIfReady();
         });
@@ -79,29 +92,30 @@ public final class MainActivity extends Activity {
         return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;
     }
     @Override protected void onResume() {
-        super.onResume(); foreground=true; generation++; startIfReady();
+        super.onResume(); foreground=true; generation++;availabilityChecks=0;startIfReady();
     }
     private void startIfReady() {
         if (!foreground || running) return;
         if (!granted(Manifest.permission.CAMERA)) {
-            show("Autorisation caméra nécessaire. Touchez pour réessayer.");
+            show(cameraBlocked ? "Caméra bloquée. Touchez pour ouvrir les autorisations de l'application."
+                : "La caméra est nécessaire à la vue AR. Touchez pour réessayer.");
             if (!permissionRequested) {
-                permissionRequested=true; locationRequested=true;
-                requestPermissions(new String[]{Manifest.permission.CAMERA,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},
-                    REQUEST_PERMISSIONS);
+                permissionRequested=true;
+                requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);
             }
             return;
         }
         if (!locationRequested && !granted(Manifest.permission.ACCESS_COARSE_LOCATION) && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             locationRequested=true;
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},REQUEST_PERMISSIONS);
+            show("Localisation facultative pour le diagnostic. La vue AR fonctionne aussi sans elle.");
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},LOCATION_REQUEST);
             return;
         }
         try {
             if (session==null) {
                 ArCoreApk.Availability a=ArCoreApk.getInstance().checkAvailability(this);
-                if (a.isTransient()) {
+                if (a.isTransient() && availabilityChecks++ < 20) {
+                    show("Vérification de la compatibilité ARCore…");
                     int g=generation;
                     surface.postDelayed(() -> { if(foreground && generation==g) startIfReady(); },250);
                     return;
@@ -127,11 +141,11 @@ public final class MainActivity extends Activity {
             }
             session.resume();
             running=true;
+            show("Orientez doucement le téléphone vers un sol éclairé.");
             renderer.begin();
             surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
             surface.onResume();
             location.start();
-            show("Orientez doucement le téléphone vers un sol éclairé.");
         } catch (UnavailableException | CameraNotAvailableException | RuntimeException e) {
             stopSession(); disposeSession();
             show("Réalité augmentée indisponible. Touchez pour réessayer.");
@@ -139,7 +153,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
-        if(code==REQUEST_PERMISSIONS && foreground) startIfReady();
+        if(code==CAMERA_REQUEST){
+            cameraBlocked=results.length>0 && !granted(Manifest.permission.CAMERA)
+                    && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+        }
+        if((code==CAMERA_REQUEST || code==LOCATION_REQUEST) && foreground) startIfReady();
     }
     private void stopSession() {
         location.stop();
@@ -151,11 +169,19 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onPause() {
-        foreground=false; generation++;
-        stopSession(); super.onPause();
+        foreground=false;
+        stopSession();generation++;
+        super.onPause();
     }
     private void disposeSession() {
-        if(session!=null) { renderer.release(); session.close(); session=null; }
+        if(session!=null) {
+            // GL is paused first. Detach while the session is valid, then hand exclusive
+            // ownership to the closing thread. ARCore may take seconds to free native state.
+            renderer.release();
+            Session retiring=session;
+            session=null;
+            new Thread(retiring::close,"ARPet-close").start();
+        }
     }
     @Override protected void onDestroy() {
         stopSession(); disposeSession();

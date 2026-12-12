@@ -5,6 +5,7 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import fr.arpet.app.lite.LiteGeometry;
 import java.nio.FloatBuffer;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -18,6 +19,7 @@ public final class LiteCameraTexture {
     private final SurfaceTexture surfaceTexture;
     private final int texture,program,position,texCoord,sampler,transformUniform;
     private long lastFrameNanos;
+    private volatile long lastNotification=-1;
     private long timestamp;
     public LiteCameraTexture(){
         int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);texture=ids[0];
@@ -32,10 +34,11 @@ public final class LiteCameraTexture {
         position=GLES20.glGetAttribLocation(program,"aPos");texCoord=GLES20.glGetAttribLocation(program,"aUv");
         sampler=GLES20.glGetUniformLocation(program,"uCamera");transformUniform=GLES20.glGetUniformLocation(program,"uTex");
         surfaceTexture=new SurfaceTexture(texture);
-        surfaceTexture.setOnFrameAvailableListener(t->pending.set(true),new Handler(Looper.getMainLooper()));
+        surfaceTexture.setOnFrameAvailableListener(t->{lastNotification=SystemClock.elapsedRealtimeNanos();pending.set(true); },new Handler(Looper.getMainLooper()));
     }
     public SurfaceTexture surfaceTexture(){return surfaceTexture;}
     public void resetFrames(){timestamp=0;lastFrameNanos=0; /* keep pending producer notification */}
+    public long lastNotification(){return lastNotification;}
     public long lastImageNanos(){return lastFrameNanos==0?-1:lastFrameNanos;}
     public long timestamp(){return timestamp;}
     public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}

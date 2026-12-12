@@ -24,10 +24,10 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
     private SimulationStage stage;
     private long lastFrame,lastReport,frames;
     private boolean overview;
-    private double yaw,zoom=1;
+    private double yaw,zoom=1,initialAngle=Double.NaN;
     private int width,height;
     SimulationRenderer(Consumer<String> report){this.report=report;}
-    void reset(){world.reset();overview=false;yaw=0;zoom=1;}
+    void reset(){world.reset();overview=false;yaw=0;zoom=1;initialAngle=Double.NaN;resumeClock();}
     void quality(FurQuality next){quality=next;if(pet!=null)pet.setQuality(next);resumeClock();}
     void walking(boolean value){world.setWalking(value);}
     void floor(boolean value){world.setFloor(value);}
@@ -52,17 +52,14 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
         long now=System.nanoTime();double dt=lastFrame==0?0:(now-lastFrame)*1e-9;lastFrame=now;
         PetController.Snapshot s=world.tick(dt);
         Vec2 owner=world.owner(),position=s.position()==null?owner:s.position();
-        boolean close=!overview||world.preview()!=SimulationWorld.Preview.AUTO;
+        boolean preview=world.preview()!=SimulationWorld.Preview.AUTO;
+        boolean close=!overview||preview;
         Vec2 focus=close?position:owner;
-        double scale=PetTuning.DIAMETER/.24;
-        double distance=(close?.65*scale:5.5)*zoom;
-        double heading=0;
-        if(close){
-            Vec2 toward=owner.minus(position);
-            heading=s.moving()?s.heading():Math.atan2(toward.x(),toward.z());
-        }
-        double angle=yaw+heading;
-        float fx=(float)focus.x(),fz=(float)focus.z(),h=close?(float)(.36*scale):5.7f;
+        double distance=(close?2.7*PetTuning.DIAMETER:5.5)*zoom;
+        // Face the first pose once. Turning the body must not turn the inspection camera.
+        if(!preview&&s.position()!=null&&Double.isNaN(initialAngle))initialAngle=s.heading();
+        double angle=yaw+(close&&!preview&&Double.isFinite(initialAngle)?initialAngle:0);
+        float fx=(float)focus.x(),fz=(float)focus.z(),h=close?(float)(1.5*PetTuning.DIAMETER):5.7f;
         Matrix.setLookAtM(view,0,fx+(float)(distance*Math.sin(angle)),h*(float)zoom,
             fz+(float)(distance*Math.cos(angle)),fx,close?(float)(PetTuning.DIAMETER/2):0,fz,0,1,0);
         Matrix.perspectiveM(projection,0,43f,(float)width/height,.035f,100f);
@@ -70,14 +67,15 @@ final class SimulationRenderer implements GLSurfaceView.Renderer {
         if(s.visible())pet.draw(view,projection,identity,s,world.pose(s),owner,1.10f);
         frames++;
         if(lastReport==0){lastReport=now;frames=0;}
-        else if(now-lastReport>=500_000_000L){
+        // Use a full second of rendering for a steadier, readable cadence.
+        else if(now-lastReport>=1_250_000_000L){
             String state=switch(s.state()){
                 case IDLE -> "Attente";case WANDER -> "Promenade";case CATCH_UP -> "Rattrapage";case REST -> "Repos";
             };
             String mode=world.preview()==SimulationWorld.Preview.AUTO?state:"Aperçu animation";
             double d=s.position()==null?0:s.position().distance(owner);
-            report.accept(String.format(Locale.FRANCE,"%s · %.2f m · %.0f images/s%s",mode,d,frames*1e9/(now-lastReport),
-                s.visible()?"":" · masqué (sol ou proximité)"));
+            report.accept(String.format(Locale.FRANCE,"%s · %.2f m · %.0f rendus/s%s",mode,d,frames*1e9/(now-lastReport),
+                s.visible()?"":s.proximityHidden()?" · proximité":" · sol perdu"));
             frames=0;lastReport=now;
         }
     }

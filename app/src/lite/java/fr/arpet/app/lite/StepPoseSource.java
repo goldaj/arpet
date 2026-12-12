@@ -13,7 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import fr.arpet.core.Vec2;
 
-/** V2 pose backend. Sensor events are local, foreground-only and never stored or transmitted. */
+/** Foreground motion sensors. Sensor events are local, foreground-only and never stored or transmitted. */
 final class StepPoseSource implements LitePoseSource,SensorEventListener {
     private enum Source {
         HARDWARE("Détecteur de pas"), ACCELEROMETER("Accéléromètre"), NONE("Orientation seule");
@@ -72,7 +72,7 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     }
     @Override public void stop(){
         active=false;if(sensors!=null)sensors.unregisterListener(this);
-        selected=null;motionSensor=null;source=Source.NONE;orientation.stop();fallback.reset();odometer.reset();motion.reset();gate.reset();ignoredSteps=0;
+        selected=null;motionSensor=null;source=Source.NONE;orientation.stop();fallback.reset();motion.reset();gate.reset();
     }
     @Override public void onSensorChanged(SensorEvent event){
         if(!active)return;
@@ -103,10 +103,9 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     }
     @Override public Estimate sampleAt(long frameNanos,long nowNanos){
         Estimate r=orientation.at(frameNanos);
-        if(r==null||nowNanos-frameNanos>350_000_000L||frameNanos>nowNanos)return sample(nowNanos);
+        if(r==null||nowNanos-frameNanos>CaptureTiming.MAX_IMAGE_AGE||frameNanos>nowNanos)return null;
         return new Estimate(r.deviceToEnu(),odometer.position(frameNanos),r.timestampNanos());
     }
-    @Override public boolean motionUnconfirmedAt(long timestamp){return motion.at(timestamp)!=MotionEvidence.State.MOVING;}
     @Override public MotionStatus motionStatus(){
         return new MotionStatus(source.label,odometer.steps(),odometer.distance(),ignoredSteps);
     }

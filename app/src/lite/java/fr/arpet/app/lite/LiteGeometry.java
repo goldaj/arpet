@@ -8,12 +8,28 @@ import fr.arpet.core.Vec2;
  */
 public final class LiteGeometry {
     private LiteGeometry(){}
-    public record Optics(int width,int height,int sensorDegrees,double tanX,double tanY){
+    public record Optics(int width,int height,int sensorDegrees,double tanX,double tanY,boolean realtime,boolean calibrated){
+        public Optics(int width,int height,int sensorDegrees,double tanX,double tanY){
+            this(width,height,sensorDegrees,tanX,tanY,false,false);
+        }
         public Optics {
             if(width<=0||height<=0||sensorDegrees%90!=0||
                !Double.isFinite(tanX)||!Double.isFinite(tanY)||tanX<=0||tanY<=0)
                 throw new IllegalArgumentException("Invalid camera optics");
         }
+    }
+    /** Convert the active, centered sensor crop to an effective field of view.
+     * The preview's additional aspect crop and the display crop are distinct. */
+    static Optics cameraOptics(int width,int height,int degrees,boolean realtime,
+            double sensorWidth,double sensorHeight,double focal,double cropX,double cropY,boolean measured){
+        double aspect=width/(double)height;
+        if(!(sensorWidth>0&&sensorHeight>0&&focal>0&&cropX>0&&cropY>0)||
+            !Double.isFinite(sensorWidth+sensorHeight+focal+cropX+cropY))
+            return new Optics(width,height,degrees,.70,.70/aspect,realtime,false);
+        double tx=sensorWidth*Math.min(1,cropX)/(2*focal);
+        double ty=sensorHeight*Math.min(1,cropY)/(2*focal);
+        tx=Math.min(tx,ty*aspect);ty=tx/aspect;
+        return new Optics(width,height,degrees,tx,ty,realtime,measured);
     }
     public record Crop(double x,double y,double tanX,double tanY,int desiredRotation){}
     public static Crop crop(Optics o,int screenWidth,int screenHeight,int displayDegrees){
@@ -91,6 +107,14 @@ public final class LiteGeometry {
         double t=-height/dy;
         Vec2 result=owner.plus(new Vec2(dx*t,dz*t));
         return result.distance(owner)<=4.0?result:null;
+    }
+    static String outside(float[] view,Crop crop,Vec2 p,double y){
+        double x=view[0]*p.x()+view[4]*y+view[8]*p.z()+view[12];
+        double up=view[1]*p.x()+view[5]*y+view[9]*p.z()+view[13];
+        double z=-(view[2]*p.x()+view[6]*y+view[10]*p.z()+view[14]);
+        if(z<=.04)return "derrière toi";
+        if(Math.abs(up)/crop.tanY()>Math.abs(x)/crop.tanX())return up>0?"plus haut":"plus bas";
+        return x<0?"à gauche":"à droite";
     }
     public static boolean inView(float[] view,Crop crop,Vec2 p,double y){
         double x=view[0]*p.x()+view[4]*y+view[8]*p.z()+view[12];

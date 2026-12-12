@@ -40,6 +40,19 @@ public final class SimulationWorldTest {
         w.reset();check(!w.pet.hasPosition()&&w.preview()==SimulationWorld.Preview.AUTO&&w.floor()&&!w.walking(),"reset");
         check(w.owner().equals(new Vec2(0,0)),"owner reset");check(w.tick(0).visible(),"spawn again");
         System.out.println("PASS simulation reset");
-        System.out.println("Simulation contracts: 5 passed");
+        w.reset();var reference=w.tick(0);w.setWalking(true);w.setPreview(SimulationWorld.Preview.REST);
+        w.setWalking(false);w.setFloor(false);w.advanceOwner();w.tick(.1);
+        w.setPreview(SimulationWorld.Preview.AUTO);
+        check(w.walking()&&w.floor()&&w.owner().equals(new Vec2(0,0)),"preview controls leaked into world");
+        check(w.pet.snapshot().equals(reference),"preview advanced the controller");
+        w.setFloor(false);w.advanceOwner();w.tick(.1);
+        check(w.owner().equals(new Vec2(0,0)),"owner advanced while floor missing");
+        System.out.println("PASS no hidden motion during preview or floor loss");
+        w.reset();var path=new PetController.Snapshot[1000];
+        for(int i=0;i<path.length;i++)path[i]=w.tick(.05);
+        w.reset();
+        for(int i=0;i<path.length;i++)check(path[i].equals(w.tick(.05)),"reset not reproducible at "+i);
+        System.out.println("PASS reset reproduces the autonomous trajectory and poses");
+        System.out.println("Simulation contracts: 7 passed");
     }
 }

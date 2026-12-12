@@ -16,9 +16,9 @@ public class Presence {
     return p;
   }
 
-  static double heading(PetController.Snapshot s, Vec2 owner) {
-    Vec2 d = owner.minus(s.position());
-    return s.moving() || d.length() <= .05 ? s.heading() : Math.atan2(d.x(), d.z());
+  static final PetArt.Body LITE=PetArt.body(FurGeometry.generate(FurQuality.LOW));
+  static double centre(PetPose pose){
+    return LITE.centre(.24f*(float)pose.verticalScale(),(float)pose.elevation());
   }
 
   public static void main(String[] args) {
@@ -31,15 +31,16 @@ public class Presence {
         lo[j] = Math.min(lo[j], a[i + j]);
         hi[j] = Math.max(hi[j], a[i + j]);
       }
+      PetArt.Body body=PetArt.body(a);
+      float sole=body.sole(0);
       System.out.printf(
-        "%s ymin=%g coat gap=%.3fmm xyz dims=%.3f,%.3f,%.3fcm depth with eyes=%.3fcm %d bytes%n",
+        "%s ymin=%g coat gap=%.3fmm xyz dims=%.3f,%.3f,%.3fcm %d bytes%n",
         q,
         lo[1],
-        3 + 240 * (lo[1] + 1),
-        24 * (hi[0] - lo[0]),
-        24 * (hi[1] - lo[1]),
-        24 * (hi[2] - lo[2]),
-        24 * (1.121 - lo[2]),
+        1000*(body.centre(.24f,0)+.24*body.sy()*Math.max(sole,lo[1])),
+        24 * body.sx() * (hi[0] - lo[0]),
+        24 * body.sy() * (hi[1] - Math.max(sole,lo[1])),
+        24 * body.sz() * (hi[2] - lo[2]),
         a.length * 4
       );
     }
@@ -60,9 +61,9 @@ public class Presence {
         pose = PetPose.from(s);
         double drop = old.elevation() - pose.elevation();
         double cyjump = Math.abs(
-          old.elevation() + .24 * old.verticalScale() - pose.elevation() - .24 * pose.verticalScale()
+          centre(old) - centre(pose)
         );
-        double yaw = Math.toDegrees(Math.acos(Math.cos(heading(s, zero) - heading(before, zero))));
+        double yaw = Math.toDegrees(Math.acos(Math.cos(s.heading() - before.heading())));
         if (before.moving() && !s.moving()) {
           stops++;
           if (drop > .05) stopsDropped++;
@@ -164,7 +165,7 @@ public class Presence {
             "catch-up: at %.3fs moved=%.3fm drop=%.3fcm state=%s%n",
             (i + 1d) / 60,
             dx,
-            100 * PetPose.from(old).elevation(),
+            100 * (PetPose.from(old).elevation()-PetPose.from(s).elevation()),
             s.state()
           );
           break;
@@ -193,7 +194,7 @@ public class Presence {
       System.out.printf(
         "obstacle: dx=%.3fm drop=%.3fcm state=%s visible=%s blocked=%s%n",
         s.position().distance(old.position()),
-        100 * PetPose.from(old).elevation(),
+        100 * (PetPose.from(old).elevation()-PetPose.from(s).elevation()),
         s.state(),
         s.visible(),
         p.blocked()

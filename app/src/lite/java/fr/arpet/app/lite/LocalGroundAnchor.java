@@ -2,7 +2,6 @@ package fr.arpet.app.lite;
 
 import fr.arpet.core.Vec2;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** Local metric registration against a camera keyframe of the assumed floor.
@@ -11,7 +10,7 @@ import java.util.List;
  * No global map, persistent images, or absolute position. */
 final class LocalGroundAnchor {
     private static final Vec2 ZERO=new Vec2(0,0);
-    private static final int GRID_X=5,GRID_Y=7,SEARCH=14;
+    private static final int GRID_X=5,GRID_Y=7,SEARCH=8;
     record Feature(int x,int y,Vec2 ground){}
     record Reference(GroundFlow.Frame frame,List<Feature> features){}
     record Pair(Vec2 oldPoint,Vec2 newPoint){}
@@ -19,8 +18,10 @@ final class LocalGroundAnchor {
     private LocalGroundAnchor(){}
 
     static Reference reference(GroundFlow.Frame frame){
+        if(!GroundFlow.validCrop(frame.crop()))return new Reference(frame,java.util.Collections.emptyList());
         List<Feature> features=new ArrayList<>();
         for(int gy=0;gy<GRID_Y;gy++)for(int gx=0;gx<GRID_X;gx++){
+            if(Thread.currentThread().isInterrupted())return new Reference(frame,java.util.Collections.emptyList());
             int left=5+gx*(frame.width()-10)/GRID_X,right=5+(gx+1)*(frame.width()-10)/GRID_X;
             int bottom=5+gy*(frame.height()-10)/GRID_Y,top=5+(gy+1)*(frame.height()-10)/GRID_Y;
             double best=0;int px=0,py=0;Vec2 selected=null;
@@ -30,7 +31,10 @@ final class LocalGroundAnchor {
                 double score=GroundFlow.texture(frame,x,y);
                 if(score>best){best=score;px=x;py=y;selected=p;}
             }
-            if(best>=105&&selected!=null)features.add(new Feature(px,py,selected));
+            // Low contrast is acceptable if the patch is unique and the full
+            // correspondence test below still finds good, well-spread matches.
+            if(best>=12&&selected!=null&&GroundFlow.distinct(frame,px,py))
+                features.add(new Feature(px,py,selected));
         }
         return new Reference(frame,java.util.Collections.unmodifiableList(features));
     }
@@ -38,27 +42,71 @@ final class LocalGroundAnchor {
     static Fit estimate(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior){
         if(reference==null||reference.features().size()<8)return null;
         GroundFlow.Frame old=reference.frame();
-        if(old.width()!=frame.width()||old.height()!=frame.height()
-            ||Math.abs(old.crop().tanX()-frame.crop().tanX())>.005
-            ||Math.abs(old.crop().tanY()-frame.crop().tanY())>.005
-            ||Math.abs(old.heightMetres()-frame.heightMetres())>.005
-            ||GroundFlow.dotAxis(old.view(),frame.view(),0)<.91
-            ||GroundFlow.dotAxis(old.view(),frame.view(),2)<.91)return null;
+        if(!GroundFlow.compatible(old,frame))return null;
+        // Aiming at the same floor point during an orbit is a useful proposal.
+        // It cannot authorize a pose by itself. Independent textured patches must agree.
+        Vec2 a=GroundFlow.ground(old,(old.width()-1)*.5,(old.height()-1)*.5);
+        Vec2 b=GroundFlow.ground(frame,(frame.width()-1)*.5,(frame.height()-1)*.5);
+        if(a!=null&&b!=null){
+            Vec2 centre=a.minus(b.times(scalePrior));
+            if(centre.length()<=.65&&centre.distance(prior)>.055&&GroundFlow.dotAxis(old.view(),frame.view(),0)<.999){
+                Fit fit=search(reference,frame,centre,scalePrior,5);
+                if(fit!=null)return fit;
+            }
+        }
+        Fit small=search(reference,frame,prior,scalePrior,SEARCH);
+        if(small!=null)return small;
+        // A sparse metric search is cheaper than enlarging every warped patch.
+        // Use the peak only to centre a second, fine pass with reverse checks.
+        Vec2 guess=coarse(reference,frame,prior,scalePrior);
+        return guess==null?null:search(reference,frame,guess,scalePrior,5);
+    }
+
+    private static Vec2 coarse(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scale){
+        GroundFlow.Frame old=reference.frame();
+        double step=old.heightMetres()*.017,top=0;
+        double fx=.5*frame.width()/frame.crop().tanX(),fy=.5*frame.height()/frame.crop().tanY();
+        double cx=(frame.width()-1)*.5,cy=(frame.height()-1)*.5;
+        float[] v=frame.view();
+        Vec2 best=null;
+        for(int j=-13;j<=13;j++){
+            if(Thread.currentThread().isInterrupted())return null;
+            for(int i=-13;i<=13;i++){
+                double dx=prior.x()+i*step,dz=prior.z()+j*step;
+                double score=0;
+                // Inline the projection here to avoid thousands of Vec2 / Pixel
+                // allocations during reacquisition on low-memory devices.
+                for(int k=0;k<reference.features().size();k++){
+                    Feature f=reference.features().get(k);
+                    double x=(f.ground().x()-dx)/scale,z=(f.ground().z()-dz)/scale;
+                    double depth=-(v[2]*x+v[10]*z+v[14]);
+                    if(depth<.12)continue;
+                    int px=(int)Math.round(cx+fx*(v[0]*x+v[8]*z+v[12])/depth);
+                    int py=(int)Math.round(cy+fy*(v[1]*x+v[9]*z+v[13])/depth);
+                    double cost=GroundFlow.cost(old,f.x(),f.y(),frame,px,py);
+                    score+=Math.max(0,.8-cost);
+                }
+                if(score>top){top=score;best=new Vec2(dx,dz);}
+            }
+        }
+        return top>=Math.max(1.7,.1*reference.features().size())?best:null;
+    }
+
+    private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius){
+        GroundFlow.Frame old=reference.frame();
         List<Pair> pairs=new ArrayList<>();
         for(Feature f:reference.features()){
             if(Thread.currentThread().isInterrupted())return null;
-            // Keep a second search window around the rotation-only prediction:
-            // a false step must not shift the entire search away from the floor.
-            Vec2 predictedGround=f.ground().minus(prior).times(1/Math.max(.7,Math.min(1.3,scalePrior)));
-            GroundFlow.Pixel predicted=GroundFlow.project(frame,predictedGround);
-            GroundFlow.Pixel stationary=GroundFlow.project(frame,f.ground());
-            // A fast unchanged-patch path handles small horizontal motion. For changing
-            // perspective/height, use a floor-warped patch and a reverse check.
-            PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior);
+            PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior,radius);
             Vec2 next;
             if(warped!=null)next=GroundFlow.ground(frame,warped.x(),warped.y());
             else{
-                GroundFlow.Match m=GroundFlow.search(old,f.x(),f.y(),frame,predicted,stationary,SEARCH);
+                if(radius<SEARCH)continue;
+                // Keep a second window around the rotation-only prediction to
+                // recognize an exact return even after a larger translation.
+                GroundFlow.Pixel predicted=GroundFlow.project(frame,f.ground().minus(prior).times(1/scalePrior));
+                GroundFlow.Pixel stationary=GroundFlow.project(frame,f.ground());
+                GroundFlow.Match m=GroundFlow.search(old,f.x(),f.y(),frame,predicted,stationary,radius);
                 if(m==null)continue;
                 GroundFlow.Match reverse=GroundFlow.search(frame,m.x(),m.y(),old,new GroundFlow.Pixel(f.x(),f.y()),null,5);
                 if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25)continue;
@@ -88,8 +136,10 @@ final class LocalGroundAnchor {
             if(t.length()>.70)continue;
             int count=0;double error=0;
             for(Pair p:pairs){
-                double e=p.oldPoint().distance(t.plus(p.newPoint().times(scale)));
-                if(e<=.043){count++;error+=e*e;}
+                double dx=p.oldPoint().x()-t.x()-p.newPoint().x()*scale;
+                double dz=p.oldPoint().z()-t.z()-p.newPoint().z()*scale;
+                double e=dx*dx+dz*dz;
+                if(e<=.043*.043){count++;error+=e;}
             }
             if(count>bestCount||(count==bestCount&&error<bestError)){
                 bestCount=count;bestError=error;bestS=scale;bestT=t;

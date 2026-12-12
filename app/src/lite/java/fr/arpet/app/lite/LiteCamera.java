@@ -4,6 +4,9 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
+import android.graphics.Rect;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -59,20 +62,21 @@ final class LiteCamera {
             }
             if(best==null)continue;
             Integer orientation=c.get(CameraCharacteristics.SENSOR_ORIENTATION);
-            double aspect=(double)best.getWidth()/best.getHeight();
-            double tx=.70,ty=tx/aspect; // conservative fallback: centered approximate field of view
-            SizeF physical=c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
             float[] focal=c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            if(physical!=null&&focal!=null&&focal.length>0&&focal[0]>0&&physical.getWidth()>0&&physical.getHeight()>0){
-                tx=physical.getWidth()/(2.0*focal[0]);ty=physical.getHeight()/(2.0*focal[0]);
-                double sensorAspect=physical.getWidth()/physical.getHeight();
-                if(aspect>sensorAspect)ty*=sensorAspect/aspect;
-                else tx*=aspect/sensorAspect;
-            }
-            if(!Double.isFinite(tx)||!Double.isFinite(ty)||tx<=0||ty<=0){tx=.70;ty=tx/aspect;}
-            return new Choice(id,c,best,new LiteGeometry.Optics(best.getWidth(),best.getHeight(),orientation==null?90:orientation,tx,ty));
+            return new Choice(id,c,best,optics(c,best,orientation,focal!=null&&focal.length>0?focal[0]:0,null,false));
         }
         return null;
+    }
+    private static LiteGeometry.Optics optics(CameraCharacteristics c,Size size,Integer degrees,
+                                               float focal,Rect crop,boolean measured){
+        SizeF physical=c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        Rect full=c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+        boolean valid=full!=null&&crop!=null&&full.width()>0&&full.height()>0;
+        Integer clock=c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
+        boolean realtime=clock!=null&&clock==CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
+        return LiteGeometry.cameraOptics(size.getWidth(),size.getHeight(),degrees==null?90:degrees,realtime,
+            physical==null?0:physical.getWidth(),physical==null?0:physical.getHeight(),focal,
+            valid?crop.width()/(double)full.width():1,valid?crop.height()/(double)full.height():1,measured&&valid);
     }
     void start(SurfaceTexture texture,Listener listener){
         if(running)return;
@@ -113,6 +117,9 @@ final class LiteCamera {
             int[] af=choice.characteristics().get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if(contains(af,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO))
                 request.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+            int[] stabilization=choice.characteristics().get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+            if(contains(stabilization,CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF))
+                request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
             if(Build.VERSION.SDK_INT>=31){
                 int[] modes=choice.characteristics().get(CameraCharacteristics.SCALER_AVAILABLE_ROTATE_AND_CROP_MODES);
                 if(contains(modes,CaptureRequest.SCALER_ROTATE_AND_CROP_NONE))
@@ -122,7 +129,22 @@ final class LiteCamera {
                 @Override public void onConfigured(CameraCaptureSession s){
                     if(token!=generation||!running){s.close();return;}
                     session=s;
-                    try{s.setRepeatingRequest(request.build(),null,handler);}
+                    try{s.setRepeatingRequest(request.build(),new CameraCaptureSession.CaptureCallback(){
+                        private float lastFocal;
+                        private Rect lastCrop;
+                        @Override public void onCaptureCompleted(CameraCaptureSession current,CaptureRequest r,
+                                                                 TotalCaptureResult result){
+                            if(token!=generation||current!=session||!running)return;
+                            Float focal=result.get(CaptureResult.LENS_FOCAL_LENGTH);
+                            Rect crop=result.get(CaptureResult.SCALER_CROP_REGION);
+                            if(focal==null||focal<=0||crop==null||crop.isEmpty())return;
+                            if(lastCrop!=null&&lastCrop.equals(crop)&&Math.abs(lastFocal-focal)<.005)return;
+                            lastCrop=new Rect(crop);lastFocal=focal;
+                            var c=choice.characteristics();
+                            listener.optics(optics(c,choice.size(),c.get(CameraCharacteristics.SENSOR_ORIENTATION),
+                                focal,crop,true));
+                        }
+                    },handler);}
                     catch(CameraAccessException|RuntimeException e){fail("Aperçu caméra indisponible",listener);}
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s){

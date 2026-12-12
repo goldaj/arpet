@@ -2,6 +2,7 @@ package fr.arpet.app.ar;
 
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
 import com.google.ar.core.Anchor;
 import com.google.ar.core.Camera;
 import com.google.ar.core.Frame;
@@ -14,12 +15,14 @@ import fr.arpet.app.render.PetRenderer;
 import fr.arpet.core.GeoFix;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
+import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.Random;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
@@ -32,14 +35,15 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
     private boolean hasCoarseContext;
     private final PetController pet=new PetController(new Random());
     private final FloorTracker floor=new FloorTracker();
-    private final float[] view=new float[16],projection=new float[16],anchorMatrix=new float[16];
+    private final ArContinuity continuity=new ArContinuity();
+    private final float[] view=new float[16],projection=new float[16],anchorMatrix=new float[16],vp=new float[16];
     private Session session;
     private Anchor anchor;
     private CameraBackground background;
     private PetRenderer creature;
     private int width,height,textureBound=-1,previousRotation=-1,previousWidth=-1,previousHeight=-1;
-    private long lastFrame;
-    private long hiddenSinceMillis=-1, statsSinceMillis=-1, renderSamples;
+    private long statsSinceMillis=-1, renderSamples;
+    private long seenStamp=-1, lastCameraMillis;
     private double renderMillisSum;
     private volatile boolean active;
     private String lastMessage="";
@@ -47,10 +51,18 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
     public ArRenderer(IntSupplier rotation,Supplier<GeoFix> geo,LongSupplier elapsedMillis,Consumer<String> message){
         this.rotation=rotation;this.geo=geo;this.elapsedMillis=elapsedMillis;this.message=message;
     }
-    public void attach(Session session){this.session=session;pet.reset();textureBound=-1;previousRotation=-1;}
-    public void begin(){active=true;lastFrame=0;textureBound=-1;lastMessage="";hiddenSinceMillis=-1;statsSinceMillis=-1;renderSamples=0;renderMillisSum=0;}
-    public void end(){active=false;lastFrame=0;pet.suspend();}
-    public void release(){active=false;if(anchor!=null){anchor.detach();anchor=null;}pet.reset();session=null;}
+    public void attach(Session session){
+        this.session=session;pet.reset();continuity.reset();textureBound=-1;previousRotation=-1;
+    }
+    public void begin(){
+        textureBound=-1;lastMessage=null;statsSinceMillis=-1;renderSamples=0;renderMillisSum=0;
+        lastCameraMillis=elapsedMillis.getAsLong();seenStamp=-1;active=true;
+    }
+    public void end(){active=false;continuity.pause();pet.suspend();floor.clear();}
+    public void release(){
+        active=false;if(anchor!=null){anchor.detach();anchor=null;}
+        floor.clear();pet.reset();continuity.reset();session=null;
+    }
 
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         GLES20.glClearColor(0,0,0,1);
@@ -74,15 +86,27 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             statsSinceMillis=now;renderSamples=0;renderMillisSum=0;
         }
     }
-    private boolean recoverAfterHidden(Pose cameraPose){
-        long now=elapsedMillis.getAsLong();
-        if(hiddenSinceMillis<0){hiddenSinceMillis=now;return false;}
-        if(now-hiddenSinceMillis<1500)return false; // provisional tuning, not acceptance threshold
-        Anchor replacement=floor.initialAnchor(cameraPose);
-        if(replacement==null)return false;
-        if(anchor!=null)anchor.detach();
-        anchor=replacement;pet.reset();lastFrame=0;hiddenSinceMillis=-1;
-        return true;
+    private void interrupt(String reason, boolean terminal){
+        pet.suspend();
+        if(continuity.interrupt(elapsedMillis.getAsLong(),terminal))
+            status("Suivi interrompu. "+reason+" Touchez pour relancer la session.");
+        else status(reason);
+    }
+    private Pose transferIfNeeded(Pose origin) {
+        if(pet.position().length()<=4.0)return origin;
+        Anchor next=floor.nearbyAnchor(origin,pet.position());
+        if(next==null)return origin;
+        Pose candidate=next.getPose(), inverse=candidate.inverse();
+        UnaryOperator<Vec2> transfer=p->FloorTracker.local(inverse,FloorTracker.world(origin,p));
+        Vec2 localPoint=transfer.apply(pet.position());
+        if(!floor.ground(candidate).supports(localPoint)){
+            next.detach();
+            return origin;
+        }
+        pet.rebase(transfer);
+        continuity.rebase(transfer);
+        anchor.detach();anchor=next;
+        return candidate;
     }
     private void status(String text){if(!text.equals(lastMessage)){lastMessage=text;message.accept(text);}}
     @Override public void onDrawFrame(GL10 unused){
@@ -100,10 +124,14 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
             }
             Frame frame=session.update();
             background.draw(frame);
-            if(frame.getTimestamp()==0){pet.suspend();lastFrame=0;return;}
+            long stamp=frame.getTimestamp();
+            if(stamp>0 && stamp!=seenStamp){lastCameraMillis=drawStarted;seenStamp=stamp;}
+            if(stamp==0 || drawStarted-lastCameraMillis>1500){
+                interrupt("En attente d'une image caméra.",false);return;
+            }
             Camera camera=frame.getCamera();
             if(camera.getTrackingState()!=TrackingState.TRACKING){
-                pet.suspend();lastFrame=0;hiddenSinceMillis=-1;status("Recherche du suivi spatial…");return;
+                floor.clear();interrupt("Recherche du suivi spatial…",false);return;
             }
             // GPS freshness is a diagnostic only, never a correction of the metre-scale pose.
             GeoFix fix=geo.get();
@@ -112,45 +140,54 @@ public final class ArRenderer implements GLSurfaceView.Renderer {
                 hasCoarseContext=coarse;
                 android.util.Log.d("ARPet",coarse?"Geolocation context available":"Geolocation context unavailable");
             }
-            floor.update(session);
-            Pose cameraPose=camera.getPose();
-            if(anchor!=null && anchor.getTrackingState()==TrackingState.STOPPED){
-                anchor.detach();anchor=null;pet.reset();lastFrame=0;
+            if(continuity.broken() || (anchor!=null && anchor.getTrackingState()==TrackingState.STOPPED)){
+                interrupt("Ancre perdue.",true);return;
             }
-            if(anchor==null)anchor=floor.initialAnchor(cameraPose);
-            if(anchor==null||anchor.getTrackingState()!=TrackingState.TRACKING){
-                pet.suspend();lastFrame=0;
-                if(anchor!=null)recoverAfterHidden(cameraPose);
-                status("Cherchez un sol dégagé et déplacez doucement le téléphone.");return;
+            if(anchor!=null && anchor.getTrackingState()!=TrackingState.TRACKING){
+                interrupt("Retrouvez la zone du compagnon.",false);return;
+            }
+            camera.getViewMatrix(view,0);camera.getProjectionMatrix(projection,0,.05f,50);
+            Matrix.multiplyMM(vp,0,projection,0,view,0);
+            Pose cameraPose=camera.getPose();
+            if(!continuity.repeated(stamp))floor.update(session,stamp);
+            if(anchor==null){
+                Anchor first=floor.initialAnchor(cameraPose,vp);
+                if(first==null){
+                    status("Visez un sol dégagé et balayez lentement la zone.");return;
+                }
+                Pose start=first.getPose();
+                Vec2 raw=FloorTracker.local(start.inverse(),cameraPose.getTranslation());
+                if(!pet.spawnAt(raw,new Vec2(0,0),floor.ground(start))){
+                    first.detach();status("Visez un sol stable à environ un mètre.");return;
+                }
+                anchor=first;
             }
             Pose origin=anchor.getPose();
-            if(pet.hasPosition() && pet.position().length()>4.0){
-                Anchor next=floor.nearbyAnchor(origin,pet.position());
-                if(next!=null){
-                    Pose old=origin, inv=next.getPose().inverse();
-                    pet.rebase(p->FloorTracker.local(inv,FloorTracker.world(old,p)));
-                    anchor.detach();anchor=next;origin=next.getPose();
-                }
+            if(!floor.ground(origin).supports(pet.position())){
+                interrupt("Retrouvez le sol sous le compagnon.",false);return;
             }
-            Vec2 owner=FloorTracker.local(origin.inverse(),cameraPose.getTranslation());
-            long now=frame.getTimestamp();
-            double dt=lastFrame==0||now<=lastFrame?0:(now-lastFrame)*1e-9;lastFrame=now;
-            PetController.Snapshot s=pet.tick(dt,owner,floor.ground(origin));
+            if(!continuity.repeated(stamp)){
+                origin=transferIfNeeded(origin);
+                Vec2 body=continuity.owner(FloorTracker.local(origin.inverse(),cameraPose.getTranslation()));
+                pet.tick(continuity.advance(stamp),body,floor.ground(origin));
+            }
+            PetController.Snapshot s=pet.snapshot();
             if(!s.visible()){
-                // The old plane can disappear during a long walk. Reacquire only while hidden.
-                if(pet.hasPosition() && !floor.ground(origin).supports(pet.position()))recoverAfterHidden(cameraPose);
-                status("Sol ou suivi insuffisant. Cherchez une zone dégagée.");return;
+                status(s.proximityHidden()?"Compagnon trop proche. Écartez-vous doucement.":"Sol temporairement perdu.");
+                return;
             }
-            hiddenSinceMillis=-1;
-            status("");
-            camera.getViewMatrix(view,0);camera.getProjectionMatrix(projection,0,.05f,50);
+            PetPose pose=PetPose.from(s);
+            float centre=(float)(PetTuning.DIAMETER*.5*pose.verticalScale()+pose.elevation());
+            float[] worldCentre=origin.transformPoint(new float[]{(float)s.position().x(),centre,(float)s.position().z()});
+            status(ArContinuity.framing(vp,worldCentre));
             origin.toMatrix(anchorMatrix,0);
             float light=1f;
             if(frame.getLightEstimate().getState()==com.google.ar.core.LightEstimate.State.VALID)
                 light=Math.max(.65f,Math.min(1.45f,frame.getLightEstimate().getPixelIntensity()));
-            creature.draw(view,projection,anchorMatrix,s,PetPose.from(s),owner,light);
+            Vec2 optical=FloorTracker.local(origin.inverse(),cameraPose.getTranslation());
+            creature.draw(view,projection,anchorMatrix,s,pose,optical,light);
         } catch(CameraNotAvailableException|RuntimeException e){
-            lastFrame=0;pet.suspend();status("Suivi interrompu. Touchez pour réessayer.");
+            continuity.pause();pet.suspend();status("Suivi interrompu. Touchez pour réessayer.");
         } finally { recordFrame(drawStarted); }
     }
 }

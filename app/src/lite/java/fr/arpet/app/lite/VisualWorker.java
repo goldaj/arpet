@@ -1,52 +1,122 @@
 package fr.arpet.app.lite;
 
+import fr.arpet.core.Vec2;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.CancellationException;
+import java.util.function.Predicate;
 
-/** Bounded background feature computation: at most one pair in flight, no image queue.
- * All frames are transient in memory; cancellation/reset prevents stale results crossing sessions.
- */
+/** One transient image pair in flight. A worker computes a proposal on a copy
+ * of the accepted tracker. Only accept() may commit a reference and its pose. */
 final class VisualWorker {
-    record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,AnchorTrack.Observation anchor){}
+    record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,
+                       AnchorTrack.Observation anchor,long generation,AnchorTrack proposal,
+                       long renewalId,AnchoredPose.Pose oldPose){}
     private ExecutorService executor;
     private Future<Measurement> pending;
+    private Measurement offered,committed;
     private GroundFlow.Frame previous;
+    private AnchoredPose.Pose previousPose;
     private AnchorTrack anchor=new AnchorTrack();
+    private long generation;
     private boolean running;
     synchronized void start(){
         if(running)return;
         running=true;
         executor=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"ARPet-visual");t.setDaemon(true);return t;});
     }
-    synchronized void clear(){
+    synchronized void breakPair(){
+        generation++;
         if(pending!=null)pending.cancel(true);
-        pending=null;previous=null;anchor=new AnchorTrack();
+        pending=null;previous=null;previousPose=null;offered=committed=null;
+    }
+    synchronized void clear(){
+        breakPair();
+        anchor=new AnchorTrack();
     }
     synchronized void stop(){
-        running=false;clear();
+        running=false;
+        breakPair();
         if(executor!=null){executor.shutdownNow();executor=null;}
     }
     synchronized boolean canCapture(){return running&&pending==null;}
     synchronized void offer(GroundFlow.Frame frame){
         if(!canCapture())return;
-        GroundFlow.Frame old=previous;previous=frame;
-        AnchorTrack tracker=anchor;
+        offered=committed=null;
+        GroundFlow.Frame old=previous;
+        AnchoredPose.Pose oldPose=previousPose;
+        long token=generation;
+        AnchorTrack proposal=anchor.copy();
         pending=executor.submit(()->{
-            GroundFlow.Result flow=old==null?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame);
-            return new Measurement(old,frame,flow,tracker.observe(frame));
+            AnchorTrack.Observation observation=proposal.observe(frame);
+            boolean valid=observation!=null&&observation.fit()!=null;
+            long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
+            // Pose registration takes priority. Skip the second matching pass
+            // when no corresponding pair can be used for obstacle estimation.
+            GroundFlow.Result flow=old==null||!valid||Thread.currentThread().isInterrupted()
+                ?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame,false);
+            return new Measurement(old,frame,flow,observation,token,proposal,renewal,oldPose);
         });
     }
-    synchronized long renewAnchor(GroundFlow.Frame frame){return pending==null?anchor.renew(frame):-1;}
-    synchronized long pinAnchor(GroundFlow.Frame frame){return pending==null?anchor.pin(frame):-1;}
-    synchronized java.util.List<Long> referenceIds(){return anchor.ids();}
-    synchronized void breakPair(){previous=null;}
+    synchronized List<Long> referenceIds(){return anchor.ids();}
     synchronized Measurement poll(){
         if(pending==null||!pending.isDone())return null;
         Future<Measurement> finished=pending;pending=null;
-        try{return finished.get();}
-        catch(InterruptedException e){Thread.currentThread().interrupt();return null;}
-        catch(java.util.concurrent.ExecutionException|CancellationException e){previous=null;return null;}
+        try{
+            Measurement m=finished.get();
+            if(m.generation()!=generation)return null;
+            anchor.adoptSearchProgress(m.proposal());
+            offered=m;
+            return m;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();return null;}
+        catch(java.util.concurrent.ExecutionException|CancellationException e){return null;}
+    }
+    synchronized boolean accept(Measurement m,AnchoredPose poses,Vec2 fallback,double height,long now){
+        return accept(m,poses,fallback,height,now,pose->true);
+    }
+    synchronized boolean accept(Measurement m,AnchoredPose poses,Vec2 fallback,double height,long now,
+                                Predicate<AnchoredPose.Pose> validate){
+        if(m==null||m!=offered||m.generation()!=generation)return false;
+        offered=null;
+        if(previous!=null&&m.next().time()<=previous.time())return false;
+        if(!poses.accept(m.anchor(),m.next(),fallback,height,now,validate))return false;
+        anchor=m.proposal();
+        previous=m.next();
+        previousPose=poses.observationPose();
+        if(m.renewalId()>=0){
+            poses.addReference(m.renewalId(),previousPose);
+            poses.retainReferences(anchor.ids());
+        }
+        committed=m;
+        return true;
+    }
+
+    /** Evidence must agree with the metric pose used for both endpoints.
+     * Discard stale footprints on discontinuities, never move the companion. */
+    synchronized void observeObstacles(Measurement m,ObstacleMemory memory){
+        if(m==null||m!=committed||m.generation()!=generation)return;
+        committed=null;
+        if(m.oldPose()==null||m.old()==null){memory.clear();return;}
+        long elapsed=m.next().time()-m.old().time();
+        Vec2 baseline=previousPose.horizontal().minus(m.oldPose().horizontal());
+        double h0=m.oldPose().height(),h1=previousPose.height();
+        if(elapsed>550_000_000L||baseline.length()>.65||Math.abs(h1-h0)>.20){
+            memory.clear();return;
+        }
+        GroundFlow.Result flow=m.result();
+        if(!flow.reliable()||flow.inliers()<8||flow.residual()>.055)return;
+        List<ObstacleInference.Observation> evidence=new ArrayList<>();
+        int floor=0;
+        for(GroundFlow.Candidate ray:flow.rays()){
+            Vec2 a=ray.oldRay(m.old().heightMetres()),b=ray.newRay(m.next().heightMetres());
+            if(a.times(h0).minus(b.times(h1)).distance(baseline)<.05)floor++;
+            ObstacleInference.Observation point=ObstacleInference.calibrated(baseline,a,b,h0,h1,ray.cost());
+            if(point!=null)evidence.add(point);
+        }
+        if(floor<8||floor<flow.matches()*.65){memory.clear();return;}
+        memory.observe(previousPose.horizontal(),evidence,m.next().time());
     }
 }

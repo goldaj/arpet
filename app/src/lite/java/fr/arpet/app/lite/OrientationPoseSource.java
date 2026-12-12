@@ -46,16 +46,22 @@ final class OrientationPoseSource implements LitePoseSource,SensorEventListener 
     /** Match delayed hardware step events to the orientation at the time of the step. */
     Estimate at(long timestamp){
         synchronized(history){
-            Estimate best=null;long gap=Long.MAX_VALUE;
+            Estimate before=null,after=null;
             for(Estimate e:history){
-                long d=Math.abs(e.timestampNanos()-timestamp);
-                if(d<gap){gap=d;best=e;}
+                if(e.timestampNanos()<=timestamp)before=e;
+                if(e.timestampNanos()>=timestamp){after=e;break;}
             }
-            return gap<=250_000_000L?best:null;
+            long left=before==null?Long.MAX_VALUE:timestamp-before.timestampNanos();
+            long right=after==null?Long.MAX_VALUE:after.timestampNanos()-timestamp;
+            if(Math.min(left,right)>CaptureTiming.MAX_ORIENTATION_GAP)return null;
+            if(left==0||right==0||Math.max(left,right)>CaptureTiming.MAX_ORIENTATION_GAP)
+                return left<=right?before:after;
+            float[] r=CaptureTiming.interpolate(before.deviceToEnu(),after.deviceToEnu(),left/(double)(left+right));
+            return r==null?null:new Estimate(r,FIXED_OWNER,timestamp);
         }
     }
     @Override public Estimate sample(long now){
         Estimate e=latest;
-        return e!=null && now>=e.timestampNanos() && now-e.timestampNanos()<1_000_000_000L?e:null;
+        return e!=null && now>=e.timestampNanos() && now-e.timestampNanos()<200_000_000L?e:null;
     }
 }

@@ -152,12 +152,9 @@ public final class Suivi {
     double B = .15;
     double nowFoot = 1 - B;
     double ratio = 4.0 / 3;
-    var obstacle = ObstacleInference.infer(
-      new Vec2(B / k, 0),
-      new Vec2((B * ratio) / k, 0),
-      new Vec2((nowFoot * ratio) / k, 0),
-      BASE,
-      0
+    double height=BASE*k;
+    var obstacle = ObstacleInference.calibrated(
+      new Vec2(B,0),new Vec2(ratio/height,0),new Vec2(nowFoot*ratio/height,0),height,height,0
     );
     System.out.println(
       "k=1.20, actual world x=1.0, estimated x=" +
@@ -180,14 +177,13 @@ public final class Suivi {
     try {
       w.offer(snap(0, 1000));
       w.breakPair();
-      var seed = waitFor(w);
-      System.out.printf("dropped seed %s, retained ids %s%n", seed.anchor(), w.referenceIds());
+      if(w.poll()!=null)throw new AssertionError("Une image interrompue a été livrée");
       AnchoredPose freshPose = new AnchoredPose();
       for (int i = 1; i <= 3; i++) {
         var frame = snap(0, 1000 + i * 150);
         w.offer(frame);
         var result = waitFor(w);
-        boolean couldPlace = freshPose.accept(result.anchor(), frame, ZERO, BASE, frame.time());
+        boolean couldPlace = w.accept(result, freshPose, ZERO, BASE, frame.time());
         System.out.printf("fit %b, accepted %b%n", result.anchor().fit() != null, couldPlace);
       }
     } finally {
@@ -198,6 +194,9 @@ public final class Suivi {
   private static void impulsions() {
     StepPulseDetector det = new StepPulseDetector();
     var odo = new StepOdometer();
+    var fusion = new LivePoseFusion();
+    fusion.reset(BASE);
+    var walking = new WalkingCentre();
     var fixed = new LiteWorld(new Random(5));
     var free = new LiteWorld(new Random(5));
     var spawn = new Vec2(0, -1.30);
@@ -211,12 +210,16 @@ public final class Suivi {
         "at " + i * 20 + " ms, pulses " + java.util.Arrays.toString(events)
       );
       for (long e : events) odo.accept(e, now, StepOdometer.heading(tilt(Math.PI / 4)));
-      Vec2 owner = odo.position(now);
+      Vec2 raw = odo.position(now);
+      var camera = fusion.update(raw,now);
+      Vec2 owner = walking.update(camera.horizontal(),odo.steps(),now);
       var fixedState = fixed.step(.020, owner, null, true);
       var freeState = free.step(.020, owner, null, true);
       if (i >= 50 && i <= 62) System.out.printf(
-        "t=%d offset=%.3f fixed=%.3f visible=%b free=%.3f visible=%b%n",
+        "t=%d brut=%.3f caméra=%.3f centre=%.3f fixed=%.3f visible=%b free=%.3f visible=%b%n",
         i * 20,
+        raw.z(),
+        camera.horizontal().z(),
         owner.z(),
         fixedState.position().z(),
         fixedState.visible(),
@@ -312,7 +315,7 @@ public final class Suivi {
     o.accept(1000 * MS, 1000 * MS, StepOdometer.heading(tilt(Math.PI / 4)));
     Vec2 guess = o.position(1220 * MS);
     System.out.println(
-      "emitted " +
+      "Odomètre brut seul (avant fusion) " +
         guess +
         " for one step. Errors: backward=" +
         guess.distance(new Vec2(0, .70)) +

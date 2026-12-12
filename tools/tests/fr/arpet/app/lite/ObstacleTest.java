@@ -100,6 +100,45 @@ public final class ObstacleTest {
         }
         check(sidestep,"no local bypass attempted");
         System.out.println("PASS obstacle detour never intersects forbidden footprint");
-        System.out.println("Lite V4 obstacle and fixed-mode contracts: 6 passed");
+        for(int hz:new int[]{15,30,60,90}){
+            var pet=new PetController(new Random(9));
+            pet.setMovementEnabled(false);
+            check(pet.placeFixed(spawn,owner,free),"diagnostic placement");
+            pet.setMovementEnabled(true);
+            ObstacleMemory field=new ObstacleMemory();
+            Vec2 centre=new Vec2(0,-.60);
+            field.observe(ORIGIN,List.of(new ObstacleInference.Observation(centre,.4)),1);
+            field.observe(owner,List.of(new ObstacleInference.Observation(centre.minus(owner),.4)),200_000_001);
+            check(field.confirmed()==1,"missing confirmed obstacle");
+            boolean reached=false;
+            for(int i=1;i<=8*hz;i++){
+                Vec2 old=pet.position();
+                var s=pet.tick(1d/hz,owner,field);
+                check(s.visible()&&!pet.blocked(),"blocked or disappeared at "+hz);
+                check(field.supportsSegment(old,s.position()),"cutting a corner at "+hz);
+                check(s.position().distance(old)<=PetTuning.FAST_SPEED/hz+1e-8,"jump at "+hz);
+                reached|=s.position().distance(owner)<=PetTuning.RELEASE_AT;
+            }
+            check(reached&&pet.position().distance(owner)<=PetTuning.PREFERRED_MAX,"failed to return at "+hz);
+        }
+        System.out.println("PASS detour and release with confirmed obstacle at 15, 30, 60 and 90 Hz");
+        Ground wall=new Ground(){
+            public boolean supports(Vec2 q){return true;}
+            public boolean canOccupy(Vec2 q){return q.z()<-.4;}
+        };
+        for(int hz:new int[]{15,30,60,90}){
+            var pet=new PetController(new Random(9));
+            pet.spawnAt(ORIGIN,spawn,free);
+            for(int i=1;i<=8*hz;i++){
+                var s=pet.tick(1d/hz,owner,wall);
+                check(wall.canOccupy(s.position()),"crossed solid wall");
+                if(i>=2*hz)check(pet.blocked()&&!s.moving()&&s.pose().elevation()==0,
+                        "restless while blocked at "+hz);
+            }
+            for(int i=0;i<2*hz;i++)pet.tick(1d/hz,owner,free);
+            check(!pet.blocked()&&pet.position().distance(owner)<=PetTuning.PREFERRED_MAX,"failed to resume at "+hz);
+        }
+        System.out.println("PASS solid wall, no repeated sidesteps, release when clear");
+        System.out.println("Lite obstacle and fixed-mode contracts: 8 passed");
     }
 }

@@ -20,6 +20,6 @@ final class PersonalSpace {
     static boolean visible(Vec2 p,Vec2 owner){
         double d=p.distance(owner);
         // The 2 m radius is a navigation target, NEVER a draw distance.
-        return d>=PetTuning.PERSONAL_SPACE-1e-8;
+        return d>=PetTuning.OVERLAP_RADIUS-1e-8;
     }
 }

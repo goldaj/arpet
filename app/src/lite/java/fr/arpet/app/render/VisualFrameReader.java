@@ -9,7 +9,7 @@ import java.nio.ByteOrder;
 public final class VisualFrameReader {
     public static final int WIDTH=128,HEIGHT=192;
     private final int framebuffer,texture;
-    private final ByteBuffer pixels=ByteBuffer.allocateDirect(WIDTH*HEIGHT*4).order(ByteOrder.nativeOrder());
+    private final ByteBuffer pixels=ByteBuffer.allocateDirect(WIDTH*HEIGHT*4).order(ByteOrder.LITTLE_ENDIAN);
     private final int[] oldFramebuffer=new int[1],oldViewport=new int[4];
     public VisualFrameReader(){
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,oldFramebuffer,0);
@@ -30,6 +30,10 @@ public final class VisualFrameReader {
             throw new IllegalStateException("Visual framebuffer unavailable");
         }
     }
+    public void release(){
+        GLES20.glDeleteFramebuffers(1,new int[]{framebuffer},0);
+        GLES20.glDeleteTextures(1,new int[]{texture},0);
+    }
     public byte[] capture(LiteCameraTexture camera,LiteGeometry.Crop crop){
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,oldFramebuffer,0);
         GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,oldViewport,0);
@@ -42,7 +46,8 @@ public final class VisualFrameReader {
             if(GLES20.glGetError()!=GLES20.GL_NO_ERROR)throw new IllegalStateException("Camera readback failed");
             byte[] out=new byte[WIDTH*HEIGHT];
             for(int i=0;i<out.length;i++){
-                int k=i*4,r=pixels.get(k)&255,g=pixels.get(k+1)&255,b=pixels.get(k+2)&255;
+                int rgba=pixels.getInt(i*4);
+                int r=rgba&255,g=(rgba>>>8)&255,b=(rgba>>>16)&255;
                 out[i]=(byte)((77*r+150*g+29*b)>>8);
             }
             return out; // bottom-up, same coordinate system as the OpenGL projection

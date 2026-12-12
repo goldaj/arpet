@@ -31,7 +31,7 @@ public final class LiveFallbackTest {
         check(f.observe(new AnchoredPose.Pose(new Vec2(.10,0),1.20),ZERO,1010*MS,1100*MS,12),"valid observation");
         LivePoseFusion.Pose p=null;
         for(int i=0;i<40;i++)p=f.update(new Vec2(.25,0),(1100+i*20)*MS);
-        near(p.horizontal().x(),.35,.002);near(p.height(),1.20,.002);
+        near(p.horizontal().x(),.10+.25*.58,.002);near(p.height(),1.20,.002);
         System.out.println("PASS delayed visual correction preserves later step displacement and vertical correction");
         // Losing visual evidence retains the correction already applied, then continues with sensors.
         f.loseVision();
@@ -39,13 +39,14 @@ public final class LiveFallbackTest {
         p=f.update(new Vec2(.25,0),2000*MS);
         near(p.horizontal().distance(before.horizontal()),0,1e-8);
         p=f.update(new Vec2(.95,0),2020*MS);
-        near(p.horizontal().x(),before.horizontal().x()+.70,1e-8);
+        check(p.horizontal().x()>before.horizontal().x(),"lost step after fallback");
+        check(p.horizontal().distance(before.horizontal())<=.035001,"instantaneous stride after loss");
         check(world.step(.02,p.horizontal(),null,true).visible(),"lost vision hid pet");
         System.out.println("PASS loss and disabling vision retain world offset without teleport");
         check(f.observe(new AnchoredPose.Pose(new Vec2(.2,0),1.15),new Vec2(.95,0),2050*MS,2100*MS,18),"reacquisition rejected");
         Vec2 prev=p.horizontal();
         p=f.update(new Vec2(.95,0),2120*MS);
-        check(p.horizontal().distance(prev)<=.161,"reacquisition snapped");
+        check(p.horizontal().distance(prev)<=.147001,"reacquisition snapped");
         check(!f.observe(new AnchoredPose.Pose(ZERO,1.10),ZERO,2010*MS,2200*MS,18),"out of order accepted");
         check(!f.observe(new AnchoredPose.Pose(ZERO,1.10),ZERO,2150*MS,5000*MS,18),"stale result accepted");
         check(!f.observe(new AnchoredPose.Pose(ZERO,1.10),ZERO,5050*MS,5100*MS,2),"weak result accepted");

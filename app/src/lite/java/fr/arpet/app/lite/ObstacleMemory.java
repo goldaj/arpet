@@ -12,13 +12,13 @@ import java.util.List;
  */
 final class ObstacleMemory implements Ground {
     private static final long CANDIDATE_TTL=2_000_000_000L,CONFIRMED_TTL=9_000_000_000L;
-    private static final double MERGE=.30;
+    private static final double MERGE=.14;
     // 48 cm diameter + squash envelope, plus obstacle point uncertainty and clearance margin.
     private static final double CLEARANCE=PetTuning.DIAMETER*.65+.20+.06;
     private static final int CAPACITY=64;
     private static final class Track {
-        Vec2 point;long lastSeen,lastPair;int hits;
-        Track(Vec2 p,long time){point=p;lastSeen=lastPair=time;hits=1;}
+        Vec2 point;double height;long lastSeen,lastPair;int hits;
+        Track(Vec2 p,double h,long time){point=p;height=h;lastSeen=lastPair=time;hits=1;}
         boolean confirmed(){return hits>=2;}
     }
     private final List<Track> tracks=new ArrayList<>();
@@ -33,7 +33,7 @@ final class ObstacleMemory implements Ground {
             Track best=null;double nearest=MERGE;
             for(Track t:tracks){
                 double d=t.point.distance(point);
-                if(d<nearest){nearest=d;best=t;}
+                if(d<nearest&&Math.abs(t.height-observation.heightMetres())<.12){nearest=d;best=t;}
             }
             if(best==null){
                 if(tracks.size()>=CAPACITY){
@@ -41,10 +41,11 @@ final class ObstacleMemory implements Ground {
                     for(Track t:tracks)if(t.lastSeen<oldest.lastSeen)oldest=t;
                     tracks.remove(oldest);
                 }
-                tracks.add(new Track(point,timestamp));
-            }else if(timestamp>best.lastPair){
+                tracks.add(new Track(point,observation.heightMetres(),timestamp));
+            }else if(timestamp-best.lastPair>=40_000_000L){
                 // One confirmation per independent pair, not per pixel.
                 best.point=best.point.times(.70).plus(point.times(.30));
+                best.height=.70*best.height+.30*observation.heightMetres();
                 best.hits=Math.min(8,best.hits+1);best.lastSeen=best.lastPair=timestamp;
             }
         }
