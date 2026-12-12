@@ -83,11 +83,15 @@ public final class RoomOcclusion {
         return measure(code,shake,guard,contact,trace,false);
     }
     static Stats measure(int code,boolean shake,boolean guard,boolean contact,boolean trace,boolean alt)throws Exception{
+        return measure(code,shake,guard,contact,trace,alt,null);
+    }
+    private static Stats measure(int code,boolean shake,boolean guard,boolean contact,boolean trace,
+                                 boolean alt,RoomAssist assist)throws Exception{
         int route=code/100;
         if(route<0||route>8||code<0)throw new IllegalArgumentException("Trajet inconnu");
         var scene=new RoomOcclusion(code%10,shake,guard);
         scene.alt=alt;
-        var stats=RoomReplay.run(true,true,route,code/10%10,trace,1,false,null,contact,true,true,scene);
+        var stats=RoomReplay.run(true,true,route,code/10%10,trace,1,false,assist,contact,true,true,scene);
         Collections.sort(scene.visible);
         int n=scene.visible.size();
         double visibleP95=n==0?Double.NaN:scene.visible.get(n*95/100);
@@ -99,13 +103,24 @@ public final class RoomOcclusion {
     }
     public static void main(String[] args)throws Exception{
         boolean clean=false,raw=false,free=false,trace=false,alt=false;
+        boolean compare=false,live=false;
         for(var arg:args)switch(arg){
             case "--clean"->clean=true;
             case "--alt"->alt=true;
             case "--raw"->raw=true;
             case "--free"->free=true;
             case "--trace"->trace=true;
-            default->measure(Integer.parseInt(arg),!clean,!raw,!free,trace,alt);
+            case "--assist"->compare=true;
+            case "--live-assist"->live=true;
+            default->{
+                int code=Integer.parseInt(arg);
+                if(!compare&&!live){measure(code,!clean,!raw,!free,trace,alt);break;}
+                if(compare&&live)throw new IllegalArgumentException("Choisir un seul type de liaison");
+                try(var assist=new RoomAssist(live)){
+                    measure(code,!clean,!raw,!free,trace,alt,assist);
+                    assist.report();
+                }
+            }
         }
     }
 }

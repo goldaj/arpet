@@ -34,6 +34,23 @@ public final class RoomReplay {
         if(t<=0)return 0;if(t>=1)return 1;
         return .5-.5*Math.cos(t*Math.PI);
     }
+    record Projection(double foot,double size){}
+    // Identical lens, orientation and pixel scale for the local and assisted views.
+    static Projection project(Camera c,LivePoseFusion.Pose p,GroundFlow.Frame frame){
+        var target=new Vec2(0,-D);
+        var view=frame.view();
+        var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
+        double ux=target.x()-c.pos().x(),uz=target.z()-c.pos().z();
+        double x=target.x()-p.horizontal().x(),z=target.z()-p.horizontal().z();
+        double d=c.height()*truth[6]-ux*truth[2]-uz*truth[10];
+        double s=p.height()*view[6]-x*view[2]-z*view[10];
+        double lx=(ux*truth[0]+uz*truth[8]-c.height()*truth[4])/d;
+        double ly=(ux*truth[1]+uz*truth[9]-c.height()*truth[5])/d;
+        double rx=(x*view[0]+z*view[8]-p.height()*view[4])/s;
+        double ry=(x*view[1]+z*view[9]-p.height()*view[5])/s;
+        double px=Math.hypot(lx-rx,ly-ry)*2176/(2*CROP.tanY());
+        return new Projection(px,Math.abs((d-.24*truth[6])/(s-.24*view[6])-1));
+    }
     record Camera(Vec2 pos,double height,double yaw,double tilt,double roll){}
     // Independent sensor profile. Select with --alt on the furniture replay.
     // Avoid tuning only for one sign of the offsets, phase or sensor delay.
@@ -215,6 +232,7 @@ public final class RoomReplay {
             for(int i=0;i<n;i++){
                 double t=i*.033;
                 long stamp=stamp(i),now=stamp+87*MS;
+                if(assist!=null)assist.pace(now);
                 var c=at(t,route,shake);
                 if(imu!=null)imu.sensors(route,loop,i*33);
                 if(rapid&&directAt>0){
@@ -250,7 +268,6 @@ public final class RoomReplay {
                 if(e!=null&&e.gap()!=null)gaps++;
                 if(e!=null)quick++;
                 p=loop.fusion.updateImage(ZERO,stamp,now,e);
-                if(assist!=null)assist.grade(loop,p,c,stamp,now);
                 var frame=exposure(i,c,loop.floor.yaw(),scene,box,route);
                 if(i==0){
                     var reference=GroundFlow.ground(frame,64,96);
@@ -268,22 +285,13 @@ public final class RoomReplay {
                 double drift=Math.hypot(dh,dx);
                 total+=drift*drift;
                 worst=Math.max(worst,drift);height=Math.max(height,Math.abs(dh));
-                var target=new Vec2(0,-D);
-                var view=frame.view();
-                var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
-                double ux=target.x()-c.pos().x(),uz=target.z()-c.pos().z();
-                double x=target.x()-p.horizontal().x(),z=target.z()-p.horizontal().z();
-                double d=c.height()*truth[6]-ux*truth[2]-uz*truth[10];
-                double s=p.height()*view[6]-x*view[2]-z*view[10];
-                double lx=(ux*truth[0]+uz*truth[8]-c.height()*truth[4])/d;
-                double ly=(ux*truth[1]+uz*truth[9]-c.height()*truth[5])/d;
-                double rx=(x*view[0]+z*view[8]-p.height()*view[4])/s;
-                double ry=(x*view[1]+z*view[9]-p.height()*view[5])/s;
-                double px=Math.hypot(lx-rx,ly-ry)*2176/(2*CROP.tanY());
-                if(box!=null)box.grade(c,ux,uz,px);
+                var projection=project(c,p,frame);
+                double px=projection.foot();
+                if(assist!=null)assist.grade(loop,p,c,stamp,now,frame);
+                if(box!=null)box.grade(c,-c.pos().x(),-D-c.pos().z(),px);
                 error.add(px);
                 peakPx=Math.max(peakPx,px);
-                maxSize=Math.max(maxSize,Math.abs((d-.24*truth[6])/(s-.24*view[6])-1));
+                maxSize=Math.max(maxSize,projection.size());
                 if(trace&&i%10==0)System.out.printf(Locale.US,"%d t%.1f ref(%.2f %.2f %.2f) got(%.2f %.2f %.2f) d%.2f px%.0f period%.3f dy%.3f q%b %s%n",
                     i,t,c.pos().x(),c.height(),c.pos().z(),p.horizontal().x(),p.height(),p.horizontal().z(),
                     drift,px,loop.floor.spacing(),loop.spacing==null?0:loop.spacing.delta(),e!=null,loop.cause());
