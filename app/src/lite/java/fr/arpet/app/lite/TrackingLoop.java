@@ -15,6 +15,9 @@ final class TrackingLoop {
     final LivePoseFusion fusion=new LivePoseFusion();
     final VerticalMotion vertical=new VerticalMotion();
     final HeightBridge bridge=new HeightBridge(vertical);
+    private record InterruptedRise(long generation,long time,Vec2 steps){}
+    private InterruptedRise rise;
+    long lateRiseNs(){return rise==null?-1:rise.time();}
     HeightBridge.Estimate heightPrediction;
     boolean bridging;
     boolean inertialSupport;
@@ -47,6 +50,7 @@ final class TrackingLoop {
     }
     private void clearPair(){
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
+        rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
     }
     long referenceId=-1;
@@ -111,6 +115,13 @@ final class TrackingLoop {
         VisualWorker.Measurement selected=m;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
             heightPrediction=bridge.estimate(time);
+            // A single short timeout may leave a measured rise in progress.
+            // Never infer a new lift from walking, a reversal or another stream.
+            if(rise!=null&&(rise.generation()!=m.generation()||time<=rise.time()
+                    ||!rise.steps().equals(m.next().steps())||heightPrediction==null
+                    ||heightPrediction.displacement()<=0||heightPrediction.speed()<0)){
+                rise=null;bridge.reset();heightPrediction=null;
+            }
             boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
                 solved->observeProtected(m,solved,now));
             AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
@@ -128,7 +139,8 @@ final class TrackingLoop {
                     else worker.observeObstacles(m,obstacles);
                 }
             }else if(m.local()!=null&&window!=null){
-                var local=observeLocal(m,now,heightPrediction);
+                // A carried prediction must never relax optical acceptance.
+                var local=observeLocal(m,now,rise==null?heightPrediction:null);
                 accepted=local!=null;
                 if(accepted){
                     base=local;relative=true;
@@ -137,6 +149,7 @@ final class TrackingLoop {
                     cause=revisited?"vue retrouvée":m.local().fromSaved()?"référence locale":"paire locale";
                 }else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
             }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
+            if(rise!=null&&(accepted||registered)){rise=null;bridge.reset();}
             if(accepted){
                 if(registered||revisited){returns.clear();oldView.clear();}
                 if(revisited||protectedReturn){bridge.reset();room.clear();}
@@ -177,16 +190,24 @@ final class TrackingLoop {
             scene.resolve(m.next(),accepted?base:null,revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
         }else{
             scene.resolve(m.next(),null,true,false);
-            oldView.clear();returns.clear();window=measuredWindow=null;vertical.reset();bridge.reset();cause="analyse tardive";
+            oldView.clear();returns.clear();window=null;vertical.reset();cause="analyse tardive";
+            rise=null;
             // Discard the solution, all correspondence history and the old
             // scene baseline. Keep only the pixels and the rendered pose at
             // exposure. This untrusted endpoint cannot become a saved key.
             if(time>0&&now>time&&now-time<=450_000_000L&&m.anchor()!=null&&!m.anchor().seed()
                     &&m.next().steps()!=null&&atCapture.horizontal()!=null&&atCapture.height()>=.40&&atCapture.height()<=2.40){
+                // Retain only the prior optical velocity and its original
+                // timestamp. The late frame contributes no height or motion.
+                if(measuredWindow!=null&&time>measuredWindow.image().time()&&bridge.rising()
+                        &&m.next().steps().equals(measuredWindow.image().steps()))
+                    rise=new InterruptedRise(m.generation(),time,m.next().steps());
                 retryGeneration=m.generation();
                 window=LocalWindow.advance(m.next(),
                     new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height()),null,null);
             }
+            measuredWindow=null;
+            if(rise==null)bridge.reset();
         }
         if(!accepted||m.probe()==null||m.probe().fit()==null||revisited)memory.update(null,null,time);
         memorySize=memory.size();

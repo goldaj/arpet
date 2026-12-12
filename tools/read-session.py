@@ -91,7 +91,7 @@ def print_apk(version, source, path):
     if not source:
         # Le nom est modifiable. Préférer les métadonnées du flux dès qu’elles existent.
         match = re.fullmatch(r"ARPet-v([A-Za-z0-9._+-]{1,48})-c([0-9]{1,19})-"
-                             r"[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{6}\.jsonl\.gz", Path(path).name)
+                             r"[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{6}(?:-[0-9]+)?\.jsonl\.gz", Path(path).name)
         if match:
             name, code = match.groups()
             source = "nom du fichier, non vérifié"
@@ -233,6 +233,11 @@ class Mode:
             self.add("Carte, appuis confirmés", d.get("mapPosts"))
             self.add("Carte, candidats", d.get("mapPending"))
             self.add("Carte, contrôles bloquants", d.get("mapBlockedChecks"))
+            self.add("Carte, sorties de marge", d.get("mapExits"))
+            self.add("Carte, pas de sortie", d.get("mapExitSteps"))
+            self.add("Carte, attentes en marge", d.get("mapExitWaits"))
+            self.add("Flanc, débuts de trajet", d.get("flankStarts"))
+            self.add("Flanc, cibles proposées", d.get("flankProposals"))
             if d.get("mapActive") and d.get("mapPosts"):
                 self.states["rendus libres avec carte"] += 1
             if d.get("visual") is False:
@@ -375,6 +380,8 @@ class Mode:
             self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
             if d.get("bridge"):
                 self.states["relais verticaux"] += 1
+                if finite(d.get("lateRiseNs")) and d["lateRiseNs"] > 0:
+                    self.states["relais de montée après retard"] += 1
                 self.add("Écart vertical depuis la dernière pose (cm)", d.get("bridgeDisplacementM"), 100)
                 self.add("Vitesse verticale estimée (m/s)", d.get("bridgeSpeedMps"))
                 self.add("Référence de gravité (m/s²)", d.get("gravityMs2"))
@@ -441,6 +448,12 @@ class Mode:
                   f" {top:9.3f}   {clock(t-origin)}")
 
 
+def snapshot_end(data, video):
+    return (data.get("snapshot") is True and data.get("saved") is True and "stop" in video
+            and isinstance(video.get("id"), str) and data.get("file") == video["id"]
+            and type(data.get("bytes")) is int and data["bytes"] > 0)
+
+
 def video_origin(videos):
     # Les numéros restent liés à video.start, même si la finalisation a échoué.
     for saved in (True, None):
@@ -460,6 +473,7 @@ def analyse(args, parser):
     version, source = (None, None), None
     started = False
     complete = False
+    snapshot = 0
     nearest = None
 
     def observe(row, origin=0):
@@ -495,6 +509,7 @@ def analyse(args, parser):
         if start is None:
             start = end
         name, d = row["event"], row["data"]
+        snapshot = 0  # Only the very last closed video.result may mark an export.
         if name == "session.start" or "apk" in row:
             candidate = apk_version(d if name == "session.start" else row["apk"])
             if candidate != (None, None):
@@ -525,6 +540,8 @@ def analyse(args, parser):
                         video["reason"] = d["reason"]
                 else:
                     video["saved"] = False if d.get("bytes") == 0 else d.get("saved")
+                    if snapshot_end(d, video):
+                        snapshot = videos.index(video) + 1
         elif name == "session.end":
             complete = True
         if args.at is None:
@@ -534,7 +551,9 @@ def analyse(args, parser):
         parser.error("Aucun événement lisible dans ce journal.")
     if not started:
         warnings["session.start absent"] += 1
-    if not complete:
+    if snapshot and not complete:
+        print(f"Export de la vidéo {snapshot} · journal arrêté au dernier bloc de la prise")
+    elif not complete:
         warnings["session.end absent"] += 1
     print(f"Session · {start:.3f} à {end:.3f} s · {count} événements · seq max {seq} · "
           f"trous de seq {gaps} · dropped {dropped} (compteurs non cumulables)")
@@ -547,7 +566,7 @@ def analyse(args, parser):
         saved = "sauvegarde inconnue" if video.get("saved") is None else "enregistrée" if video["saved"] else "échec"
         reason = " · "+video["reason"] if "reason" in video else ""
         print(f"Vidéo {i} · {video['start']:.3f} s à {stop} · {saved} · {video['cuts']} coupure(s){reason}")
-    selected = args.video if args.video is not None else video_origin(videos)
+    selected = args.video if args.video is not None else (snapshot or video_origin(videos))
     if not 0 <= selected <= len(videos):
         parser.error("Vidéo absente du journal.")
     origin = videos[selected-1]["start"] if selected else 0

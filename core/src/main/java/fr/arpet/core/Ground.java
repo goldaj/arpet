@@ -2,6 +2,14 @@ package fr.arpet.core;
 
 @FunctionalInterface
 public interface Ground {
+    /** Optional local map. A margin exit certifies the whole outward segment,
+     * including other obstacles. Normal occupancy checks remain strict. */
+    interface Navigation extends Ground {
+        Vec2 marginExit(Vec2 from, java.util.function.Predicate<Vec2> reachable);
+        void exitStep(Vec2 position);
+        Vec2 followTarget(Vec2 from, Vec2 owner, java.util.function.Predicate<Vec2> reachable);
+    }
+
     /** Ground tracking/support, independently of any obstacle estimate. */
     boolean supports(Vec2 point);
 

@@ -60,6 +60,19 @@ final class ObstacleMemory implements Ground {
         return data;
     }
     static double clearance(){return CLEARANCE;}
+    /** Exact disk test for short map moves, including a grazing contact
+     * between two ordinary floor samples. */
+    static boolean crosses(Vec2 a,Vec2 b,Vec2 p,double radius){
+        double x=b.x()-a.x(),z=b.z()-a.z(),px=p.x()-a.x(),pz=p.z()-a.z();
+        double squared=x*x+z*z;
+        double t=squared==0?0:Math.min(1,Math.max(0,(px*x+pz*z)/squared));
+        px-=x*t;pz-=z*t;
+        return px*px+pz*pz<radius*radius;
+    }
+    boolean clearSegment(Vec2 from,Vec2 to){
+        for(var t:tracks)if(t.confirmed()&&crosses(from,to,t.point,CLEARANCE))return false;
+        return true;
+    }
     int confirmed(){int n=0;for(Track t:tracks)if(t.confirmed())n++;return n;}
     int pending(){return tracks.size()-confirmed();}
     @Override public boolean supports(Vec2 p){return true;} // assumed floor, no semantic detection

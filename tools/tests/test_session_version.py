@@ -51,6 +51,12 @@ class SessionVersionTest(unittest.TestCase):
         self.assertIn("trous de seq 0", text)
         self.assertNotIn("Lecture partielle", text)
 
+    def test_delay_uses_continuous_segments_and_time_tolerance(self):
+        delay = runpy.run_path(str(Path(__file__).resolve().parents[1]/"check-delay.py"))
+        poses = [(0, 0, (0, 1, 0), (0, 0, 1)), (300_000_000, 0, (.25, 1, 0), (1, 0, 0)),
+                 (600_000_000, 1, (5, 1, 0), (1, 0, 0)), (960_000_000, 1, (6, 1, 0), (1, 0, 0))]
+        self.assertEqual(delay["measure"](poses, 300), ([25.0], [90.0]))
+
     def test_new_lite_counters(self):
         text = self.report(self.first+member(
             event(2, "lite.spawn", {"placed": True, "adjusted": True}),
@@ -61,6 +67,23 @@ class SessionVersionTest(unittest.TestCase):
         for key in ("centre hors champ", "centre derrière", "placement décalé",
                     "tentatives après retard", "paires retenues après retard"):
             self.assertIn(key+" ×1", text)
+
+    def test_snapshot_matches_last_recording_only(self):
+        rows = []
+        for i in range(2):
+            name = f"clip{i}.mp4"
+            rows.extend([event(2+3*i, "video.start", {"file": name}),
+                         event(3+3*i, "video.stop", {"file": name}),
+                         event(4+3*i, "video.result", {"file": name, "bytes": 11, "saved": True,
+                                                     "snapshot": True})])
+        text = self.report(self.first+member(*rows))
+        self.assertIn("Export de la vidéo 2", text)
+        self.assertIn("Origine des temps · video.start 2", text)
+        self.assertNotIn("session.end absent", text)
+        continued = self.first+member(*rows, event(8, "app.resume", {}))
+        self.assertIn("session.end absent", self.report(continued))
+        self.assertNotIn("Export de la vidéo", self.report(continued+member(event(9, "session.end", {}))))
+        self.assertIn("session.end absent", self.report(self.first+member(*rows[:-1])))
 
     def test_legacy(self):
         text = self.report(member(event(1, "session.start", {"version": "0.1-dev"}), event(2, "session.end", {})))

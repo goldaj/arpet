@@ -98,10 +98,14 @@ public final class Guides {
     }
     // Some mobile drivers clamp GL_LINES to one pixel. A short set of
     // triangles makes scene contours legible against light and dark surfaces.
-    private void edgeStroke(Layer layer,float halfWidth,int argb){
-        int count=layer.count*3;
+    private void edgeStroke(Layer layer,float halfWidth,int argb,float dash){
+        // On Lite, keep the 2D observation visible in the gaps of the 3D
+        // reconstruction, even when both coincide. Same two GL submissions
+        // per layer, bounded scratch space and full endpoints in the log.
+        int limit=dash>0?16:1;
+        int count=layer.count*3*limit;
         if(vertices==null||vertices.capacity()<count)
-            vertices=ByteBuffer.allocateDirect(layer.xy.length*12).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            vertices=ByteBuffer.allocateDirect(layer.xy.length*12*limit).order(ByteOrder.nativeOrder()).asFloatBuffer();
         vertices.clear();
         for(int j=0;j<layer.count;j+=4){
             float u=layer.xy[j],v=layer.xy[j+1],x=layer.xy[j+2],y=layer.xy[j+3];
@@ -109,8 +113,15 @@ public final class Guides {
             float len=(float)Math.sqrt(dx*dx+dy*dy);
             if(!(len>.01f))continue;
             float a=-halfWidth*dy/(width*len),b=halfWidth*dx/(height*len);
-            vertices.put(u-a).put(v-b).put(u+a).put(v+b).put(x+a).put(y+b);
-            vertices.put(u-a).put(v-b).put(x+a).put(y+b).put(x-a).put(y-b);
+            int n=dash>0&&len<=2*(width+height)?Math.min(limit,1+(int)(len/dash)):1;
+            float step=1f/(n-.28f);
+            for(int i=0;i<n;i++){
+                float start=i*step,end=(i+.72f)*step;
+                float u0=u+(x-u)*start,v0=v+(y-v)*start;
+                float u1=i==n-1?x:u+(x-u)*end,v1=i==n-1?y:v+(y-v)*end;
+                vertices.put(u0-a).put(v0-b).put(u0+a).put(v0+b).put(u1+a).put(v1+b);
+                vertices.put(u0-a).put(v0-b).put(u1+a).put(v1+b).put(u1-a).put(v1-b);
+            }
         }
         vertices.flip();
         GLES20.glUniform4f(color,((argb>>16)&255)/255f,((argb>>8)&255)/255f,(argb&255)/255f,(argb>>>24)/255f);
@@ -153,9 +164,10 @@ public final class Guides {
                 Layer l=layers.get(i);
                 if(l.hidden)continue;
                 if(!l.points&&l.name.startsWith("edge.")){
-                    float radius=(l.name.equals("edge.image")?.85f:1.35f)*scale;
-                    edgeStroke(l,radius+.8f*scale,0x990A2332);
-                    edgeStroke(l,radius,l.color);
+                    boolean image=l.name.equals("edge.image");
+                    float radius=(image?.85f:1.35f)*scale,dash=image?0:14*scale;
+                    edgeStroke(l,radius+.8f*scale,0x990A2332,dash);
+                    edgeStroke(l,radius,l.color,dash);
                     continue;
                 }
                 if(vertices==null||vertices.capacity()<l.count)

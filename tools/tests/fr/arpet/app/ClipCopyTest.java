@@ -38,6 +38,15 @@ public final class ClipCopyTest {
             check(Arrays.equals(data,output.toByteArray()),"changed recording");
         }
         byte[] data={1,2,3,0,5};
+        Source journal=new Source(data);
+        Sink snapshot=new Sink();
+        ClipCopy.prefix(journal,snapshot,3);
+        check(Arrays.equals(snapshot.toByteArray(),new byte[]{1,2,3}),"included later events");
+        check(journal.available()==2,"read beyond journal snapshot");
+        try{
+            ClipCopy.prefix(journal,new Sink(),3);
+            throw new AssertionError("short journal accepted");
+        }catch(EOFException expected){}
         Source input=new Source(data);
         Sink output=new Sink();
         failure(input,output,-1);

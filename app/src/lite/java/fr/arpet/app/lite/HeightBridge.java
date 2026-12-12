@@ -48,6 +48,12 @@ final class HeightBridge {
         anchor=time;height=h;
     }
 
+    private boolean measuredMotion(){
+        return Math.abs(speed)>=.24&&Math.abs(lastMean)>=.16&&speed*lastMean>0;
+    }
+    /** After a delayed analysis, allow only a rise already measured before
+     * the interruption. A new acceleration alone cannot start this path. */
+    boolean rising(){return ready&&speed>0&&measuredMotion();}
     Estimate estimate(long time){
         long age=time-anchor;
         if(!ready||age<45*MS||age>LIMIT)return null;
@@ -59,7 +65,7 @@ final class HeightBridge {
         // A brief jolt with no net excursion is not a change of altitude.
         // Require motion already measured in two views, or a sustained
         // acceleration with the same sign on both halves of the blind interval.
-        if(Math.abs(speed)<.24||Math.abs(lastMean)<.16||speed*lastMean<=0){
+        if(!measuredMotion()){
             if(age<190*MS||Math.abs(dy)<.055||Math.abs(integral.dv())<.26)return null;
             var half=imu.integral(anchor,anchor+age/2);
             if(half==null||Math.abs(half.dv())<.12||half.dv()*dy<=0||v*dy<=0)return null;

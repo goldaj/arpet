@@ -50,7 +50,9 @@ def load(path):
     image = read = pending = None
     seq = lost = 0
     reset = True
+    snapshot = 0
     for row in reader["events"](path, warnings):
+        snapshot = 0
         name, data, frame = row["event"], row["data"], row.get("frame")
         if row["seq"] != seq+1:
             warnings["ruptures de séquence"] += 1
@@ -65,6 +67,8 @@ def load(path):
                         video["stop"] = data.get("stopMs", row["elapsedMs"])
                     else:
                         video["saved"] = False if data.get("bytes") == 0 else data.get("saved")
+                        if reader["snapshot_end"](data, video):
+                            snapshot = videos.index(video)+1
                     break
         elif name in ("app.pause", "lite.stream", "lite.reset", "lite.height"):
             frames.clear()
@@ -102,7 +106,7 @@ def load(path):
         warnings["événements perdus"] = lost
     if warnings:
         print("Lecture partielle ·", reader["counts"](warnings))
-    return samples, videos
+    return samples, videos, snapshot
 
 
 def replay(root, samples, begin, end):
@@ -112,7 +116,9 @@ def replay(root, samples, begin, end):
     extra = []
     if not (root/room).is_file():
         # Au besoin, appliquer la carte de l'outil aux pistes de la 0.9.4.
-        extra.append(str(ROOT/room))
+        extra.extend(str(ROOT/p) for p in (room, room.with_name("ObstacleMemory.java"),
+                                           room.with_name("WalkingFlank.java"),
+                                           Path("core/src/main/java/fr/arpet/core/Ground.java")))
         print("Carte simulée avec la version de l'outil, absente des sources comparées.")
     rows = (("1 " if t >= begin else "0 ") + " ".join(map(str, fields)) + "\n"
             for t, fields in samples if t < end)
@@ -134,10 +140,10 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT, help="Dépôt à compiler, par défaut celui de l'outil")
     args = parser.parse_args()
     try:
-        samples, videos = load(args.path)
+        samples, videos, snapshot = load(args.path)
     except (OSError, KeyError, TypeError, ValueError):
         parser.error("Journal Lite illisible.")
-    video = args.video if args.video is not None else reader["video_origin"](videos)
+    video = args.video if args.video is not None else (snapshot or reader["video_origin"](videos))
     if not 0 <= video <= len(videos):
         parser.error("Vidéo absente du journal.")
     origin = videos[video-1]["ms"] if video else 0

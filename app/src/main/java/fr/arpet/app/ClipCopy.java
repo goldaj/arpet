@@ -11,6 +11,12 @@ final class ClipCopy {
     private ClipCopy(){}
 
     static void transfer(InputStream input,OutputStream output,long expectedBytes)throws IOException{
+        prefix(input,output,expectedBytes);
+        if(input.read()!=-1)throw new IOException("Clip exceeds expected size");
+    }
+
+    /** The journal writer can append further gzip members while exporting. */
+    static void prefix(InputStream input,OutputStream output,long expectedBytes)throws IOException{
         if(expectedBytes<=0)throw new IOException("Invalid clip size");
         if(input==null||output==null)throw new IOException("Missing clip stream");
         byte[] buffer=new byte[(int)Math.min(128*1024,expectedBytes)];
@@ -23,6 +29,5 @@ final class ClipCopy {
             output.write(buffer,0,count);
             remaining-=count;
         }
-        if(input.read()!=-1)throw new IOException("Clip exceeds expected size");
     }
 }

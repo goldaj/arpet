@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">AR Pet</string>
-    <string name="video_auto">Copier automatiquement les prochaines vidéos</string>
+    <string name="video_auto">Copier automatiquement les prochaines vidéos et leurs journaux</string>
 </resources>

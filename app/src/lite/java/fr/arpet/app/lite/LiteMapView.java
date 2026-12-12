@@ -21,7 +21,8 @@ final class LiteMapView extends View {
     LiteMapView(Context c){
         super(c);
         setVisibility(GONE);setClickable(true);
-        setContentDescription("Carte locale. Caméra au centre, compagnon jaune, obstacles estimés roses. Un mètre par cercle.");
+        setContentDescription("Carte locale. Caméra au centre, compagnon jaune, obstacles estimés roses. "+
+            "Les points creux restent à vérifier. Un mètre par cercle.");
     }
     void update(State data){
         if(data!=null&&SystemClock.elapsedRealtimeNanos()-data.time()>550_000_000L)data=null;
@@ -84,9 +85,13 @@ final class LiteMapView extends View {
     }
     private void posts(Canvas c,State s,float[] a,float radius){
         for(int i=0;i<a.length;i+=5){
-            if(a[i+3]<2)continue;
             float x=(float)(a[i]-s.camera().x())*20,z=(float)(a[i+1]-s.camera().z())*20;
             if(x*x+z*z>60*60)continue;
+            if(a[i+3]<2){
+                // Pas de disque de dégagement avant confirmation.
+                pen(0xBEFFA2E2,1.2f);c.drawCircle(x,z,2.4f,paint);
+                continue;
+            }
             pen(0x4DFF84C7,0);c.drawCircle(x,z,20*radius,paint);
             pen(0xC4FF84C7,1);c.drawCircle(x,z,20*radius,paint);
             pen(PINK,0);c.drawCircle(x,z,2.7f,paint);

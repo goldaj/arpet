@@ -43,6 +43,7 @@ public final class ScreenRecordingService extends Service {
     private MediaProjection projection;
     private VirtualDisplay display;
     private ScreenVideo video;
+    private SessionLog.Recording journal;
     private boolean started,ending,detached,windowFocused=true,contentVisible=true,contentReported,startPending;
     private int preparedDpi;
     private long startMs=-1;
@@ -125,6 +126,7 @@ public final class ScreenRecordingService extends Service {
             if(projection==null)throw new IllegalStateException();
             projection.registerCallback(callback,main);
             video=new ScreenVideo(getApplicationContext(),width,height);
+            journal=SessionLog.recording(video.name);
             io.execute(()->prepare(dpi));
         }catch(RuntimeException error){fail("projection",error);}
         return START_NOT_STICKY;
@@ -133,7 +135,7 @@ public final class ScreenRecordingService extends Service {
         try{
             video.prepare((recorder,what,extra)->main.post(()->{
                 if(ending)return;
-                SessionLog.event("video.error","stage","encoder","file",video.name,"what",what,"extra",extra);
+                journal.event("video.error","stage","encoder","file",video.name,"what",what,"extra",extra);
                 finish("encoder");
             }),(recorder,what,extra)->{
                 if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED||
@@ -151,8 +153,8 @@ public final class ScreenRecordingService extends Service {
         }
         try{
             video.start();
-            startMs=SessionLog.elapsedMs();started=true;
-            SessionLog.event("video.start","file",video.name,"startMs",startMs,
+            startMs=journal.elapsedMs();started=true;
+            journal.event("video.start","file",video.name,"startMs",startMs,
                 "width",video.width,"height",video.height,"fpsTarget",ScreenVideo.FPS,
                 "bitrate",ScreenVideo.BITRATE,"audio",false,"contentReported",contentReported);
             ScreenRecording.serviceChanged();
@@ -163,7 +165,7 @@ public final class ScreenRecordingService extends Service {
         if(ending)return;
         boolean foreground=windowFocused&&ScreenRecording.foreground();
         String wait=!foreground?"focus_lost":!contentVisible?"content_hidden":"";
-        SessionLog.event("video.visibility","source",source,"foreground",foreground,
+        if(journal!=null)journal.event("video.visibility","source",source,"foreground",foreground,
             "contentReported",contentReported,"contentVisible",contentReported?contentVisible:null,
             "started",started,"waitingFor",wait);
         if(!wait.equals(waitingFor)){
@@ -190,7 +192,7 @@ public final class ScreenRecordingService extends Service {
             if(attach==detached){
                 display.setSurface(attach?video.surface():null);
                 detached=!attach;
-                SessionLog.event(attach?"video.attached":"video.detached","file",video.name,
+                journal.event(attach?"video.attached":"video.detached","file",video.name,
                     "started",started,"reason",wait);
             }
             if(!started&&!startPending&&wait.isEmpty()){
@@ -205,7 +207,8 @@ public final class ScreenRecordingService extends Service {
     }
 
     private void error(String stage,Exception error){
-        SessionLog.event("video.error","stage",stage,"file",video==null?"":video.name,
+        if(journal==null)journal=SessionLog.recording("");
+        journal.event("video.error","stage",stage,"file",video==null?"":video.name,
             "error",error.getClass().getSimpleName());
     }
     private void fail(String stage,Exception error){
@@ -216,7 +219,8 @@ public final class ScreenRecordingService extends Service {
     private void finish(String reason){
         if(ending)return;
         ending=true;
-        long stopMs=SessionLog.elapsedMs();
+        if(journal==null)journal=SessionLog.recording("");
+        long stopMs=journal.elapsedMs();
         main.removeCallbacks(timeout);
         main.removeCallbacks(encode);
         ScreenRecording.serviceChanged();
@@ -225,26 +229,24 @@ public final class ScreenRecordingService extends Service {
             try{projection.unregisterCallback(callback);}catch(RuntimeException error){error("unregister",error);}
             try{projection.stop();}catch(RuntimeException error){error("projection_stop",error);}
         }
-        SessionLog.event("video.stop","file",video==null?"":video.name,"reason",reason,
+        journal.event("video.stop","file",video==null?"":video.name,"reason",reason,
             "startMs",startMs,"stopMs",stopMs,"durationMs",started?stopMs-startMs:0);
         // If a stop raced preparation, this task runs after the open operation.
         // Keep the result in the originating log even on a quick relaunch.
-        var result=SessionLog.defer("video.result");
         io.execute(()->{
             long bytes=0;
             String failure=null;
             if(video!=null)try{bytes=video.finish(started);}
             catch(IOException|RuntimeException error){failure=error.getClass().getSimpleName();}
-            result.accept(new Object[]{"file",video==null?"":video.name,"saved",bytes>0,
-                "bytes",bytes,"finalizeError",failure});
+            SessionLog.Snapshot snapshot=journal.result(bytes,failure);
             long saved=bytes;
-            main.post(()->complete(saved,reason));
+            main.post(()->complete(saved,reason,snapshot));
         });
         io.shutdown();
     }
-    private void complete(long bytes,String reason){
+    private void complete(long bytes,String reason,SessionLog.Snapshot snapshot){
         if(bytes>0&&video.published()!=null)
-            VideoDelivery.saved(getApplicationContext(),video.published(),video.name,bytes);
+            VideoDelivery.saved(getApplicationContext(),video.published(),video.name,bytes,snapshot.uri(),snapshot.bytes());
         if(current!=this)return;
         if(bytes==0&&ScreenRecording.foreground()){
             String message=switch(reason){

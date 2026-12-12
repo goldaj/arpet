@@ -5,18 +5,23 @@ import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Session-local floor footprints of repeatedly triangulated upright edges.
  * The short-lived point detector remains independent. Only walking consults
  * this map. A stale footprint must never relocate an anchored companion. */
-final class RoomMap implements Ground {
+final class RoomMap implements Ground.Navigation {
     private static final long MS=1_000_000L;
     private static final int CAPACITY=32;
-    static final double RADIUS=PetTuning.DIAMETER*.65+.12;
+    static final double BODY=PetTuning.DIAMETER*.65,RADIUS=BODY+.12;
+    private static final int[] EXIT_DEGREES={0,20,-20,40,-40,60,-60,75,-75,84,-84};
     private final ObstacleMemory points;
+    final WalkingFlank flank=new WalkingFlank();
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
     private int added,contradicted,expired,checks;
+    private int exits,exitSteps,exitWaits;
+    private Vec2 exitTarget;
     private static final class Post {
         Vec2 at,view,clearView;
         long last,clearAt;
@@ -34,9 +39,14 @@ final class RoomMap implements Ground {
     int contradicted(){return contradicted;}
     int expired(){return expired;}
     int checks(){return checks;}
+    int exits(){return exits;}
+    int exitSteps(){return exitSteps;}
+    int exitWaits(){return exitWaits;}
     void clear(){
         posts.clear();last=seen=-1;
+        flank.clear();
         added=contradicted=expired=checks=0;
+        exits=exitSteps=exitWaits=0;exitTarget=null;
     }
     void expire(long time){
         // A long gap leaves old and new world positions incomparable.
@@ -130,5 +140,66 @@ final class RoomMap implements Ground {
             checks++;return false;
         }
         return true;
+    }
+    @Override public boolean supportsSegment(Vec2 from,Vec2 to){
+        if(!points.clearSegment(from,to))return false;
+        for(var post:posts)if(post.active()&&ObstacleMemory.crosses(from,to,post.at,RADIUS)){
+            checks++;return false;
+        }
+        return true;
+    }
+
+    /** No new entry into any clearance disk. An existing overlap is
+     * recoverable only in the uncertainty margin, never inside the body.
+     * A positive derivative of squared distance at the start ensures
+     * strictly increasing clearance along the entire straight segment. */
+    private boolean outward(Vec2 from,Vec2 to){
+        if(!points.clearSegment(from,to))return false;
+        double dx=to.x()-from.x(),dz=to.z()-from.z();
+        for(var post:posts)if(post.active()){
+            Vec2 p=post.at;
+            double d=from.distance(p);
+            if(d<RADIUS){
+                if(d<BODY||to.distance(p)<RADIUS||(from.x()-p.x())*dx+(from.z()-p.z())*dz<=0)return false;
+            }else if(ObstacleMemory.crosses(from,to,p,RADIUS))return false;
+        }
+        return true;
+    }
+
+    @Override public Vec2 marginExit(Vec2 from,Predicate<Vec2> reachable){
+        Vec2 sum=new Vec2(0,0);
+        for(var post:posts)if(post.active()&&post.at.distance(from)<RADIUS){
+            if(post.at.distance(from)<BODY){exitWaits++;exitTarget=null;return null;}
+            sum=sum.plus(from.minus(post.at).unit());
+        }
+        if(sum.length()>1e-6&&points.canOccupy(from)){
+            if(exitTarget!=null&&from.distance(exitTarget)<=.35
+                    &&reachable.test(exitTarget)&&outward(from,exitTarget))return exitTarget;
+            double heading=Math.atan2(sum.x(),sum.z());
+            for(int offset:EXIT_DEGREES){
+                Vec2 dir=Vec2.polar(heading+Math.toRadians(offset),1);
+                double length=0;
+                for(var post:posts)if(post.active()){
+                    double d=post.at.distance(from);
+                    if(d>=RADIUS)continue;
+                    double projection=(from.x()-post.at.x())*dir.x()+(from.z()-post.at.z())*dir.z();
+                    // Exit each overlapped circle by a small extra margin.
+                    double edge=RADIUS+.025;
+                    length=Math.max(length,Math.sqrt(edge*edge-d*d+projection*projection)-projection);
+                }
+                if(length>.35)continue;
+                Vec2 to=from.plus(dir.times(length));
+                if(reachable.test(to)&&outward(from,to)){exitTarget=to;return to;}
+            }
+        }
+        exitWaits++;exitTarget=null;return null;
+    }
+    @Override public void exitStep(Vec2 position){
+        exitSteps++;
+        for(var post:posts)if(post.active()&&post.at.distance(position)<RADIUS)return;
+        exits++;exitTarget=null;
+    }
+    @Override public Vec2 followTarget(Vec2 from,Vec2 owner,Predicate<Vec2> reachable){
+        return flank.target(from,owner,reachable);
     }
 }

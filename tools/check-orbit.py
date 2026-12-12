@@ -25,12 +25,14 @@ def load(args):
     start = previous = None
     seq = dropped = 0
     complete = False
+    snapshot = 0
     for row in reader["events"](args.path, warnings):
         if row["seq"] != seq+1:
             warnings["ruptures de séquence"] += 1
             previous = None
         seq, dropped = row["seq"], max(dropped, row["dropped"])
         name, d = row["event"], row["data"]
+        snapshot = 0
         if name == "session.start":
             if start is not None:
                 raise ValueError("Plusieurs sessions dans un seul journal.")
@@ -39,10 +41,14 @@ def load(args):
             complete = True
         elif name == "video.start":
             videos.append({"id": d.get("file"), "ms": d.get("startMs", row["elapsedMs"])})
+        elif name == "video.stop" and videos and d.get("file") == videos[-1]["id"]:
+            videos[-1]["stop"] = d.get("stopMs", row["elapsedMs"])
         elif name == "video.result":
             for v in reversed(videos):
                 if v["id"] == d.get("file"):
                     v["saved"] = False if d.get("bytes") == 0 else d.get("saved")
+                    if reader["snapshot_end"](d, v):
+                        snapshot = videos.index(v)+1
                     break
         elif name in ("app.pause", "lite.stream", "lite.reset", "lite.height"):
             previous = None
@@ -78,13 +84,13 @@ def load(args):
                 pairs.append((t1, a, b, xy, w, h, t0))
     if not isinstance(start, int):
         raise ValueError("Horloge de session absente.")
-    if not complete:
+    if not complete and not snapshot:
         warnings["session.end absent"] += 1
     if dropped:
         warnings["événements perdus"] = dropped
     if warnings:
         print("Lecture partielle ou anomalies ·", reader["counts"](warnings))
-    video = args.video if args.video is not None else reader["video_origin"](videos)
+    video = args.video if args.video is not None else (snapshot or reader["video_origin"](videos))
     if not 0 <= video <= len(videos):
         raise ValueError("Vidéo absente du journal.")
     offset = videos[video-1]["ms"] if video else 0

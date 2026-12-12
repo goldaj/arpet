@@ -19,6 +19,8 @@
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true" android:label="@string/app_name">
         <meta-data android:name="com.google.ar.core" android:value="optional"/>
+        <provider android:name=".CaptureProvider" android:authorities="${applicationId}.captures"
+            android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".ScreenRecordingService" android:exported="false"
             android:foregroundServiceType="mediaProjection" android:stopWithTask="true"/>
         <activity android:name=".DashboardActivity" android:exported="true" android:screenOrientation="portrait">

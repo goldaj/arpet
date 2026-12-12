@@ -42,10 +42,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private long guidesNs,lastRevisit=-1;
     private int revisits;
     private long lastLift=-1;
-    private int guideMode;
-    void guides(boolean value,int mode){
+    private TraceMode guideMode=TraceMode.ALL;
+    void guides(boolean value,TraceMode mode){
         guideMode=mode;showGuides=value;lastReport=0;plan=null;
-        SessionLog.event("lite.guides","enabled",value,"mode",mode);
+        SessionLog.event("lite.guides","enabled",value,"mode",mode.code);
     }
     private VisualFrameReader reader;
     private volatile PlacementView displayed;
@@ -268,6 +268,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
                 "mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
                 "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
+                "mapExits",tracking.room.exits(),"mapExitSteps",tracking.room.exitSteps(),"mapExitWaits",tracking.room.exitWaits(),
+                "flankStarts",tracking.room.flank.starts(),"flankProposals",tracking.room.flank.proposals(),
                 "obstacles",tracking.obstacles.confirmed(),"pending",tracking.obstacles.pending());
             SessionLog.endFrame();
         }
@@ -281,7 +283,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode<=LiteGuides.ALL);
+            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode.edges);
             // updateTexImage may block. The acquisition clock must be read
             // after it, otherwise a perfectly valid frame can look future-dated.
             now=SystemClock.elapsedRealtimeNanos();
@@ -389,6 +391,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 PlacementView image=displayed;
                 placement=image==null?null:image.initialFreeHit(owner,now,stream);
             }
+            tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
             PetController.Snapshot s=world.step(dt,owner,placement,true,world.movementEnabled()?tracking.room:tracking.obstacles);
             if(startingFree)SessionLog.event("lite.spawn","centreHit",hit,"candidate",placement,
                 "adjusted",placement!=null&&!placement.equals(hit),"placed",s.position()!=null);
@@ -406,9 +409,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "yawDeltaDeg",fixedCamera==null?null:deltaYaw(),"hiddenS",tracking.stats.hiddenSeconds());
             if(s.position()==null){
                 drawGuides(s,owner,hit,now,visualEnabled);
-                String extra=showGuides&&guideMode!=LiteGuides.CALCULATIONS&&guides!=null&&visualEnabled
-                    ?"\n"+guides.report(now,stream):"";
-                status("Vise le sol à environ 1 à 1,6 m"+extra);return;
+                status("Vise le sol à environ 1 à 1,6 m"+guideReport());return;
             }
             if(!world.movementEnabled()&&fixedAnchor==null)captureAnchor(lens,"verrou");
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
@@ -468,7 +469,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "expectedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.expected,
             "inertialCorrectionM",tracking.relativeFit==null?null:tracking.vertical.correction,
             "localKeyNs",tracking.localKeyTime,"localSaved",tracking.localSaved,"latePairNs",tracking.latePairNs,
-            "inertialSupport",tracking.inertialSupport,"bridge",tracking.bridging,
+            "inertialSupport",tracking.inertialSupport,"bridge",tracking.bridging,"lateRiseNs",tracking.lateRiseNs(),
             "bridgeSinceNs",tracking.heightPrediction==null?null:tracking.heightPrediction.since(),
             "bridgeHeightM",tracking.heightPrediction==null?null:tracking.heightPrediction.height(),
             "bridgeSpeedMps",tracking.heightPrediction==null?null:tracking.heightPrediction.speed(),
@@ -488,6 +489,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "inliers",fit==null?null:fit.inliers(),"residualM",fit==null?null:fit.residual(),
             "flowDelta",flow.delta(),"flowMatches",flow.matches(),"flowInliers",flow.inliers(),
             "flowResidualM",flow.residual(),"rays",flow.rays().size());
+    }
+
+    private String guideReport(){
+        if(!showGuides||guides==null)return "";
+        String text=guideMode.edges&&visualEnabled?"\n"+guides.report():"";
+        if(guideMode.map)text+="\nCarte · "+tracking.room.confirmed()+" en mémoire · "+
+            (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier";
+        return text;
     }
 
     private void report(PetController.Snapshot s,PetPose body,LitePoseSource.MotionStatus motion,
@@ -511,9 +520,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         double planar=s.position().distance(camera.horizontal());
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
             Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
-        if(showGuides&&guideMode!=LiteGuides.CALCULATIONS&&guides!=null&&visualEnabled)
-            line+=guideMode==LiteGuides.MAP?"\nCarte · "+tracking.room.confirmed()+" en mémoire · "+tracking.room.pending()+" à vérifier":
-                "\n"+guides.report(now,stream)+" · carte "+tracking.room.confirmed();
+        line+=guideReport();
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
                 "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm · %.0f°",

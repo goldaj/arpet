@@ -10,12 +10,11 @@ import fr.arpet.core.Vec2;
  * keyed by the analysis image, not by the render that first receives them. */
 final class LiteGuides {
     private static final int CYAN=0xE05DDCFF,RED=0xF5FF6356,GREEN=0xFF42FD96;
-    static final int EDGES=0,ALL=1,CALCULATIONS=2,MAP=3;
     LiteMapView.State plan;
     private final SceneOverlay scene=new SceneOverlay();
     void preview(SceneWorker.Preview p,int stream){scene.preview(p,stream);}
     void scene(SceneWorker.Result result,int current){scene.store(result,current);}
-    String report(long now,int stream){return scene.report(now,stream);}
+    String report(){return scene.report();}
     private final Guides g=new Guides();
     private final float[] vp=new float[16];
     private MatchTrace trace;
@@ -60,12 +59,12 @@ final class LiteGuides {
             }
         }
     }
-    void draw(boolean visible,int mode,int width,int height,float[] projection,float[] view,
+    void draw(boolean visible,TraceMode mode,int width,int height,float[] projection,float[] view,
               PetController.Snapshot pet,Vec2 owner,Vec2 hit,TrackingLoop tracking,
               long now,int currentStream,boolean vision){
         g.begin(visible,width,height);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        g.recordOnly(mode==EDGES||mode==MAP);
+        g.recordOnly(!mode.calculations);
         // Flat local metric grid at 25 cm intervals. Assumption, not a detected plane.
         Vec2 p=pet.position()!=null?pet.position():hit;
         if(p!=null){
@@ -76,6 +75,11 @@ final class LiteGuides {
                 g.world("floor.z",0x745CCFFF,vp,x+d,0,z-1,x+d,0,z+1);
             }
         }
+        // Draw the scene before target and match markers. The latter are
+        // often exactly on top of a high-contrast camera edge.
+        g.recordOnly(!mode.edges);
+        long edgeTime=vision?scene.draw(g,view,projection,vp,now,currentStream):-1;
+        g.recordOnly(!mode.calculations);
         if(hit!=null){
             g.line("centre",CYAN,.48f,.5f,.52f,.5f);
             float dy=.02f*width/height;
@@ -91,7 +95,7 @@ final class LiteGuides {
             pairs("rejected",RED,trace.rejected(),4,true);
             pairs("fit",accepted?GREEN:RED,trace.accepted(),4,true);
         }
-        g.recordOnly(mode==EDGES);
+        g.recordOnly(!mode.obstacles());
         float[] obstacles=tracking.obstacles.measurements(now);
         for(int i=0;i<obstacles.length;i+=5){
             float x=obstacles[i],z=obstacles[i+1],y=obstacles[i+2];
@@ -105,22 +109,23 @@ final class LiteGuides {
         float[] posts=map.measurements(now);
         for(int i=0;i<posts.length;i+=5){
             float x=posts[i],z=posts[i+1];
-            if(posts[i+3]<2)continue;
+            if(posts[i+3]<2){
+                g.ring("map.candidate",0xBEFFA2E2,vp,x,0,z,.045f);
+                continue;
+            }
             g.world("map.upright",0xFFFFBBEA,vp,x,0,z,x,posts[i+2],z);
             g.ring("map.footprint",0xFFF86FBD,vp,x,0,z,(float)RoomMap.RADIUS);
         }
-        if(!visible||mode!=MAP)plan=null;
+        if(!visible||!mode.map)plan=null;
         else if(plan==null||now-plan.time()>=95_000_000L)
             plan=LiteMapView.sample(now,tracking.fusion.at(owner).horizontal(),pet.position(),view,
                 posts,obstacles,vision&&tracking.fusion.fresh(now));
-        g.recordOnly(mode==CALCULATIONS||mode==MAP);
-        long edgeTime=vision?scene.draw(g,view,projection,vp,now,currentStream):-1;
         g.recordOnly(false);
         g.pet(vp,pet,owner);
         SessionLog.event("lite.construction","captureNs",fresh?time:null,"stream",currentStream,
             "mapXZHeightHitsAge",posts,"mapRadiusM",RoomMap.RADIUS,
             "mapAdded",map.added(),"mapRemoved",map.contradicted(),"mapExpired",map.expired(),
-            "edgeNs",edgeTime,"previewNs",scene.previewTime(),"mode",mode,"obstaclesXZHeightHitsAge",obstacles,"clearanceM",ObstacleMemory.clearance(),"gridM",.25);
+            "edgeNs",edgeTime,"previewNs",vision?scene.previewTime():-1,"mode",mode.code,"obstaclesXZHeightHitsAge",obstacles,"clearanceM",ObstacleMemory.clearance(),"gridM",.25);
         g.end();
     }
 }

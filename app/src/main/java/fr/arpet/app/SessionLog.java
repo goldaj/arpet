@@ -19,7 +19,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPOutputStream;
@@ -31,12 +34,18 @@ public final class SessionLog {
     private static final AtomicLong frames=new AtomicLong();
     private static final ThreadLocal<Frame> frame=new ThreadLocal<>();
     private record Frame(long number,String mode,long startNs){}
-    private record Sample(long seq,long tNs,long utcMs,Frame render,String name,Object[] data,long lost){}
+    private record Sample(long seq,long tNs,long utcMs,Frame render,String name,Object[] data,long lost,
+                          CompletableFuture<Snapshot> cut){}
+    record Snapshot(Uri uri,long bytes){}
+    private static final Snapshot MISSING=new Snapshot(null,0);
     private final String key,versionName;
     private final Long versionCode;
     private final long start=SystemClock.elapsedRealtimeNanos();
     private final Application app;
-    private final ArrayBlockingQueue<Sample> queue=new ArrayBlockingQueue<>(2048);
+    // Keep room for the single recorder's start, stop and result, even if
+    // rendering and sensors have saturated their normal queue.
+    private static final int CAPACITY=2048;
+    private final ArrayBlockingQueue<Sample> queue=new ArrayBlockingQueue<>(CAPACITY+3);
     private long sequence,lost;
     private int deferred;
     private volatile boolean closing,failed;
@@ -79,22 +88,53 @@ public final class SessionLog {
             log.closing=log.deferred==0;
         }
     }
-    /** A video finalizer may complete after the next launch has started. */
-    public static java.util.function.Consumer<Object[]> defer(String name){
+    /** Bind at MP4 creation. Activity shutdown and a new launch may precede
+     * recorder.stop(), so never look up the current session at delivery time. */
+    static Recording recording(String file){
         SessionLog log=current;
-        if(log==null)return pairs->{};
-        synchronized(log){
-            if(log.closing)return pairs->{};
-            log.deferred++;
-        }
-        var once=new java.util.concurrent.atomic.AtomicBoolean();
-        return pairs->{
-            if(!once.compareAndSet(false,true))return;
-            synchronized(log){
-                log.enqueue(name,pairs);
-                if(--log.deferred==0&&current!=log)log.closing=true;
+        if(log!=null)synchronized(log){
+            if(current==log&&!log.failed&&!log.closing&&
+                (file.isEmpty()||file.startsWith("ARPet-"+log.key+"-"))){
+                log.deferred++;
+                return new Recording(log,file);
             }
-        };
+        }
+        return new Recording(null,file);
+    }
+    static final class Recording {
+        private final SessionLog log;
+        private final String file;
+        private boolean started,stopped,finished;
+        private Recording(SessionLog log,String file){this.log=log;this.file=file;}
+        long elapsedMs(){return log==null?0:(SystemClock.elapsedRealtimeNanos()-log.start)/1_000_000L;}
+        void event(String name,Object... pairs){
+            if(log==null)return;
+            synchronized(log){
+                if(finished||log.failed)return;
+                boolean start=name.equals("video.start"),stop=name.equals("video.stop");
+                boolean accepted=log.enqueue(name,pairs,start||stop,null);
+                if(start)started=accepted;
+                if(stop)stopped=started&&accepted;
+            }
+        }
+        /** Called only on the recorder's I/O worker. A stalled journal must
+         * never indefinitely hold a published MP4 or the foreground service. */
+        Snapshot result(long bytes,String failure){
+            if(log==null)return MISSING;
+            CompletableFuture<Snapshot> cut;
+            synchronized(log){
+                if(finished)return MISSING;
+                finished=true;
+                cut=bytes>0&&stopped&&!file.isEmpty()&&!log.failed?new CompletableFuture<>():null;
+                boolean queued=!log.failed&&log.enqueue("video.result",new Object[]{
+                    "file",file,"saved",bytes>0,"bytes",bytes,"finalizeError",failure,"snapshot",cut!=null},true,cut);
+                if(--log.deferred==0&&current!=log)log.closing=true;
+                if(!queued||cut==null)return MISSING;
+            }
+            try{return cut.get(8,TimeUnit.SECONDS);}
+            catch(InterruptedException e){Thread.currentThread().interrupt();return MISSING;}
+            catch(ExecutionException|TimeoutException e){return MISSING;}
+        }
     }
     public static boolean enabled(){SessionLog s=current;return s!=null&&!s.failed;}
     public static String id(){SessionLog s=current;return s!=null?s.key:"ARPet";}
@@ -118,15 +158,18 @@ public final class SessionLog {
             else if(v instanceof int[] a)pairs[i]=a.clone();
         }
         synchronized(s){
-            if(!s.closing)s.enqueue(name,pairs);
+            if(current==s&&!s.closing&&!s.failed)s.enqueue(name,pairs,false,null);
         }
     }
-    private void enqueue(String name,Object[] pairs){
-        if(!queue.offer(sample(name,pairs)))lost++;
+    private boolean enqueue(String name,Object[] pairs,boolean essential,CompletableFuture<Snapshot> cut){
+        Sample next=sample(name,pairs,cut);
+        if((essential||queue.size()<CAPACITY)&&queue.offer(next))return true;
+        lost++;
+        return false;
     }
-    private Sample sample(String name,Object[] pairs){
+    private Sample sample(String name,Object[] pairs,CompletableFuture<Snapshot> cut){
         return new Sample(++sequence,SystemClock.elapsedRealtimeNanos(),System.currentTimeMillis(),
-            frame.get(),name,pairs,lost);
+            frame.get(),name,pairs,lost,cut);
     }
 
     private OutputStream open() throws IOException{
@@ -149,42 +192,53 @@ public final class SessionLog {
         return new FileOutputStream(f);
     }
 
+    /** Count compressed bytes, including member headers and trailers. Each
+     * gzip close flushes the prefix and leaves the same file open for append. */
+    private static final class Members extends FilterOutputStream {
+        long bytes;
+        Members(OutputStream target){super(target);}
+        @Override public void write(int b)throws IOException{out.write(b);bytes++;}
+        @Override public void write(byte[] b,int off,int n)throws IOException{out.write(b,off,n);bytes+=n;}
+        @Override public void close()throws IOException{out.flush();}
+    }
     /** Finish a complete gzip member periodically and at foreground transitions.
      * Earlier blocks remain readable even if Android kills the process abruptly. */
     private static final class Block extends GZIPOutputStream {
         Block(OutputStream out)throws IOException{
-            super(new FilterOutputStream(out){
-                @Override public void write(byte[] b,int off,int n)throws IOException{out.write(b,off,n);}
-                @Override public void close()throws IOException{out.flush();}
-            },16384);
+            super(out,16384);
             def.setLevel(Deflater.BEST_SPEED);
         }
     }
     private void write(){
+        Sample next=null;
         try(OutputStream target=new BufferedOutputStream(open(),32768)){
+            Members members=new Members(target);
             boolean done=false;
             while(!done){
-                Sample next=queue.poll(150,TimeUnit.MILLISECONDS);
+                next=queue.poll(150,TimeUnit.MILLISECONDS);
                 if(next==null&&!closing)continue;
                 long end=SystemClock.elapsedRealtime()+1000;
-                try(Writer out=new BufferedWriter(new OutputStreamWriter(new Block(target),StandardCharsets.UTF_8),16384)){
+                try(Writer out=new BufferedWriter(new OutputStreamWriter(new Block(members),StandardCharsets.UTF_8),16384)){
                     boolean first=true;
                     while(true){
                         if(next==null){
                             if(closing&&queue.isEmpty()){
-                                next=sample("session.end",new Object[0]);done=true;
+                                next=sample("session.end",new Object[0],null);done=true;
                             }else break;
                         }
                         line(out,new JsonWriter(out),next,first);
                         first=false;
-                        if(done||SystemClock.elapsedRealtime()>=end||next.name.equals("app.pause")
+                        if(done||next.cut!=null||SystemClock.elapsedRealtime()>=end||next.name.equals("app.pause")
                             ||next.name.equals("app.resume")||next.name.startsWith("video.stop"))break;
                         next=queue.poll(80,TimeUnit.MILLISECONDS);
                     }
                 }
+                if(next!=null&&next.cut!=null)next.cut.complete(new Snapshot(uri,members.bytes));
             }
         }catch(IOException|RuntimeException|InterruptedException e){
-            failed=true;
+            synchronized(this){failed=true;}
+            if(next!=null&&next.cut!=null)next.cut.complete(MISSING);
+            while((next=queue.poll())!=null)if(next.cut!=null)next.cut.complete(MISSING);
             new Handler(Looper.getMainLooper()).post(()->Toast.makeText(app,
                 "Journal interrompu · vérifie l’espace disponible.",Toast.LENGTH_LONG).show());
         }
