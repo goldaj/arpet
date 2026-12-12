@@ -1,80 +1,222 @@
 package fr.arpet.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.ImageView;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.google.ar.core.ArCoreApk;
 import fr.arpet.app.lite.LiteActivity;
 import fr.arpet.app.simulation.SimulationActivity;
+import fr.arpet.core.Bond;
+import static fr.arpet.app.Ui.*;
 
-/** Single launcher. No camera, location, motion sensor or GL session before mode selection. */
+/** The home page never starts a camera, GL renderer or motion sensor. */
 public final class DashboardActivity extends Activity {
-    private static final int BG=0xFF171D22, PANEL=0xFF252E35, ACCENT=0xFF85D5BD;
-    private Button arButton;
-    private TextView arStatus;
+    private Button arButton,calibrate;
+    private TextView arStatus,nickname,level,score,tip,history;
+    private LinearLayout calibration,remote;
+    private View earned,remaining;
+    private WelcomeScene meadow;
+    private SceneSettings prefs;
     private boolean foreground,launching;
     private int checks,generation;
     private Runnable pendingCheck;
+    private int dp(int n){return Ui.dp(this,n);}
+    private static LinearLayout.LayoutParams fill(){return new LinearLayout.LayoutParams(-1,-2);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
+        prefs=new SceneSettings(this);
+        var scroll=new ScrollView(this);
+        scroll.setFillViewport(true);scroll.setBackgroundColor(PAPER);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
             i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20),dp(26),dp(20),dp(20));scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
-        LinearLayout header=new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);root.addView(header);
-        ImageView emblem=new ImageView(this);
-        emblem.setImageResource(R.mipmap.ic_launcher);
-        emblem.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        header.addView(emblem,new LinearLayout.LayoutParams(dp(58),dp(58)));
-        LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(dp(13),0,0,0);
-        header.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        TextView tag=label("TEST  ·  "+SessionLog.installedVersion(),12,ACCENT);names.addView(tag);
-        TextView title=label("AR Pet",34,Color.WHITE);title.setTypeface(null,Typeface.BOLD);
-        names.addView(title);gap(root,8);root.addView(label("Choisis un mode avant de lancer le compagnon.",16,0xFFC1CED2));
-        ScreenRecording.attach(this, root);
-        gap(root,12);
-        LinearLayout lite=panel(root);
-        heading(lite,"AR Lite","Caméra réelle · compatible sans ARCore");
-        lite.addView(label("Caméra requise · autorisation des pas facultative. Placement tactile en mode fixe. Le suivi du sol reste estimé.",14,0xFFD4DCDD));
-        action(lite,"Ouvrir AR Lite",()->open(LiteActivity.class),true);
-        gap(root,12);
-        LinearLayout sim=panel(root);
-        heading(sim,"Simulation","Scène 3D · sans caméra");
-        sim.addView(label("Animations, pelage et promenade. Localisation uniquement sur demande.",14,0xFFD4DCDD));
-        action(sim,"Ouvrir la simulation",()->open(SimulationActivity.class),false);
-        gap(root,12);
-        LinearLayout ar=panel(root);
-        heading(ar,"ARCore","Réalité augmentée native");
-        ar.addView(label("Caméra requise · localisation facultative pour le diagnostic. Le placement repose sur le sol détecté.",14,0xFFD4DCDD));
-        arStatus=label("Vérification de la compatibilité…",14,0xFFC1CED2);ar.addView(arStatus);
-        arButton=action(ar,"Ouvrir ARCore",()->open(MainActivity.class),false);
-        arButton.setEnabled(false);
-        action(ar,"Revérifier la compatibilité",()->checkAgain(),false);
-        gap(root,12);
-        LinearLayout diagnostics=panel(root);
-        heading(diagnostics,"Journaux de session","Mesures automatiques · conservées sur ce téléphone");
-        diagnostics.addView(label(android.os.Build.VERSION.SDK_INT>=29?
-            "Un fichier .jsonl.gz par lancement dans Téléchargements/ARPet. Les vidéos sont dans Films/ARPet. Le nom contient le même identifiant de session.":
-            "Journaux dans Android/data/fr.arpet.app/files/Documents. Vidéos dans Films/ARPet.",14,0xFFD4DCDD));
-        diagnostics.addView(label("Après une prise, tu peux envoyer la vidéo et son journal de mesures ensemble. Le journal ne contient ni images ni coordonnées GPS.",13,0xFFC1CED2));
-        action(diagnostics,"Vidéos, journaux et Drive",()->ScreenRecording.videoSettings(this),false);
-        if(android.os.Build.VERSION.SDK_INT>=29)
-            action(diagnostics,"Partager le journal en cours",this::shareLog,false);
-        gap(root,20);root.addView(label("Build de développement · un seul compagnon, trois modes.\nRetour Android pour changer de mode.",12,0xFF9BACB3));
+        LinearLayout root=column(this);
+        scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
+        int available=getResources().getConfiguration().screenHeightDp;
+        int art=Math.max(152,Math.min(246,(int)(available*.305)));
+        FrameLayout hero=new FrameLayout(this);
+        meadow=new WelcomeScene(this);
+        hero.addView(meadow,new FrameLayout.LayoutParams(-1,-1));
+        meadow.setOnClickListener(v->meadow.greet());
+        var header=row(this);
+        header.setPadding(dp(20),dp(10),dp(16),0);
+        var word=label(this,"AR Pet",24,INK);
+        word.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));
+        word.setLetterSpacing(-.04f);
+        share(header,word,-2,1);
+        ScreenRecording.attach(this,header);
+        hero.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        root.addView(hero,new LinearLayout.LayoutParams(-1,dp(art)));
+
+        LinearLayout content=column(this);
+        content.setPadding(dp(21),0,dp(21),dp(24));root.addView(content,fill());
+        var profile=row(this);content.addView(profile);
+        nickname=label(this,"",31,INK);nickname.setTypeface(Typeface.DEFAULT_BOLD);
+        nickname.setLetterSpacing(-.026f);fit(nickname,15,31);
+        share(profile,nickname,47,1);
+        var edit=button(this,"",INK,FAINT,15);
+        Symbol.add(edit,Symbol.Shape.EDIT,18,FOREST,true);
+        edit.setCompoundDrawablePadding(0);pad(edit,11,11);
+        edit.setContentDescription("Renommer le compagnon");
+        profile.addView(edit,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        edit.setTooltipText("Renommer");
+        nickname.setOnClickListener(v->rename());edit.setOnClickListener(v->rename());
+        gap(profile,12);
+        level=label(this,"",13,FOREST);emphasis(level);pad(level,11,7);
+        level.setBackground(round(this,0xFFDEF0DD,20));
+        profile.addView(level);
+        gap(content,6);
+        var counts=row(this);content.addView(counts);
+        history=label(this,"",14,MUTED);share(counts,history,-2,1);
+        score=label(this,"",13,FOREST);emphasis(score);counts.addView(score);
+        gap(content,8);
+        var bar=row(this);bar.setBackground(round(this,0xFFE0E7D9,8));
+        earned=new View(this);earned.setBackground(round(this,0xFF328875,8));
+        remaining=new View(this);
+        share(bar,earned,7,0);share(bar,remaining,7,1);
+        content.addView(bar);
+        gap(content,11);
+        tip=label(this,"",14,MUTED);content.addView(tip);
+        gap(content,16);
+        var open=button(this,"Ouvrir AR Lite",LIGHT,FOREST,19);
+        Symbol.add(open,Symbol.Shape.CAMERA,23,LIGHT,false);
+        open.setTextSize(17);open.setPadding(dp(20),0,dp(20),0);
+        open.setOnClickListener(v->open(LiteActivity.class));
+        content.addView(open,new LinearLayout.LayoutParams(-1,dp(56)));
+        gap(content,3);
+        calibrate=button(this,"",INK,Color.TRANSPARENT,13);
+        Symbol.add(calibrate,Symbol.Shape.SLIDERS,18,FOREST,false);fit(calibrate,11,14);
+        content.addView(calibrate,new LinearLayout.LayoutParams(-1,dp(48)));
+        calibration=column(this);calibration.setBackground(round(this,0xFFE9EFE3,20));
+        pad(calibration,14,14);content.addView(calibration,fill());
+        calibration.setVisibility(View.GONE);
+        calibrate.setOnClickListener(v->{
+            calibration.setVisibility(calibration.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+            calibrationTitle();
+        });
+        if(SceneSettings.remote()){
+            remote=column(this);content.addView(remote,fill());
+        }
+        gap(content,12);
+        var alternatives=row(this);content.addView(alternatives);
+        Button sim=button(this,"Simulation",INK,FAINT,17);
+        fit(sim,12,15);Symbol.add(sim,Symbol.Shape.CUBE,18,FOREST,false);
+        share(alternatives,sim,52,1);
+        sim.setOnClickListener(v->open(SimulationActivity.class));
+        gap(alternatives,10);
+        arButton=button(this,"ARCore",INK,FAINT,17);arButton.setEnabled(false);
+        Symbol.add(arButton,Symbol.Shape.LOCATION,18,FOREST,false);
+        arButton.setOnClickListener(v->open(MainActivity.class));
+        share(alternatives,arButton,52,1);
+        gap(content,8);
+        arStatus=label(this,"Vérification d’ARCore…",13,MUTED);arStatus.setGravity(Gravity.CENTER_HORIZONTAL);
+        arStatus.setMinHeight(dp(38));arStatus.setOnClickListener(v->checkAgain());
+        content.addView(arStatus,fill());
+        gap(content,5);
+        var rule=new View(this);rule.setBackgroundColor(0xFFDCE4D8);
+        content.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
+        gap(content,7);
+        line(content,"Vidéos, journaux et Drive",()->ScreenRecording.videoSettings(this));
+        line(content,"Comprendre le suivi",this::help);
+        if(android.os.Build.VERSION.SDK_INT>=29)line(content,"Partager le journal en cours",this::shareLog);
+        gap(content,10);
+        var info=label(this,"AR Pet  ·  "+SessionLog.installedVersion(),12,MUTED);
+        info.setGravity(Gravity.CENTER);content.addView(info,fill());
         setContentView(scroll);scroll.requestApplyInsets();
+    }
+    private void line(LinearLayout parent,String name,Runnable action){
+        Button b=button(this,name,FOREST,Color.TRANSPARENT,12);
+        b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        Symbol.add(b,Symbol.Shape.NEXT,17,FOREST,false);
+        fit(b,12,15);b.setOnClickListener(v->action.run());
+        parent.addView(b,new LinearLayout.LayoutParams(-1,dp(49)));
+    }
+    private void calibrationTitle(){
+        String mode=prefs.free()?"Libre":"Fixe";
+        calibrate.setText(calibration.getVisibility()==View.VISIBLE?"Fermer les réglages":
+            mode+"   ·   "+SceneSettings.metric(prefs.height())+"   ·   Régler la hauteur");
+    }
+    private void settings(){
+        calibration.removeAllViews();
+        calibrationTitle();
+        SceneSettings.toggle(calibration,"Explorer en mode Libre",prefs.free(),true,v->{
+            prefs.free(v);calibrationTitle();
+        });
+        var explain=label(this,"En Fixe, touche le sol pour le placer. En Libre, il se déplace seul et tu peux l’appeler.",13,MUTED);
+        calibration.addView(explain);gap(calibration,16);
+        prefs.distance(calibration,true,true,value->calibrationTitle());
+        calibration.addView(label(this,"Au départ, mesure du sol à l’objectif. Garde cette valeur quand tu te baisses ou te relèves.",13,MUTED));
+        gap(calibration,16);
+        prefs.distance(calibration,false,true,value->{});
+        calibration.addView(label(this,"La détection des pas est facultative.",13,MUTED));
+        if(remote!=null){
+            remote.removeAllViews();
+            prefs.assistControl(remote,true,value->{});
+            remote.addView(label(this,"AR Lite peut envoyer les mesures de mouvement au serveur privé via Tailscale. Les images restent ici. Le suivi local fonctionne hors ligne.",13,MUTED));
+        }
+    }
+    private void refreshProfile(){
+        Bond pet=BondStore.load(this);
+        nickname.setText(pet.name());
+        nickname.setContentDescription(pet.name()+" · renommer");
+        level.setText(pet.label());
+        history.setText(pet.cuddles()+" câlin"+(pet.cuddles()>1?"s":"")+"   ·   "+pet.games()+" partie"+(pet.games()>1?"s":""));
+        score.setText(pet.points()+(pet.next()>0?" / "+pet.next():"")+" pts");
+        ((LinearLayout.LayoutParams)earned.getLayoutParams()).weight=(float)pet.progress();
+        ((LinearLayout.LayoutParams)remaining.getLayoutParams()).weight=1-(float)pet.progress();
+        earned.requestLayout();
+        tip.setText(prefs.first()&&pet.points()==0?"Vise une zone du sol bien éclairée, puis touche le pelage pour un premier câlin.":
+            !pet.dance()?"Un câlin et une partie suffisent pour apprendre la danse.":
+            pet.games()==1?"La danse est débloquée ! Retrouve-la dans AR Lite.":
+            "Une caresse, trois étoiles ou une sieste ensemble ?");
+    }
+    private void rename(){
+        EditText text=new EditText(this);
+        text.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        text.setSingleLine(true);text.setHint(Bond.DEFAULT_NAME);
+        text.setText(BondStore.load(this).name());text.selectAll();
+        text.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        text.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        var wrapper=column(this);pad(wrapper,24,7);wrapper.addView(text);
+        var dialog=new AlertDialog.Builder(this).setTitle("Son petit nom")
+            .setMessage("18 caractères maximum. Ce nom reste sur ton téléphone.")
+            .setView(wrapper).setNegativeButton("Annuler",null)
+            .setPositiveButton("Enregistrer",(d,i)->{
+                BondStore.rename(this,text.getText().toString());refreshProfile();meadow.greet();
+            }).create();
+        dialog.show();
+        text.setOnEditorActionListener((v,id,event)->{
+            if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();return true;
+        });
+        text.requestFocus();
+        if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+    private void help(){
+        String storage=android.os.Build.VERSION.SDK_INT>=29?
+            "Les journaux sont dans Téléchargements/ARPet. Les vidéos sont dans Films/ARPet.":
+            "Les journaux se trouvent dans Android/data/fr.arpet.app/files/Documents. Les vidéos sont dans Films/ARPet.";
+        new AlertDialog.Builder(this).setTitle("À la rencontre de ton compagnon")
+            .setMessage("Règle la hauteur de l’objectif avant de commencer. Vise un sol avec des détails, à un ou deux mètres. Laisse la caméra voir le sol autour du compagnon, surtout quand tu t’approches.\n\n"+
+                "En Fixe, touche le sol pour le déplacer. En Libre, il se promène tout seul. Replacer le ramène devant toi. Le suivi Lite reste une estimation et peut glisser si le sol est uni ou masqué.\n\n"+
+                "Caresse son pelage, attrape les trois étoiles et débloque la danse à 10 points. Une absence ne fait perdre aucun point.\n\n"+
+                "Simulation fonctionne sans caméra. ARCore demande un appareil compatible. La localisation y est facultative pour le diagnostic.\n\n"+
+                "Mesures et Tracés montrent les calculs. "+storage+" Un journal sans image ni position GPS est créé à chaque lancement. Tu choisis si tu veux l’envoyer avec le film.")
+            .setPositiveButton("Compris",null).show();
     }
     private void shareLog(){
         android.net.Uri uri=SessionLog.file();
@@ -85,27 +227,6 @@ public final class DashboardActivity extends Activity {
             catch(ActivityNotFoundException ignored){}
         }
         android.widget.Toast.makeText(this,"Journal indisponible pour le moment.",android.widget.Toast.LENGTH_SHORT).show();
-    }
-    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private TextView label(String t,int size,int color){
-        TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);return v;
-    }
-    private void gap(LinearLayout root,int n){root.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,dp(n)));}
-    private LinearLayout panel(LinearLayout root){
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(15),dp(16),dp(12));
-        GradientDrawable background=new GradientDrawable();background.setColor(PANEL);background.setCornerRadius(dp(14));
-        box.setBackground(background);root.addView(box,new LinearLayout.LayoutParams(-1,-2));return box;
-    }
-    private void heading(LinearLayout root,String title,String subtitle){
-        TextView v=label(title,21,Color.WHITE);v.setTypeface(null,Typeface.BOLD);root.addView(v);
-        root.addView(label(subtitle,13,ACCENT));gap(root,8);
-    }
-    private Button action(LinearLayout root,String text,Runnable run,boolean primary){
-        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setGravity(Gravity.CENTER);
-        if(primary){b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));b.setTextColor(BG);}
-        b.setMinHeight(dp(48));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);root.addView(b,p);
-        b.setOnClickListener(v->run.run());return b;
     }
     private void open(Class<? extends Activity> mode){
         if(!foreground||launching)return;
@@ -138,10 +259,13 @@ public final class DashboardActivity extends Activity {
                 pendingCheck=()->check(token);
                 arStatus.postDelayed(pendingCheck,300);
             }else if(a==ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE){
-                arStatus.setText("Non compatible sur cet appareil. Lite et Simulation restent disponibles.");
-            }else arStatus.setText("Compatibilité non confirmée. Réessaie si nécessaire.");
+                arStatus.setText("ARCore indisponible sur cet appareil. Toucher pour revérifier.");
+            }else arStatus.setText("Compatibilité à confirmer. Toucher pour revérifier.");
         }catch(RuntimeException|LinkageError e){arStatus.setText("ARCore indisponible. Lite et Simulation restent disponibles.");}
     }
-    @Override protected void onResume(){super.onResume();foreground=true;launching=false;checkAgain();}
-    @Override protected void onPause(){foreground=false;cancelCheck();super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;launching=false;
+        refreshProfile();settings();meadow.animatePage(true);checkAgain();
+    }
+    @Override protected void onPause(){foreground=false;meadow.animatePage(false);cancelCheck();super.onPause();}
 }

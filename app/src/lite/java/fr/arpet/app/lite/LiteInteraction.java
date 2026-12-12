@@ -11,6 +11,7 @@ import android.os.SystemClock;
 final class LiteInteraction {
     enum Command { CUDDLE, GAME, CALL, NAP, DANCE }
     interface Listener {
+        void met();
         void reward(Bond.Reward award);
         void mode(boolean playing,boolean resting);
     }
@@ -21,7 +22,7 @@ final class LiteInteraction {
     private CompanionEffects effects;
     private volatile PetTouch spot;
     private boolean lastPlaying,lastResting;
-    private boolean dance;
+    private boolean dance,seen;
     LiteInteraction(LiteWorld world, Consumer<String> message){
         this.world=world;this.play=world.together;this.message=message;
     }
@@ -35,6 +36,7 @@ final class LiteInteraction {
     PetTouch displayed(){return spot;}
     void project(PetTouch next){
         spot=next;
+        if(!seen&&spot!=null&&listener!=null){seen=true;listener.met();}
         if(effects!=null)effects.update(next);
         mode();
     }
@@ -54,7 +56,7 @@ final class LiteInteraction {
                 SessionLog.event("lite.star","caught",play.caught(),"complete",!play.playing());
                 if(!play.playing()){
                     if(listener!=null)listener.reward(Bond.Reward.GAME);
-                    message.accept("Les trois étoiles sont à vous !  +8");
+                    message.accept("Trois étoiles attrapées !  +8");
                 }else message.accept(play.caught()+" sur 3  ·  Attrape la suivante");
                 mode();
             }

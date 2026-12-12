@@ -529,7 +529,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     "radius",nextSpot.starRadius(),"ready",nextSpot.ready());
             }
             drawGuides(s,owner,hit,now,visualEnabled);
-            if(lastReport==0||now-lastReport>=300*MS){
+            if(lastReport==0||now-lastReport>=(details||showGuides?300:1450)*MS){
                 lastReport=now;
                 report(s,body,motion,pose.owner(),camera,owner,crop,current,aligned,now);
             }

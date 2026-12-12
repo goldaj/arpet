@@ -46,8 +46,7 @@ public record Bond(String name,int cuddles,int games) {
     }
     public int next(){return level()==MILESTONES.length?0:MILESTONES[level()];}
     public double progress(){
-        int previous=MILESTONES[level()-1];
-        return next()==0?1:(points()-previous)/(double)(next()-previous);
+        return next()==0?1:points()/(double)next();
     }
     public String label(){
         return switch(level()){

@@ -108,6 +108,7 @@ final class LitePanel implements LiteInteraction.Listener {
         dance.setContentDescription(unlocked?"Danser":"Danse à débloquer à 10 points");
         Symbol.add(dance,Symbol.Shape.DANCE,21,unlocked?Ui.GREEN:0xFFBDCBC6,true);
     }
+    @Override public void met(){if(prefs.first())prefs.met();}
     @Override public void reward(Bond.Reward award){
         // Keep the award even when the owner leaves the activity immediately.
         var app=context.getApplicationContext();

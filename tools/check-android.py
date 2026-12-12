@@ -96,8 +96,32 @@ class Emulator:
             return "dialogue d’autorisation des pas possible"
         return None
 
+    def menu_target(self, label):
+        tree = self.screen(MENU)
+        point = button(tree, label)
+        if point:
+            return point
+        # The illustrated home page scrolls on small displays. Confine swipes
+        # to its own scroll view, including when returning from Simulation.
+        box = next((node.get("bounds") for node in tree.iter("node")
+                    if node.get("package") == PACKAGE and node.get("class") == "android.widget.ScrollView"), None)
+        if not box:
+            return None
+        left, top, right, bottom = map(int, re.findall(r"\d+", box))
+        x = left + (right-left) // 2
+        y1, y2 = top + (bottom-top)//4, bottom - (bottom-top)//4
+        for start, end in [(y1, y2), (y1, y2), (y2, y1), (y2, y1), (y2, y1)]:
+            if not self.focused(MENU):
+                raise Incomplete("La page d’accueil a perdu le premier plan.")
+            self.shell("input", "swipe", str(x), str(start), str(x), str(end), "445")
+            time.sleep(.65)
+            point = button(self.screen(MENU), label)
+            if point:
+                return point
+        return None
+
     def visit(self, label, activity):
-        point = button(self.screen(MENU), label)
+        point = self.menu_target(label)
         if point is None:
             raise Incomplete("Bouton indisponible ou hors champ " + label)
         self.tap(MENU, point)
@@ -119,10 +143,12 @@ class Emulator:
                 raise RuntimeError("Retour Menu introuvable.")
             if activity == SIM and "rendus/s" not in labels:
                 note = "cadence du rendu simulation non observée"
-            if activity == LITE and not ("Vise le sol" in labels or re.search(r"\b\d+ obstacles?\b", labels)):
+            if activity == LITE and not (any(t in labels for t in (
+                    "Vise le sol", "Vise un sol", "Suivi rapide", "Suivi actif", "VPS", "Pose estimée",
+                    "Emplacement", "Nouvelle session", "Capteurs", "hors champ")) or re.search(r"\b\d+ obstacles?\b", labels)):
                 note = "état de caméra ou d’orientation non confirmé"
             self.tap(activity, back)
-        if not button(self.screen(MENU), label):
+        if not self.menu_target(label):
             raise RuntimeError("Retour au tableau de bord non confirmé.")
         print("Navigation vérifiée", label, "puis retour.")
         if note:
@@ -137,7 +163,7 @@ def main():
     args = parser.parse_args()
     emulator = Emulator(args.adb, args.serial)
     emulator.shell("am", "start", "-W", "-n", PACKAGE + "/" + MENU)
-    sim = emulator.visit("Ouvrir la simulation", SIM)
+    sim = emulator.visit("Simulation", SIM)
     skip = emulator.lite_available()
     if skip:
         print("Lite non testé", skip)
