@@ -1,5 +1,7 @@
 # AR Pet — Cadrage du premier POC
 
+> **12 décembre 2026** · Le [cadrage V1](VERSION_1.md) devient la référence de réalisation. Ce document conserve les décisions et limites antérieures.
+
 Date de référence : 9 décembre 2026.
 
 **Statut : orientations du propriétaire à cette date, révisables.** Ce document délimite la première preuve de concept, non la vision finale, ni le périmètre garanti d'une première version distribuée. Le propriétaire autorise désormais les développements du POC avant réception du Pixel 8a ; les arbitrages techniques et fonctionnels ouverts restent à traiter. Première réalisation en cours sur la branche de travail : voir ADR-001 et DEVELOPPEMENT.md ; le cadrage reste la source de vérité fonctionnelle. Aucun essai réel du Pixel ni validation finale. Les orientations pourront évoluer ; toute nouvelle décision devra être datée et historisée. La [conception produit](CONCEPTION.md) conserve les objectifs de long terme.

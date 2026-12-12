@@ -1,5 +1,7 @@
 # AR Pet — conception fonctionnelle
 
+> **12 décembre 2026** · Le [cadrage V1](VERSION_1.md) devient la référence de réalisation. Ce document conserve les décisions et limites antérieures.
+
 Dernière mise à jour : 9 décembre 2026.
 
 ## 1. Origine et décisions acquises

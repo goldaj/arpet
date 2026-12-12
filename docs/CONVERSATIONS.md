@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison) et [tracés et envoi groupé](#tracés-et-envoi-groupé) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -221,3 +221,17 @@ Voir [AP-LITE-015 et les résultats](CARTE_LITE.md). Couverture limitée aux éc
 - **16:00:37 · Assistant.** Confirmer les limites de deux exports successifs, la sélection de la prise et la continuité de signature.
 
 [Résultats et limites](ESSAIS_097.md) · [Piste du serveur](RECALAGE_DISTANT.md). Synthèse partielle antérieure aux derniers contrôles et à la remise de la 0.9.7. Les fichiers d’essai, comptes, adresses, destinations privées et sorties techniques brutes sont exclus. Aucune intervention sur un serveur décidée.
+
+## Passage en V1
+
+12 décembre 2026 · Heures UTC des échanges accessibles. Synthèse publiable. Les documents de session, adresses et conversations privées ne sont pas joints.
+
+- **16:01:51 · Assistant.** Distinguer les sorties de champ des difficultés de hauteur lors de deux remontées.
+- **16:03:27 · Assistant.** Signaler la publication du bilan et les vérifications avant remplacement du paquet.
+- **16:05:54 · Assistant.** Livrer la 0.9.7 et détailler les limites de l’export et de la reprise du suivi. Présenter l’étude de recalage différé.
+- **16:11:40 · Propriétaire.** Signaler de nouvelles difficultés en approche et en flexion, un sentiment de stagnation et demander une application complète au-delà du POC.
+- **16:11:47 · Assistant.** Annoncer la reprise des essais et l’examen du périmètre de la V1.
+- **16:12:29 · Propriétaire.** Laisser à l’assistant l’arbitrage du périmètre de la première version.
+- **16:12:59 · Assistant.** Retenir une première version Android solo, avec priorité à la présence sur le téléphone existant, aux interactions, à la progression locale et à une interface soignée. Vidéo et journal identifiés ensemble. Serveur inchangé.
+
+Le [cadrage V1](VERSION_1.md) distingue demande et choix de réalisation. Couverture partielle à l’ouverture du chantier.

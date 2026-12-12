@@ -1,4 +1,21 @@
-# AR Pet — Backlog priorisée du premier POC
+# AR Pet — Backlog priorisée
+
+## Première version Android
+
+**12 décembre 2026 · [Périmètre V1](VERSION_1.md) · [Journal](CONVERSATIONS.md)**
+
+| ID | Priorité | Dépendances | Problème et solution | État et preuve à réunir |
+| --- | --- | --- | --- | --- |
+| AP-V1-01 | P0 | AP-LITE-012, 016 | Approche en Libre interprétée comme intrusion. Distinguer pieds, main et objectif, permettre un examen rapproché et conserver une sortie si le marcheur traverse la position. | En cours. Mesurer déplacement autonome, diamètre et appui pendant une flexion, y compris sans pas et face à un mur. |
+| AP-V1-02 | P0 | AP-LITE-010 à 014 | Le suivi lent perd la parallaxe et dérive en hauteur. Suivre la scène entre deux recherches complètes et contrôler l’échelle. | En cours. Mesurer le retard, l’erreur en mouvement, la dérive au retour, les pertes et les bascules de flux. |
+| AP-V1-03 | P0 | AP-R07, 12, 14, 16 | Rendre le placement, le retour au point fixe et la calibration accessibles et fiables. | À réaliser. Tester la première utilisation, le changement de mode, la relance et la mise à jour. |
+| AP-V1-04 | P1 | AP-R17 à 21 | Améliorer le contact, l’éclairage, les mouvements et le regard en vue proche. | À réaliser. Contrôler le rendu et les transitions sur plusieurs vues et coûts de pelage. |
+| AP-V1-05 | P1 | AP-V1-01 | Proposer des interactions volontaires, des commandes et du jeu sans déplacement imposé en Fixe. | À réaliser. Tester le toucher, la réponse, le jeu, les interruptions et les obstacles. |
+| AP-V1-06 | P1 | AP-V1-05 | Donner au compagnon un nom et un vécu local sans obligation d’entretien. | À réaliser. Tester relance, absence, bornes, conservation du profil et confidentialité des exports. |
+| AP-V1-07 | P1 | AP-V1-03 à 06, AP-APP-003 à 005 | Réunir la première utilisation, l’écran compagnon, la caméra, le profil et les outils avancés. | À réaliser. Vérifier petits écrans, lisibilité, permissions, accès aux trois modes et capture. |
+| AP-V1-08 | P0 | AP-V1-01 à 07, AP-R22 à 26 | Assembler et livrer la V1 Android. Préserver la mise à jour, les essais reproductibles et les preuves de chaque version. | À réaliser. Essais de référence, CI, installation, comparaison de signature, journaux, remise et limites physiques publiées. |
+
+Les tickets antérieurs restent consultables. Leurs priorités d’époque concernent les campagnes citées.
 
 ## Backlog prioritaire de reprise du POC
 

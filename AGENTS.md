@@ -1,5 +1,7 @@
 # AGENTS.md — AR Pet
 
+**Révision du 12 décembre 2026 applicable avant les consignes POC historiques ci-dessous.** Le propriétaire demande une première version complète et délègue le détail du périmètre. Lire le [cadrage V1](docs/VERSION_1.md), le [journal des échanges](docs/CONVERSATIONS.md) et la [backlog de version](docs/BACKLOG.md#première-version-android). Le cadre solo Android au premier plan étend le POC aux interactions, à la progression locale et à l’expérience quotidienne. Conserver un APK, les trois modes, la priorité Lite, les essais de présence, le respect des données, la livraison privée et les contrôles de develop. Le POC conserve sa valeur historique. Aucune modification du serveur ni publication sur une boutique impliquée.
+
 - Lire et tenir à jour le [journal des échanges](docs/CONVERSATIONS.md) avec les décisions datées, les rôles et les limites des sources. Conserver uniquement des synthèses publiables.
 
 - Lire [README.md](README.md), [docs/CONCEPTION.md](docs/CONCEPTION.md), [docs/POC.md](docs/POC.md), [docs/DIRECTION_ARTISTIQUE_POC.md](docs/DIRECTION_ARTISTIQUE_POC.md) et [docs/BACKLOG.md](docs/BACKLOG.md) avant de travailler.
