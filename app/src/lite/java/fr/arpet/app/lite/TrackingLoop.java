@@ -29,6 +29,7 @@ final class TrackingLoop {
     final CaptureTiming timing=new CaptureTiming();
     TrackingStats stats=new TrackingStats();
     private LivePoseFusion.Pose atCapture;
+    LivePoseFusion.Pose sampledPose;
     private long capture=-1;
     private LocalWindow window;
     private long retryGeneration=-1;
@@ -44,6 +45,7 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
+        sampledPose=null;
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
@@ -176,6 +178,7 @@ final class TrackingLoop {
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
             var measured=accepted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
+            sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
             // A candidate return may reveal that the provisional local pose

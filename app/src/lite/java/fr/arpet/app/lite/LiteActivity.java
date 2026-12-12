@@ -84,6 +84,7 @@ public final class LiteActivity extends Activity {
         surface.setPreserveEGLContextOnPause(true);
         renderer=new LiteRenderer(poseSource,camera.exposures,t->runOnUiThread(()->textureReady(t)),
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
+        renderer.assist.enable(LiveAssist.enabled(this));
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         plan=new LiteMapView(this);

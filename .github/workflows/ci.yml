@@ -1,4 +1,4 @@
-name: POC checks
+name: AR Pet checks
 on:
   push:
     branches: [main, develop]
@@ -18,6 +18,7 @@ jobs:
       - run: bash tools/check-core.sh --audit
       - run: python3 tools/read-session.py --help
       - run: python3 -B tools/tests/test_session_version.py
+      - run: python3 -B -m unittest discover -s server/tests
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -55,7 +56,8 @@ jobs:
           grep -F 'fr.arpet.app.ScreenRecordingService' /tmp/manifest.txt
           grep -F 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION' /tmp/badging.txt
           grep -A2 -F 'com.google.ar.core"' /tmp/manifest.txt | grep -F 'optional'
-          if grep -E "android.permission.RECORD_AUDIO|android.permission.INTERNET" /tmp/badging.txt; then
+          grep -F 'android.permission.INTERNET' /tmp/badging.txt
+          if grep -F "android.permission.RECORD_AUDIO" /tmp/badging.txt; then
             echo "Unexpected permission"; exit 1
           fi
           unzip -Z1 dist/arpet-unified.apk > /tmp/apk-entries.txt

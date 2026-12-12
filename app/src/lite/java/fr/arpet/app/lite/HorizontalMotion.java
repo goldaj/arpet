@@ -16,7 +16,7 @@ final class HorizontalMotion {
     private boolean inertial;
     private double confidence;
     record Prediction(Vec2 displacement,Vec2 correction,double seconds){}
-    private record Impulse(Vec2 dv,Vec2 distance){}
+    record Impulse(Vec2 dv,Vec2 distance){}
 
     synchronized void sample(long time,double x,double z){
         if(!Double.isFinite(x)||!Double.isFinite(z)||time<=0||Math.hypot(x,z)>25)return;
@@ -25,7 +25,7 @@ final class HorizontalMotion {
         index=(index+1)%times.length;count=Math.min(count+1,times.length);
     }
     synchronized void clearSamples(){count=index=0;}
-    private synchronized Impulse integrate(long a,long b){
+    synchronized Impulse integrate(long a,long b){
         var x=AxisIntegral.between(times,east,index,count,0,a,b);
         if(x==null)return null;
         var z=AxisIntegral.between(times,south,index,count,0,a,b);

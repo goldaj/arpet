@@ -30,6 +30,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final Consumer<SurfaceTexture> surfaceReady;
     private final Consumer<String> message;
     private final LiteWorld world=new LiteWorld(new Random());
+    final LiveAssist assist=new LiveAssist();
     private final TrackingLoop tracking=new TrackingLoop();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
     private volatile LiteCameraTexture preview;
@@ -90,6 +91,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraError(String error){cameraError=error;}
     void active(boolean value){
         active=value;
+        assist.active(value);
         if(value){tracking.worker.start();tracking.scene.start();}
         else{displayed=null;tracking.worker.stop();tracking.scene.stop();}
     }
@@ -110,6 +112,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
         if(preview!=null)preview.resetFrames();
+        assist.reset();world.encounter.reset();
         tracking.restart("reprise du flux");
         event="flux repris";rechecking=world.placed();
         if(world.placed())notifyUser("Position conservée · vérifie le repère à la reprise",2300);
@@ -119,7 +122,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
         lastRevisit=lastLift=-1;revisits=0;
-        tracking.reset(heightMetres);displayed=null;
+        assist.reset();tracking.reset(heightMetres);displayed=null;
         if(guides!=null)guides.clear();
         previousMessage="";noticeUntil=0;lastFrame=lastReport=0;
         event="nouvelle session";rechecking=false;
@@ -133,7 +136,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
-        visualEnabled=value;
+        visualEnabled=value;assist.reset();
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
@@ -151,7 +154,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         heightMetres=Math.max(.65,Math.min(1.85,metres));
         SessionLog.event("lite.height","metres",heightMetres);
         lastRevisit=lastLift=-1;revisits=0;
-        tracking.calibrate(heightMetres);displayed=null;stream++;
+        assist.reset();tracking.calibrate(heightMetres);displayed=null;stream++;
         lastVisualTime=lastReport=0;
         notifyUser("Hauteur calibrée · position du compagnon conservée",1500);
     }
@@ -191,7 +194,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);}}
     private void suspendTracking(String text){
         if(guides!=null)guides.clear();
-        if(!suspended){world.suspend();tracking.interrupt("interruption du flux");suspended=true;}
+        if(!suspended){assist.reset();world.suspend();tracking.interrupt("interruption du flux");suspended=true;}
         displayed=null;lastFrame=0;status(text);
     }
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
@@ -207,6 +210,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
     }
     @Override public void onSurfaceChanged(GL10 unused,int width,int height){
+        assist.reset();
         if(this.width>0&&this.height>0)tracking.interrupt("surface redimensionnée");
         if(guides!=null)guides.clear();
         this.width=width;this.height=height;displayed=null;stream++;GLES20.glViewport(0,0,width,height);
@@ -345,14 +349,21 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(measurement!=null){
                 if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
                 if(tracking.bridging)lastLift=now;
+                if(tracking.revisited||tracking.protectedReturn||measurement.anchor()!=null&&measurement.anchor().seed())
+                    assist.reset();
+                if(tracking.sampledPose!=null){
+                    double trust=tracking.accepted?Math.min(.98,.44+tracking.fusion.inliers()*.026):0;
+                    assist.offer(measurement.next().time(),tracking.sampledPose,trust,tracking);
+                }
                 logMeasurement(measurement,now);
                 if(guides!=null)guides.track(measurement,stream,tracking.accepted);
             }
             tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
             if(tracking.fusion.fresh(now))rechecking=false;
-            var camera=tracking.fusion.updateImage(pose.owner(),time,now);
+            var localCamera=tracking.fusion.updateImage(pose.owner(),time,now);
+            var camera=visualEnabled?assist.render(localCamera,time,now):localCamera;
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
-            if(aligned&&opticsReady)analyse(pose,crop,camera,time,SystemClock.elapsedRealtimeNanos(),stamp);
+            if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp);
             tracking.obstacles.expire(now);
             Vec2 lens=camera.horizontal();
             LiteGeometry.view(pose.deviceToEnu(),displayDegrees,lens,camera.height(),view);
@@ -363,6 +374,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             var advance=tracking.fusion.projection;
             SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
                 "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
+                "localCamera",localCamera.horizontal(),"localHeightM",localCamera.height(),
+                "remoteAppliedM",lens.minus(localCamera.horizontal()),"remoteAppliedHeightM",camera.height()-localCamera.height(),
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
                 "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),
                 "fallbackTravelM",tracking.fusion.fallbackTravelM(),"fallbackLimited",tracking.fusion.fallbackLimited(),
@@ -542,6 +555,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 optics.realtime()?"horloge commune":"horloge estimée",tracking.fusion.ageMillis(now),
                 tracking.cause(),tracking.stats.report());
         }
+        if(details&&visualEnabled&&!assist.report(now).isEmpty())line+="\n"+assist.report(now);
         status(banner+line);
     }
 }

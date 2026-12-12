@@ -19,3 +19,9 @@ local.properties
 ARPet-*.mp4
 *.jsonl.gz
 ARPet-*.svg
+__pycache__/
+*.pyc
+pose.properties
+*.key
+*.pem
+*.crt
