@@ -85,7 +85,7 @@ class SessionVersionTest(unittest.TestCase):
         self.assertNotIn("PRIVATE_LABEL", text)
         for label in ("lectures caméra directe ×1", "images rapides remplacées ×2",
                       "fenêtres VPS soumises ×1", "réponses VPS écartées ×1", "Calcul rapide (ms)",
-                      "Décalage VPS affiché", "parties réussies ×1", "poses sur support ×1",
+                      "Décalage du VPS avant A4", "parties réussies ×1", "poses sur support ×1",
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 

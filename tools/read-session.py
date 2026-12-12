@@ -409,9 +409,9 @@ class Mode:
                     self.states["poses déjà recalées localement"] += 1
             if vector(d.get("remoteAppliedM"), 2) and finite(d.get("remoteAppliedHeightM")):
                 compensation = math.hypot(*d["remoteAppliedM"], d["remoteAppliedHeightM"])
-                self.add("Décalage VPS affiché (cm)", compensation, 100)
+                self.add("Décalage du VPS avant A4 (cm)", compensation, 100)
                 if compensation >= .001:
-                    self.states["poses décalées par le VPS ≥ 1 mm"] += 1
+                    self.states["poses décalées par le VPS avant A4 ≥ 1 mm"] += 1
             if d.get("fallbackLimited"):
                 self.states["poses en repli freiné"] += 1
             if d.get("fallbackTravelM"):

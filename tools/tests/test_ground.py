@@ -73,3 +73,23 @@ class ReprojectionTest(unittest.TestCase):
         self.assertAlmostEqual(sample.error, 0)
         self.assertIsNone(sample.local)
         self.assertFalse(sample.changed)
+
+    def test_paper_and_remote_effects_are_separate(self):
+        for dx in (0, .04, .10):
+            rows = session(("lite.matches", pair(1, 2)))
+            rows[2]["data"].update(remoteAppliedM=[0, 0], remoteAppliedHeightM=0)
+            rows[3]["data"].update(remoteAppliedM=[dx, 0], remoteAppliedHeightM=0)
+            sample, = collect(rows, Counter())[3]
+            self.assertEqual(sample.changed, dx != 0)
+            self.assertEqual(sample.paper, dx != .10)
+            self.assertAlmostEqual(sample.error, 0)
+            self.assertAlmostEqual(sample.assisted, (1-dx/.10)*2176/30)
+            self.assertAlmostEqual(sample.local, 2176/30)
+
+    def test_corrupt_effect_is_not_attributed(self):
+        rows = session(("lite.matches", pair(1, 2)))
+        rows[3]["data"].update(remoteAppliedM=[0, "x"], remoteAppliedHeightM=0)
+        sample, = collect(rows, Counter())[3]
+        self.assertIsNone(sample.assisted)
+        self.assertFalse(sample.changed or sample.paper)
+        self.assertAlmostEqual(sample.error, 0)

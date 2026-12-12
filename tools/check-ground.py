@@ -31,6 +31,7 @@ class View(NamedTuple):
     fy: float
     rendered: tuple
     local: tuple | None
+    assisted: tuple | None
 
     @classmethod
     def parse(cls, d, time):
@@ -46,7 +47,16 @@ class View(NamedTuple):
 
         shown = eye("camera", "heightM")
         if shown is not None:
-            return cls(time, v[:11], proj[0], proj[5], shown, eye("localCamera", "localHeightM"))
+            local = eye("localCamera", "localHeightM")
+            # Before the optional A4 reference the VPS pose was already
+            # the display pose. Keep journals with no correction fields.
+            assisted = shown if local is not None else None
+            if local and ("remoteAppliedM" in d or "remoteAppliedHeightM" in d):
+                assisted = None
+                delta, lift = d.get("remoteAppliedM"), d.get("remoteAppliedHeightM")
+                if vector(delta, 2) and finite(lift) and .30 <= local[1]+lift <= 3:
+                    assisted = local[0]+delta[0], local[1]+lift, local[2]+delta[1]
+            return cls(time, v[:11], proj[0], proj[5], shown, local, assisted)
 
 
 class Sample(NamedTuple):
@@ -56,9 +66,11 @@ class Sample(NamedTuple):
     scatter: float
     local: float | None
     changed: bool
+    assisted: float | None
+    paper: bool
 
 
-def reproject(src, dst, x, y, w, h, local):
+def reproject(src, dst, x, y, w, h, mode):
     """Coordonnées OpenGL depuis le bas, avec un demi-pixel aux bords."""
     a, b = src.basis, dst.basis
     u = (2*(x+.5)/w-1)/src.fx
@@ -66,8 +78,8 @@ def reproject(src, dst, x, y, w, h, local):
     q = a[6]-a[4]*u-a[5]*v
     if q < .30:
         return None
-    sx, sy, sz = src.local if local else src.rendered
-    dx, dy, dz = dst.local if local else dst.rendered
+    sx, sy, sz = getattr(src, mode)
+    dx, dy, dz = getattr(dst, mode)
     rx = sx-dx+sy*(a[0]*u+a[1]*v-a[2])/q
     rz = sz-dz+sy*(a[8]*u+a[9]*v-a[10])/q
     depth = dy*b[6]-rx*b[2]-rz*b[10]
@@ -85,23 +97,26 @@ def measure(d, src, dst):
             and isinstance(pts, list) and 32 <= len(pts) <= 1024 and len(pts) % 4 == 0):
         return None
     both = src.local is not None and dst.local is not None
-    shown, offline = [], []
+    shared = both and src.assisted is not None and dst.assisted is not None
+    shown, offline, with_server = [], [], []
     for i in range(0, len(pts), 4):
         x, y, tx, ty = pts[i:i+4]
         if not (all(map(finite, (x, y, tx, ty))) and 0 <= x < w and 0 <= tx < w
                 and 0 <= y < h and 0 <= ty < h):
             continue
-        p = reproject(src, dst, x, y, w, h, False)
-        base = reproject(src, dst, x, y, w, h, True) if both else p
-        if p is None or base is None:
+        p = reproject(src, dst, x, y, w, h, "rendered")
+        base = reproject(src, dst, x, y, w, h, "local") if both else p
+        assisted = reproject(src, dst, x, y, w, h, "assisted") if shared else p
+        if p is None or base is None or assisted is None:
             continue
         # Le petit plan Y est rééchantillonné. Restaurer les proportions
-        # de l'image visible et comparer les mêmes points sur les deux poses.
+        # de l'image visible et comparer les mêmes points à chaque étape du calcul.
         def difference(pos):
             return ((pos[0]-tx)*dst.fy/dst.fx/w*NORMAL_HEIGHT, (pos[1]-ty)/h*NORMAL_HEIGHT)
 
-        a, b = difference(p), difference(base)
-        if all(map(isfinite, a+b)):
+        a, b, c = difference(p), difference(base), difference(assisted)
+        if all(map(isfinite, a+b+c)):
+            with_server.append(c)
             shown.append(a)
             offline.append(b)
     if len(shown) < 8:
@@ -112,9 +127,11 @@ def measure(d, src, dst):
 
     shift = centre(shown)
     scatter = median(dist(e, shift) for e in shown)
-    active = both and (dist(src.rendered, src.local) > .0001 or dist(dst.rendered, dst.local) > .0001)
+    active = shared and any(dist(v.assisted, v.local) > .0001 for v in (src, dst))
+    paper = shared and any(dist(v.rendered, v.assisted) > .0001 for v in (src, dst))
     return Sample(dst.time, (d["targetNs"]-d["referenceNs"])*1e-9, hypot(*shift), scatter,
-                  hypot(*centre(offline)) if both else None, active)
+                  hypot(*centre(offline)) if both else None, active,
+                  hypot(*centre(with_server)) if shared else None, paper)
 
 
 def collect(rows, warnings, video=None):
@@ -201,7 +218,7 @@ def report(samples):
             return
         values = sorted(getattr(s, field) for s in points)
         peak = max(points, key=lambda s: getattr(s, field))
-        print(f"  {title} · {len(values)} paires · médiane {median(values):.1f} · "
+        print(f"  {title} · {len(values)} paire{'s' if len(values) > 1 else ''} · médiane {median(values):.1f} · "
               f"p95 {values[ceil(.95*len(values))-1]:.1f} · max {values[-1]:.1f} à {peak.time:+.3f} s")
 
     summary("Écart affiché", samples)
@@ -210,10 +227,16 @@ def report(samples):
     summary("Intervalle ≥ 0,5 s", [s for s in samples if s.duration >= .5])
     changed = [s for s in samples if s.changed]
     if changed:
-        summary("VPS avec décalage visible", changed)
+        summary("Après le VPS, avant A4", changed, "assisted")
         summary("Même paire en local", changed, "local")
         print(f"  Réduction médiane liée au VPS sur ces paires · "
-              f"{median(s.local-s.error for s in changed):+.2f} px")
+              f"{median(s.local-s.assisted for s in changed):+.2f} px")
+    paper = [s for s in samples if s.paper]
+    if paper:
+        summary("Affichage avec A4", paper)
+        summary("Même paire avant A4", paper, "assisted")
+        print(f"  Réduction médiane liée à la feuille sur ces paires · "
+              f"{median(s.assisted-s.error for s in paper):+.2f} px")
 
 
 def main():
