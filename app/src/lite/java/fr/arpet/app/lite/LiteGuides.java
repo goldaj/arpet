@@ -75,6 +75,24 @@ final class LiteGuides {
                 g.world("floor.z",0x745CCFFF,vp,x+d,0,z-1,x+d,0,z+1);
             }
         }
+        var paper=tracking.paper;
+        if(vision&&paper.enabled()&&!paper.locked()){
+            g.line("paper.aim",CYAN,.47f,.5f,.53f,.5f);
+            g.line("paper.aim",CYAN,.5f,.5f-.03f*width/height,.5f,.5f+.03f*width/height);
+        }
+        if(vision&&paper.locked()){
+            double a=paper.angle(),c=Math.cos(a),s=Math.sin(a);
+            var centre=paper.target();
+            int color=paper.recent(now)?0xFFFFE987:0x88E4DABD;
+            float lastX=0,lastZ=0;
+            for(int i=0;i<5;i++){
+                double dx=(i%4==0||i%4==3?-.5:.5)*PaperSurface.A;
+                double dz=(i%4<2?-.5:.5)*PaperSurface.B;
+                float x=(float)(centre.x()+c*dx-s*dz),z=(float)(centre.z()+s*dx+c*dz);
+                if(i>0)g.world("paper.a4",color,vp,lastX,0,lastZ,x,0,z);
+                lastX=x;lastZ=z;
+            }
+        }
         var contact=tracking.contact;
         if(vision&&contact.target()!=null){
             // The inspected region is not the measured outline of an object.

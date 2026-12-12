@@ -8,6 +8,11 @@ final class DirectWorker {
     record Result(long time,DirectFloor.Delta delta,long costNs,int skipped,boolean failed,boolean early){}
     private final ArrayDeque<Result> done=new ArrayDeque<>(12);
     private Thread thread;
+    final PaperWorker paper=new PaperWorker();
+    private boolean paperOn;
+    synchronized void paper(boolean enabled){
+        paperOn=enabled;paper.active(enabled&&thread!=null);
+    }
     private long epoch,last,producer;
     private boolean early;
     private GroundFlow.Frame next;
@@ -17,14 +22,17 @@ final class DirectWorker {
         thread=new Thread(this::process,"ARPet-direct");
         thread.setDaemon(true);
         thread.start();
+        if(paperOn)paper.active(true);
     }
     synchronized void stop(){
         clear();
         Thread old=thread;thread=null;
+        paper.active(false);
         if(old!=null)old.interrupt();
         notifyAll();
     }
     synchronized void clear(){
+        if(paperOn)paper.clear();
         epoch++;next=null;last=producer=0;skipped=0;done.clear();notifyAll();
     }
     synchronized long generation(){return epoch;}
@@ -41,6 +49,7 @@ final class DirectWorker {
         // The GL and Y channels can finish in either order. De-duplicate
         // by the original timestamp, even if a midpoint was clamped by GL.
         if(!pending(stamp,token)||f.time()<=last)return false;
+        if(paperOn)paper.offer(f);
         if(next!=null)skipped++;
         producer=stamp;last=f.time();next=f;early=fromCamera;notifyAll();return true;
     }

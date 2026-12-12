@@ -22,7 +22,8 @@ final class LitePanel implements LiteInteraction.Listener {
     private final LiteRenderer renderer;
     private final Consumer<Runnable> gl;
     private final Button fixed,free,settings,play,modeAction,dance;
-    private boolean playing,resting;
+    private boolean playing,resting,changingPaper,aiming;
+    private android.widget.Switch paper;
     Runnable onExpansion=()->{};
     private volatile boolean unlocked;
     LitePanel(LinearLayout bottom,LiteRenderer renderer,StepPoseSource sensor,Consumer<Runnable> gl,
@@ -42,7 +43,10 @@ final class LitePanel implements LiteInteraction.Listener {
         fixed=Ui.chip(modes,"Fixe",46,14);free=Ui.chip(modes,"Libre",46,14);
         fixed.setOnClickListener(v->movement(false));free.setOnClickListener(v->movement(true));
         Button place=Ui.chip(toolbar,"Replacer",46,13);
-        place.setOnClickListener(v->recenter.run());
+        place.setOnClickListener(v->{
+            if(aiming)gl.accept(renderer::cancelPaper);
+            else recenter.run();
+        });
         settings=Ui.chip(toolbar,"Réglages",46,13);
         settings.setOnClickListener(v->expand(!expanded()));
         actions=Ui.row(context);bottom.addView(actions);
@@ -63,6 +67,22 @@ final class LitePanel implements LiteInteraction.Listener {
         LinearLayout panel=Ui.column(context);controls.addView(panel);Ui.pad(panel,10,10);
         prefs.distance(panel,true,false,value->gl.accept(()->renderer.cameraHeight(value)));
         panel.addView(Ui.label(context,"Mesure la distance entre le sol et l’objectif au départ. Modifier la hauteur reconstruit la carte.",13,0xFFE0EAE5));
+        paper=SceneSettings.toggle(panel,"Poser sur une feuille A4",false,false,enabled->{
+            if(changingPaper)return;
+            if(enabled)expand(false);
+            gl.accept(()->renderer.paperMode(enabled));
+        });
+        paper.setEnabled(!prefs.free());
+        renderer.paperAiming=on->toolbar.post(()->{
+            aiming=on;
+            place.setText(on?"Annuler":"Replacer");
+            actions.setVisibility(on||expanded()?View.GONE:View.VISIBLE);
+            onExpansion.run();
+        });
+        renderer.paperChanged=checked->toolbar.post(()->{
+            changingPaper=true;paper.setChecked(checked);changingPaper=false;
+        });
+        panel.addView(Ui.label(context,"En Fixe, centre une feuille blanche A4 entière, à plat sur un sol contrasté. Garde-la en place. Touche un autre point pour quitter ce repère.",13,0xFFE0EAE5));
         Ui.gap(panel,15);
         prefs.distance(panel,false,false,sensor::stride);
         var quality=context.getSharedPreferences("scene",0);
@@ -89,7 +109,7 @@ final class LitePanel implements LiteInteraction.Listener {
     boolean expanded(){return controls.getVisibility()==View.VISIBLE;}
     void expand(boolean open){
         controls.setVisibility(open?View.VISIBLE:View.GONE);
-        actions.setVisibility(open?View.GONE:View.VISIBLE);
+        actions.setVisibility(open||aiming?View.GONE:View.VISIBLE);
         settings.setText(open?"Fermer":"Réglages");
         if(open)controls.scrollTo(0,0);
         onExpansion.run();
@@ -106,6 +126,7 @@ final class LitePanel implements LiteInteraction.Listener {
     }
     private void update(){
         boolean walk=prefs.free();
+        if(paper!=null)paper.setEnabled(!walk);
         Ui.tint(fixed,walk?Ui.LIGHT:Ui.INK,walk?0:Ui.GREEN,18);
         Ui.tint(free,walk?Ui.INK:Ui.LIGHT,walk?Ui.GREEN:0,18);
         fixed.setSelected(!walk);free.setSelected(walk);

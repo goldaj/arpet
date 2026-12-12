@@ -15,6 +15,29 @@ final class LiteDirectionView extends View {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path chevron = new Path();
     private volatile LiteDirection.Bearing bearing;
+    private volatile boolean aiming;
+    void aim(boolean on){
+        if(aiming==on)return;
+        aiming=on;postInvalidateOnAnimation();
+    }
+    private void finder(Canvas canvas){
+        float x=getWidth()*.5f,y=getHeight()*.5f;
+        float w=getWidth()*.20f,h=getHeight()*.17f;
+        int save=canvas.save();
+        canvas.translate(x,y);
+        pen.setStyle(Paint.Style.STROKE);
+        for(int pass=0;pass<2;pass++){
+            pen.setColor(pass==0?0xAC102621:0xFFF0FFF8);
+            pen.setStrokeWidth(unit*(pass==0?5:2.5f));
+            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+                canvas.drawLine(i*w,j*h,i*(w-14*unit),j*h,pen);
+                canvas.drawLine(i*w,j*h,i*w,j*(h-14*unit),pen);
+            }
+            canvas.drawCircle(0,0,4.5f*unit,pen);
+        }
+        canvas.restoreToCount(save);
+    }
+
 
     LiteDirectionView(View top, View bottom, View map) {
         super(top.getContext());
@@ -47,6 +70,7 @@ final class LiteDirectionView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if(aiming){finder(canvas);return;}
         var direction = bearing;
         if (direction == null) return;
         var spot = LiteDirection.place(direction, getWidth(), top.getBottom()-getTop(),

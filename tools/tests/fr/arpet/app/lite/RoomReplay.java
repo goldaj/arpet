@@ -12,7 +12,7 @@ public final class RoomReplay {
     private static final long MS=1000000L;
     // Budget time must not depend on JIT warm-up or the load on CI.
     // 35 ms triggers contact throttling and the search budget branches.
-    private static java.util.function.LongSupplier budgetClock(){
+    static java.util.function.LongSupplier budgetClock(){
         long step=MS*Long.getLong("arpet.replay.stepMs",3);
         var timer=ThreadLocal.withInitial(()->new long[1]);
         return ()->timer.get()[0]+=step;

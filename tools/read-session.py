@@ -242,7 +242,7 @@ class Mode:
                 self.states["rendus libres avec carte"] += 1
             if d.get("visual") is False:
                 self.states["vision désactivée"] += 1
-            available = d.get("fresh") or d.get("supported") or d.get("rapid")
+            available = d.get("fresh") or d.get("supported") or d.get("rapid") or d.get("paperRecent")
             lost = d.get("active") and d.get("visual") and (not available or d.get("suspended"))
         else:
             lost = self.mode == "ar" and d.get("outcome") not in ("drawn", "proximity", "inactive")
@@ -588,6 +588,41 @@ class Mode:
                 self.states["confirmations de direction seule"] += 1
             if d.get("driftLimited"):
                 self.states["relais interrompus par limite inertielle"] += 1
+        elif name == "lite.paperMode":
+            self.states["activations A4" if d.get("enabled") else "sorties A4"] += 1
+        elif name == "lite.paper":
+            self.states["formes A4 trouvées" if d.get("found") else "recherches A4 sans résultat"] += 1
+            if d.get("failed"):
+                self.states["erreurs de détection A4"] += 1
+            action = {"late": "A4 trop tardive", "unpaired": "A4 sans pose", "placed": "placements A4",
+                      "recovered": "retours A4", "moved": "A4 déplacée", "angle": "angles A4 incompatibles",
+                      "pending": "A4 à confirmer"}.get(str(d.get("reason")))
+            if action:
+                self.states[action] += 1
+            self.add("Temps de calcul A4 (ms)", d.get("costNs"), 1e-6)
+            self.add("Âge A4 (ms)", d.get("ageNs"), 1e-6)
+            self.add("Intervalle demandé A4 (ms)", d.get("intervalNs"), 1e-6)
+            self.add("Accords A4", d.get("agreements"))
+            self.add("Résidu A4 (cm)", d.get("gapM"), 100)
+            self.add("Hauteur optique A4 (m)", d.get("heightM"))
+            self.add("Écart de proportions A4 (%)", d.get("aspectError"), 100)
+            self.add("Erreur des bords A4 (px de travail)", d.get("edgeRms"))
+            self.add("Contraste A4", d.get("contrast"))
+            self.add("Points de contour A4", d.get("samples"))
+        elif name == "lite.paperPose":
+            if d.get("locked"):
+                self.states["appuis A4 récents" if d.get("recent") else "relais local A4"] += 1
+                self.add("Échelle A4", d.get("scale"))
+                if d.get("projected"):
+                    self.states["projections inertielles A4"] += 1
+                    if d.get("bridging"):
+                        self.states["reprises A4 amorties"] += 1
+                    self.add("Poids du suivi naturel A4 (%)", d.get("naturalWeight"), 100)
+                self.add("Mesures pour le mouvement A4", d.get("samples"))
+                self.add("Désaccord de vitesse A4 (m/s)", d.get("velocityErrorMps"))
+                if vector(d.get("appliedM"), 2) and finite(d.get("appliedHeightM")):
+                    delta = math.hypot(*d["appliedM"], d["appliedHeightM"])
+                    self.add("Correction A4 affichée (cm)", delta, 100)
         elif name == "lite.foregroundMotion":
             kind = {"plane": "paires sur une surface surélevée", "blend": "paires pondérées",
                     "inertia": "paires remplacées par inertie"}.get(str(d.get("source")))

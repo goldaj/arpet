@@ -289,6 +289,7 @@ public final class LiteActivity extends Activity {
     @Override public void onBackPressed(){
         if(clear){clearView.performClick();return;}
         if(panel!=null&&panel.expanded()){panel.expand(false);return;}
+        if(renderer.seekingPaper){surface.queueEvent(renderer::cancelPaper);return;}
         if(showGuides||details){
             showGuides=details=false;
             surface.queueEvent(()->{renderer.guides(false,guideMode);renderer.diagnostics(false);});

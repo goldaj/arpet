@@ -26,6 +26,7 @@ final class TrackingLoop {
     boolean protectedReturn;
     final LivePoseFusion fusion=new LivePoseFusion();
     final VerticalMotion vertical=new VerticalMotion();
+    final PaperAnchor paper=new PaperAnchor(fusion.motion,vertical);
     final HeightBridge bridge=new HeightBridge(vertical);
     private record InterruptedRise(long generation,long time,Vec2 steps){}
     private InterruptedRise rise;
@@ -72,7 +73,7 @@ final class TrackingLoop {
         bridgeOverlap=Double.NaN;inertialSupport=false;
     }
     private void clearPair(){
-        contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
+        paper.interrupt();contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
@@ -81,7 +82,7 @@ final class TrackingLoop {
     private String cause="initialisation";
 
     void reset(double height){
-        contact.place(null);worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
+        paper.active(false);direct.paper(false);contact.place(null);worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
         referenceId=-1;restart("nouvelle session");
     }
     void restart(String reason){

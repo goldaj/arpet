@@ -27,7 +27,7 @@ enum TraceMode {
             if(text.length()>0)text.append("<br>");
             text.append("● points · <font color='#74DDFF'>+ grille 25 cm</font> · "+
                 "<font color='#52FBA0'>● suivi</font> · <font color='#FF8580'>× rejet</font> · "+
-                "<font color='#D3AEFF'>— flux</font> · <font color='#FFCE52'>○ appui</font>");
+                "<font color='#D3AEFF'>— flux</font> · <font color='#FFCE52'>○ appui</font> · <font color='#FFE987'>▭ A4</font>");
             if(!map)text.append(" · <font color='#FF8CDC'>obstacles</font>");
         }
         if(map){

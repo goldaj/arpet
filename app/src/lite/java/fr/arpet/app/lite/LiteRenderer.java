@@ -142,6 +142,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(world.placed())notifyUser("Position conservée · vérifie le repère à la reprise",2300);
     }
     void resetSession(){
+        stopPaper("session");
         SessionLog.event("lite.reset","next",sessionNumber+1);
         interaction.clear();world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
@@ -161,6 +162,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long released=SystemClock.elapsedRealtimeNanos();
         var image=displayed;
         return ()->{
+            if(seekingPaper)return;
             if(interaction.touch(pressed,touch,released,stream,x,y,endX,endY,minimum))return;
             if(width>0&&height>0&&Math.hypot(endX-x,endY-y)<=slop&&!world.movementEnabled()
                     &&endX>=0&&endY>=0&&endX<=width&&endY<=height){
@@ -173,18 +175,88 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(!world.movementEnabled())place(displayed,FixedPlacement.CENTRE);
         else{world.reset();lastOwner=null;rechecking=false;previousPet=null;lastFrame=0;event="replacer";maxPetStep=0;}
     }
+    volatile boolean seekingPaper;
+    Consumer<Boolean> paperAiming=value->{};
+    private void aiming(boolean active){
+        if(seekingPaper==active)return;
+        seekingPaper=active;paperAiming.accept(active);
+        var cue=indicator;
+        if(cue!=null)cue.aim(active);
+    }
+    void cancelPaper(){
+        if(!seekingPaper)return;
+        stopPaper("cancelled");
+        notifyUser("Placement annulé",1400);
+    }
+    private void stopPaper(String reason){
+        if(!tracking.paper.enabled())return;
+        aiming(false);tracking.paper.active(false);tracking.direct.paper(false);
+        SessionLog.event("lite.paperMode","enabled",false,"reason",reason);
+        paperChanged.accept(false);lastReport=0;
+    }
+    Consumer<Boolean> paperChanged=value->{};
+    void paperMode(boolean value){
+        if(!value){stopPaper("manual");notifyUser("Suivi habituel du sol",1350);return;}
+        if(world.movementEnabled()||!visualEnabled){
+            paperChanged.accept(false);
+            notifyUser("Choisis Fixe et active le suivi visuel",2100);return;
+        }
+        if(tracking.paper.enabled())return;
+        interaction.clear();tracking.paper.active(true);tracking.direct.paper(true);aiming(true);
+        SessionLog.event("lite.paperMode","enabled",true,"reason","manual");
+        notifyUser("Centre une seule feuille A4 blanche à plat sur le sol",2500);
+    }
+    private LivePoseFusion.Pose referenceCamera(LivePoseFusion.Pose source,long time,boolean aligned,boolean still,boolean natural){
+        PaperAnchor paper=tracking.paper;
+        if(!paper.enabled())return source;
+        if(aligned){
+            paper.remember(time,source,natural,still);
+            for(PaperWorker.Result result;(result=tracking.direct.paper.poll(time))!=null;){
+                boolean place=paper.observe(result,time,still);
+                var d=result.found();
+                SessionLog.event("lite.paper","captureNs",result.time(),"ageNs",time-result.time(),
+                    "costNs",result.costNs(),"intervalNs",result.nextNs(),"failed",result.failed(),
+                    "found",d!=null,"reason",paper.decision,"agreements",paper.agreements(),
+                    "gapM",Double.isFinite(paper.gap)?paper.gap:null,
+                    "centreX",d==null?null:d.x(),"centreY",d==null?null:d.y(),
+                    "ray",d==null?null:d.ray(),"heightM",d==null?null:d.height(),
+                    "angleRad",d==null?null:d.angle(),"aspectError",d==null?null:d.aspect(),
+                    "edgeRms",d==null?null:d.error(),"contrast",d==null?null:d.contrast(),
+                    "samples",d==null?0:d.samples());
+                if(place){
+                    if(!world.placeFixed(paper.target(),source.horizontal(),tracking.obstacles)){
+                        stopPaper("blocked");notifyUser("Appui bloqué · choisis un sol dégagé",2200);
+                        return source;
+                    }
+                    aiming(false);
+                    captureAnchor(paper.display(source).horizontal(),"feuille A4");
+                    notifyUser("Fixé sur la feuille A4 · laisse-la en place",1800);
+                }
+            }
+        }
+        if(aligned)paper.update();
+        var shown=paper.display(source);
+        SessionLog.event("lite.paperPose","captureNs",time,"locked",paper.locked(),
+            "recent",paper.recent(time),"scale",paper.scale(),"target",paper.target(),
+            "projected",aligned&&paper.projected(),"bridging",aligned&&paper.bridging(),
+            "samples",paper.motionSamples(),"naturalWeight",paper.naturalWeight(),
+            "velocityErrorMps",paper.velocityError(),"lastObservationNs",paper.latest(),
+            "appliedM",shown.horizontal().minus(source.horizontal()),"appliedHeightM",shown.height()-source.height());
+        return shown;
+    }
     void enableVisual(boolean value){
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
         visualEnabled=value;lighting.reset();assist.reset();latest=previous=null;
         if(!value){
-            luma.disable();tracking.contact.place(fixedAnchor);
+            stopPaper("vision");luma.disable();tracking.contact.place(fixedAnchor);
         }
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
     void enableMovement(boolean value){
+        if(value)stopPaper("free");
         SessionLog.event("lite.movement","enabled",value);
         interaction.clear();world.setMovementEnabled(value);fixedYaw=yaw();
         fixedAnchor=value?null:world.snapshot().position();
@@ -196,6 +268,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void cameraHeight(double metres){
         if(Math.abs(heightMetres-metres)<.0001)return;
+        stopPaper("height");
         heightMetres=Math.max(.65,Math.min(1.85,metres));
         SessionLog.event("lite.height","metres",heightMetres);
         lastRevisit=lastLift=-1;revisits=0;
@@ -225,6 +298,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             return;
         }
         if(image.place(world,target,tracking.obstacles,now,stream)){
+            stopPaper("placement");
             captureAnchor(image.camera(),"placement volontaire");
             notifyUser(visualEnabled&&(tracking.fusion.fresh(now)||supportedFrame||rapidFrame)?
                 "Emplacement fixé":"Emplacement estimé · capteurs",1200);
@@ -379,14 +453,15 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "session",sessionNumber,"width",width,"height",height,"displayDeg",displayDegrees,
                 "imageReceivedNs",lastCameraImage,"visual",visualEnabled,"fresh",tracking.fusion.fresh(start),
                 "supported",supportedFrame,"rapid",rapidFrame,
+                "paperEnabled",tracking.paper.enabled(),"paperRecent",tracking.paper.recent(start),
                 "memorySize",tracking.memorySize,"revisits",revisits,
                 "relative",tracking.relative,"cause",tracking.cause(),"reference",tracking.referenceId,
                 "fixAgeMs",tracking.fusion.ageMillis(start),"inliers",tracking.fusion.inliers(),"readErrors",readFailures,
                 "intervalNs",tracking.stats.interval(),"workerAvailable",tracking.worker.canCapture(),
                 "guidesVisible",showGuides,"guidesNs",guidesNs,
-                "details",details,"placementReady",displayed!=null,"event",event,"free",world.movementEnabled(),
+                "details",details,"placementReady",displayed!=null&&!seekingPaper,"seekingPaper",seekingPaper,"event",event,"free",world.movementEnabled(),
                 "state",pet.state(),"pet",pet.position(),"headingRad",pet.heading(),"moving",pet.moving(),
-                "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
+                "visible",!seekingPaper&&pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
                 "offscreen",bearing!=null,"behind",bearing!=null&&bearing.behind(),
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
                 "reaction",world.together.action(),"playing",world.together.playing(),"called",world.called(),
@@ -444,7 +519,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     var rotation=poseSource.sampleAt(now,now);
                     if(rotation==null)rotation=poseSource.sample(now);
                     if(rotation!=null){
-                        var heldCamera=tracking.fusion.at(rotation.owner());
+                        var heldCamera=tracking.paper.display(tracking.fusion.at(rotation.owner()));
                         LiteGeometry.view(FloorGuide.orient(rotation.deviceToEnu(),tracking.floor.yaw()),displayDegrees,heldCamera.horizontal(),heldCamera.height(),view);
                         LiteGeometry.projection(crop,projection,.04f,30f);
                         SessionLog.event("lite.rotationOnly","sensorNs",rotation.timestampNanos(),"view",view);
@@ -453,7 +528,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 displayed=null;lastFrame=0;
                 tracking.stats.tracking(now,visualEnabled,false);
                 var held=world.snapshot();
-                if(lastOwner!=null&&held.position()!=null&&held.visible())
+                if(!seekingPaper&&lastOwner!=null&&held.position()!=null&&held.visible())
                     drawCompanion(held,PetPose.from(held),lastOwner);
                 if(lastOwner!=null)drawGuides(held,lastOwner,
                     null,now,false);
@@ -499,7 +574,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             var gap=rapid==null?null:rapid.gap();
             rapidFrame=rapid!=null&&gap==null;supportedFrame=still;
             boolean available=tracking.fusion.fresh(now)||rapidFrame;
-            tracking.stats.tracking(now,visualEnabled&&!still,available);
+            tracking.stats.tracking(now,visualEnabled&&!still,available||tracking.paper.recent(now));
             if(available)rechecking=false;
             var localCamera=still?tracking.fusion.supported(pose.owner(),time,now):tracking.fusion.updateImage(pose.owner(),time,now,rapid);
             if(rapidFrame)lastRapid=now;
@@ -509,7 +584,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(distinct&&rapidFrame)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),"filtered",rapid.filtered(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
-            var camera=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
+            var assisted=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
             var rawBasis=pose.deviceToEnu();
             double floorYaw=tracking.floor.yaw();
             if(floorYaw!=0)pose=new LitePoseSource.Estimate(FloorGuide.orient(rawBasis,floorYaw),pose.owner(),pose.timestampNanos());
@@ -517,10 +592,17 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp,
                 readout==null?Double.NaN:readout.smear());
             tracking.obstacles.expire(now);
+            var camera=referenceCamera(assisted,time,aligned&&opticsReady,still,available);
             Vec2 lens=camera.horizontal();
             LiteGeometry.view(pose.deviceToEnu(),displayDegrees,lens,camera.height(),view);
             LiteGeometry.projection(crop,projection,.04f,30f);
-            displayed=aligned&&opticsReady?new PlacementView(view.clone(),crop,lens,camera.height(),time,stream):null;
+            // A tap on another point or Replacer leaves the sheet.
+            // Project that touch into the unchanged natural coordinate system.
+            if(aligned&&opticsReady){
+                float[] placementView=view.clone();
+                if(tracking.paper.locked())LiteGeometry.view(pose.deviceToEnu(),displayDegrees,assisted.horizontal(),assisted.height(),placementView);
+                displayed=new PlacementView(placementView,crop,assisted.horizontal(),assisted.height(),time,stream);
+            }else displayed=null;
             Vec2 hit=LiteGeometry.groundHit(view,lens,camera.height());
             var advance=tracking.fusion.projection;
             SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
@@ -528,7 +610,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "supported",still,"noiseMs2",tracking.rest.noise(),
                 "localCamera",localCamera.horizontal(),"localHeightM",localCamera.height(),
                 "remoteCompared",visualEnabled&&!still&&assist.compared(),"remoteRemaining",assist.remaining(),
-                "remoteAppliedM",lens.minus(localCamera.horizontal()),"remoteAppliedHeightM",camera.height()-localCamera.height(),
+                "remoteAppliedM",assisted.horizontal().minus(localCamera.horizontal()),"remoteAppliedHeightM",assisted.height()-localCamera.height(),
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
                 "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),
                 "fallbackTravelM",tracking.fusion.fallbackTravelM(),"fallbackLimited",tracking.fusion.fallbackLimited(),
@@ -540,6 +622,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "view",view,"projection",projection);
             if(!world.placed()&&displayed==null){
                 status("En attente d’une image synchronisée avec le téléphone");return;
+            }
+            if(needsCentre&&seekingPaper){
+                status("Centre la feuille A4 entière au sol");return;
             }
             if(needsCentre){
                 if(displayed==null||!displayed.place(world,FixedPlacement.CENTRE,tracking.obstacles,now,stream)){
@@ -586,7 +671,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
             previousPet=s.position();
-            var quality=budget.observe(now,s.visible()&&aligned);
+            var quality=budget.observe(now,s.visible()&&!seekingPaper&&aligned);
             if(quality!=creature.quality()){
                 long cost=SystemClock.elapsedRealtimeNanos();
                 var before=creature.quality();
@@ -595,7 +680,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     "changeNs",SystemClock.elapsedRealtimeNanos()-cost);
             }
             PetPose body=world.together.react(PetPose.from(s));
-            if(s.visible()){
+            if(s.visible()&&!seekingPaper){
                 drawCompanion(s,body,lens);
                 nextSpot=PetTouch.project(time,stream,width,height,view,projection,s.position(),
                     creature.lastCentreY(),body,world.together);
@@ -605,7 +690,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     "radius",nextSpot.starRadius(),"ready",nextSpot.ready());
             }
             drawGuides(s,owner,hit,now,visualEnabled);
-            if(lastReport==0||now-lastReport>=(details||showGuides?300:1450)*MS){
+            if(lastReport==0||now-lastReport>=(details||showGuides||tracking.paper.enabled()?300:1450)*MS){
                 lastReport=now;
                 report(s,body,motion,pose.owner(),camera,owner,crop,current,aligned,now);
             }
@@ -737,10 +822,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());
         boolean quick=lastRapid>0&&now-lastRapid<180*MS&&visualEnabled;
         String vision=!visualEnabled?"capteurs seuls":readFailures>=3?"lecture GL · réactive Vision":
-            !aligned?"pose estimée":tracking.rest.resting()?"téléphone immobile":quick?"suivi rapide":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
+            !aligned?"pose estimée":tracking.paper.recent(now)?"repère A4":tracking.rest.resting()?"téléphone immobile":quick?"suivi rapide":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
             "repères faibles · vise un sol détaillé";
         String banner=now<noticeUntil?notice+"\n":visualEnabled&&lastRevisit>=0&&now-lastRevisit<1600*MS?
             "Vue retrouvée · correction progressive\n":rechecking?"Reprise · vérifie la position\n":"";
+        if(tracking.paper.enabled()){
+            var paper=tracking.paper;
+            String label=!paper.locked()?("pending".equals(paper.decision)?"Feuille A4 · ne bouge plus":"Centre la feuille A4 entière au sol"):
+                paper.recent(now)?String.format(Locale.FRANCE,"A4 · hauteur %.2f m",camera.height()):"A4 hors de vue · suivi local";
+            if(now>=noticeUntil)banner=label+"\n";
+        }
         double planar=s.position().distance(camera.horizontal());
         if(!details&&!showGuides){
             if(!banner.isEmpty()){status(banner.trim());return;}

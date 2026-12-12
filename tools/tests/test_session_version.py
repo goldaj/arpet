@@ -218,6 +218,22 @@ class SessionVersionTest(unittest.TestCase):
                   "confirmations de direction seule"):
             self.assertIn(k, text)
 
+    def test_optional_sheet(self):
+        text = self.report(self.first+member(
+            event(2, "lite.paperMode", {"enabled": True}),
+            event(3, "lite.paper", {"found": True, "heightM": 1.35, "reason": "placed", "costNs": 470000}),
+            event(4, "lite.paperPose", {"locked": True, "recent": True, "scale": 1.1,
+                                         "projected": True, "naturalWeight": 0.12, "samples": 5, "velocityErrorMps": 0.24,
+                                         "appliedM": [.03, .04], "appliedHeightM": 0.}),
+            event(5, "lite.paper", {"found": False, "reason": "PRIVATE_LABEL"}),
+            event(6, "lite.paperPose", {"locked": True, "recent": False, "scale": 1.1}),
+            event(7, "lite.frame", {"free": False}, frame=1),
+            event(8, "session.end", {})))
+        for k in ("activations A4 ×1", "placements A4 ×1", "Correction A4 affichée", "appuis A4 récents ×1",
+                  "projections inertielles A4 ×1", "Poids du suivi naturel A4", "relais local A4 ×1", "recherches A4 sans résultat ×1", "Hauteur optique A4"):
+            self.assertIn(k, text)
+        self.assertNotIn("PRIVATE_LABEL", text)
+
     def test_idle_and_rapid_do_not_inflate_outages(self):
         state = {"active": True, "visual": True, "fresh": False}
         text = self.report(self.first+member(
@@ -225,6 +241,7 @@ class SessionVersionTest(unittest.TestCase):
             event(3, "lite.frame", {**state, "rapid": True}, frame=2),
             event(4, "lite.frame", {**state, "rapid": True, "suspended": True}, frame=3),
             event(5, "lite.frame", state, frame=4),
+            event(5, "lite.frame", {**state, "paperRecent": True}, frame=5),
             event(6, "session.end", {})))
         self.assertIn("sans suivi ×2", text)
 
