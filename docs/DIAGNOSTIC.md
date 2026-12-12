@@ -1,12 +1,16 @@
 # Vérifier l’appui du compagnon
 
-## Campagne 1.0.0-rc.3 du 12 décembre 2026
+<a id="campagne-100-rc3-du-12-décembre-2026"></a>
 
-[Résultats RC3](ESSAIS_RC3.md) · [Essais antérieurs](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
+## Campagne 1.0.0-rc.4 du 12 décembre 2026
 
-Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.3-c21-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
+[Résultats RC4](ESSAIS_RC4.md) · [Résultats RC3](ESSAIS_RC3.md) · [Essais antérieurs](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
+
+Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.4-c22-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
 
 **Séquence courte à comparer.** Garder un repère physique précis, par exemple une intersection de joints. Régler la hauteur une fois, activer Fixe puis toucher ce repère. Filmer quelques secondes immobile. Avancer sans toucher l’écran, descendre l’objectif, se relever, reculer et faire un demi-tour autour du point. Revenir au point de départ. Dans une seconde séquence, refaire le trajet avec la même hauteur et changer uniquement l’interrupteur **Aide du VPS**. Pour mesurer la différence, noter la dérive au sol et le diamètre apparent aux mêmes positions. Un passage en Libre sert à observer séparément le comportement du compagnon.
+
+**Comparaison A4 facultative.** En Fixe, poser la feuille blanche à plat et garder ses quatre bords visibles. Dans Réglages, activer **Poser sur une feuille A4** et centrer la feuille. Une fois le placement confirmé, refaire le geste puis laisser le repère sortir brièvement du champ et le retrouver. Pendant ce test, ne pas modifier la hauteur ni déplacer la feuille.
 
 Pour une première prise, laisser le compagnon et le sol lisibles. **Tracés → Tout** réunit le cadran, les lignes, les coins et les constructions. **Mesures** ajoute la légende et les valeurs défilantes. La croix et les lignes ne constituent pas une mesure indépendante de l’appui. Pour filmer, le bouton à quatre coins en haut à gauche masque les commandes et garde les tracés déjà actifs. La carte passe de gauche à droite au toucher. **Retour** rétablit les panneaux. Le lecteur hors ligne fonctionne aussi sans superposition.
 
@@ -19,10 +23,13 @@ python -B tools/check-motion.py JOURNAL.jsonl.gz --video 1 --window 0 30
 
 Le [contrôle du mouvement](../tools/check-motion.py) compare le taux de réussite aux déplacements théoriques du centre pendant l’exposition. Sur les anciennes versions, il reconstitue la rotation si les horloges concordent. Les mesures prises en direct et celles calculées après coup sont comptées séparément. La rotation et la visibilité du sol aident à interpréter une perte. Un refus ne prouve pas qu’il y avait du flou.
 
-Le [contrôle de l’appui](../tools/check-ground.py) retrouve la première pose affichée pour chaque extrémité d’une paire d’images. Il projette les points associés sur le sol puis vers la seconde vue et donne leur déplacement résiduel, rapporté à une hauteur d’écran de 2 176 pixels. Répéter `--window DÉBUT FIN` pour isoler des gestes en secondes depuis la vidéo. Comparer les mêmes correspondances avec et sans l’aide distante. Les points retenus peuvent provenir d’un motif répété, d’un passant ou d’un objet en hauteur. Cette vérification de cohérence ne donne aucune distance physique indépendante.
+Le [contrôle de l’appui](../tools/check-ground.py) retrouve la première pose affichée pour chaque extrémité d’une paire d’images. Il projette les points associés sur le sol puis vers la seconde vue et donne leur déplacement résiduel, rapporté à une hauteur d’écran de 2 176 pixels. Répéter `--window DÉBUT FIN` pour isoler des gestes en secondes depuis la vidéo. Comparer pour les mêmes points la pose locale, celle qui inclut la correction du VPS et le résultat affiché après le repère A4. Le lecteur sépare les deux contributions. Un gain mesuré peut être négatif. Les points retenus peuvent provenir d’un motif répété, d’un passant ou d’un objet en hauteur. Cette vérification de cohérence ne donne aucune distance physique indépendante.
 
 | Événement | Interprétation |
 | --- | --- |
+| `lite.paperMode`, `lite.paper` | Activation ou sortie, temps de calcul, âge de l’observation, centre, rayon, hauteur, angle, proportions, contrastes, contour, confirmations et motifs de rejet. |
+| `lite.paperPose`, `lite.frame` | Échelle, dernière observation, appui en mémoire, correction horizontale et verticale, poids du suivi naturel, projections inertielles, reprise amortie, visée et fraîcheur du repère. |
+| `lite.foregroundMotion` | Écart des vitesses, seuil de cohérence, espacement des observations, correction du biais, sens du déplacement, plan surélevé probable et interruption du relais. |
 | `lite.luma`, `lite.read` | Délais de lecture Y, horodatage associé, éclairage, chemin caméra ou OpenGL. Le journal conserve les statistiques de luminance sans enregistrer les pixels. |
 | `lite.cameraPolicy`, `lite.capture` | Paramètres intrinsèques si disponibles, temps d’exposition et de balayage, part des lignes dans l’aperçu. |
 | `lite.image`, `lite.luma` | Décision de correction par image, coefficients de rotation et durée visible. `scanPaused` identifie une surcharge. `sampleNs` isole la lecture du petit plan Y. `smearPx2176` évalue le mouvement du centre pendant l’exposition, en pixels pour une hauteur de 2 176 px. |

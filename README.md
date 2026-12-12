@@ -1,10 +1,10 @@
 # AR Pet
 
-**12 décembre 2026 · Android 1.0.0-rc.3 (21) · `develop`**
+**12 décembre 2026 · Android 1.0.0-rc.4 (22) · `develop`**
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore une zone de 2 m autour du marcheur, revient et se repose. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés.
 
-[Première version](docs/VERSION_1.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Backlog](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
+[Première version](docs/VERSION_1.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Backlog](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
 
 ## Essayer sur le téléphone actuel
 
@@ -12,7 +12,8 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 2. **Régler la hauteur.** Sur l’accueil, toucher **Régler**. Indiquer la distance verticale entre le sol et l’objectif au début de la scène. Ce réglage reste mémorisé. Le laisser inchangé pendant la flexion et la remontée.
 3. **Vérifier l’aide distante si elle est proposée.** Activer le réseau privé du téléphone et toucher **Tester**. Le retour indique un temps d’aller-retour sur une trajectoire synthétique. Le suivi local reste disponible hors ligne. [Fonctionnement et données transmises](docs/RECALAGE_DISTANT.md).
 4. **Ouvrir AR Lite.** Autoriser la caméra. En Fixe, viser une surface texturée, toucher un repère au sol, s’approcher, fléchir puis tourner autour. Le point d’appui est estimé. Le message **Sol reconnu** indique que deux comparaisons du sol se confirment. Un sol uniforme, une occultation, le flou ou un changement de pièce peuvent faire dériver la pose.
-5. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
+5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
+6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
 
 | Mode dans le même APK | Usage |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 1.0.0-rc.3](UNIFIED.md) · [Balayage et premier appui](ESSAIS_RC3.md) · [Essais V1](ESSAIS_V1.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets V1](BACKLOG.md#première-version-android)
+[APK unifié 1.0.0-rc.4](UNIFIED.md) · [Mobilier et feuille A4](ESSAIS_RC4.md) · [Balayage et premier appui](ESSAIS_RC3.md) · [Essais V1](ESSAIS_V1.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets V1](BACKLOG.md#première-version-android)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
@@ -12,7 +12,15 @@ Dans les deux modes, toucher le pelage déclenche une réaction. **Jouer** propo
 
 En haut à gauche, **Dégager la vue** masque les panneaux. L’enregistrement et les tracés déjà choisis restent accessibles à l’image. Toucher la carte la fait passer d’un bord à l’autre sans déplacer le compagnon. **Retour** rétablit les commandes et garde les filtres choisis. Le mode, la hauteur, le suivi et la scène restent inchangés.
 
+## Une feuille A4 comme repère facultatif
+
+Si le sol offre peu de points, déposer une seule feuille A4 blanche non imprimée à plat sur un sol contrasté. Activer **Fixe → Réglages → Poser sur une feuille A4**. Le suivi visuel doit être actif. Centrer la feuille entière, sans la déplacer. Le viseur dégage la zone de placement. **Annuler** ou **Retour** rétablit les commandes. Après trois observations compatibles, le point de contact est fixé et la hauteur estimée à partir des côtés s’affiche. Les tracés montrent un rectangle jaune. Le compagnon reste visible après la perte du repère tant qu’il est dans le champ.
+
+Une page brillante, pliée ou peu contrastée peut rester introuvable. Un autre rectangle de mêmes proportions peut donner une échelle fausse. Laisser la feuille immobile. Pour changer de repère après le placement, toucher un autre point du sol, utiliser **Replacer** ou désactiver l’option. Le passage en Libre, la modification de la hauteur, la désactivation du suivi visuel et une nouvelle session quittent le suivi A4. Le réglage initial de l’appareil reste indépendant de la feuille.
+
 ## Présence pendant une flexion
+
+- **Mobilier.** Une surface surélevée peut défiler plus vite que le sol. La RC4 confronte le déplacement aux capteurs et contrôle les variations d’échelle. Une face proche peut confirmer le sens du mouvement, sans donner la vitesse de marche. [Protocole, mesures et limites](ESSAIS_RC4.md#suivi-habituel-en-présence-de-mobilier).
 
 - **Deux cadences.** Une petite copie de luminance de 128 × 192 pixels permet de suivre le déplacement du sol entre les mesures complètes. La recherche de repères et la mémoire de la scène continuent à leur rythme. La seconde sortie de caméra utilise [ImageReader](https://developer.android.com/reference/android/media/ImageReader). La prise en charge des configurations dépend de la [caméra](https://developer.android.com/reference/android/hardware/camera2/CameraDevice). Si la seconde sortie échoue, l’aperçu seul et la lecture OpenGL prennent le relais.
 - **Lecture de la caméra.** En cas de rotation pendant le balayage, la RC3 estime l’orientation à chaque ligne à partir des capteurs et des [métadonnées Camera2](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#SENSOR_ROLLING_SHUTTER_SKEW). La luminance et l’aperçu utilisent la même décision datée. Les lectures trop lentes entraînent une pause. Sur une vue à risque de flou, l’apprentissage du sol en Fixe et l’ajout de références à la mémoire longue attendent une meilleure observation. Le suivi rapide continue.
