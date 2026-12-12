@@ -38,6 +38,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private boolean showGuides;
     private long guidesNs,lastRevisit=-1;
     private int revisits;
+    private long lastLift=-1;
     void guides(boolean value){
         showGuides=value;SessionLog.event("lite.guides","enabled",value);
     }
@@ -111,7 +112,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         SessionLog.event("lite.reset","next",sessionNumber+1);
         world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
-        lastRevisit=-1;revisits=0;
+        lastRevisit=lastLift=-1;revisits=0;
         tracking.reset(heightMetres);displayed=null;
         previousMessage="";noticeUntil=0;lastFrame=lastReport=0;
         event="nouvelle session";rechecking=false;
@@ -142,7 +143,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(Math.abs(heightMetres-metres)<.0001)return;
         heightMetres=Math.max(.65,Math.min(1.85,metres));
         SessionLog.event("lite.height","metres",heightMetres);
-        lastRevisit=-1;revisits=0;
+        lastRevisit=lastLift=-1;revisits=0;
         tracking.calibrate(heightMetres);displayed=null;stream++;
         lastVisualTime=lastReport=0;
         notifyUser("Hauteur calibrée · position du compagnon conservée",1500);
@@ -321,6 +322,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             var measurement=tracking.poll(now);
             if(measurement!=null){
                 if(tracking.revisited){lastRevisit=now;revisits++;lastReport=0;}
+                if(tracking.bridging)lastLift=now;
                 logMeasurement(measurement,now);
                 if(guides!=null)guides.track(measurement,stream,tracking.accepted);
             }
@@ -357,7 +359,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             lastOwner=owner;
             PetController.Snapshot s=world.step(dt,owner,hit,true,tracking.obstacles);
             tracking.stats.proximity(s.proximityHidden(),dt);
+            var point=s.position();
+            double radius=PetTuning.DIAMETER*.5;
+            double depth=point==null?Double.NaN:-(view[2]*point.x()+view[6]*radius+view[10]*point.z()+view[14]);
+            // Compare the same 48 cm cross-section across frames regardless of fur or breathing.
             SessionLog.event("lite.world","dt",dt,"centre",owner,"distanceM",s.position()==null?null:s.position().distance(lens),
+                "nominalDepthM",depth,"nominalDiameterPx",depth>.04?width*projection[0]*radius/depth:null,
+                "lensToCentreM",point==null?null:Math.hypot(point.distance(lens),camera.height()-radius),
                 "anchorDeltaM",fixedAnchor==null||s.position()==null?null:fixedAnchor.distance(s.position()),
                 "headingDeltaRad",fixedAnchor==null?null:s.heading()-fixedHeading,
                 "cameraDeltaM",fixedCamera==null?null:fixedCamera.distance(lens),
@@ -417,6 +425,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "expectedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.expected,
             "inertialCorrectionM",tracking.relativeFit==null?null:tracking.vertical.correction,
             "localKeyNs",tracking.localKeyTime,"localSaved",tracking.localSaved,
+            "inertialSupport",tracking.inertialSupport,"bridge",tracking.bridging,
+            "bridgeSinceNs",tracking.heightPrediction==null?null:tracking.heightPrediction.since(),
+            "bridgeHeightM",tracking.heightPrediction==null?null:tracking.heightPrediction.height(),
+            "bridgeSpeedMps",tracking.heightPrediction==null?null:tracking.heightPrediction.speed(),
+            "bridgeDisplacementM",tracking.heightPrediction==null?null:tracking.heightPrediction.displacement(),
+            "gravityMs2",tracking.heightPrediction==null?null:tracking.heightPrediction.gravity(),
             "filteredRatio",tracking.relativeFit==null?null:tracking.relativeFit.heightRatio(),
             "filteredDelta",tracking.relativeFit==null?null:tracking.relativeFit.translation(),
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
@@ -448,16 +462,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "repères faibles · vise un sol détaillé";
         String banner=now<noticeUntil?notice+"\n":visualEnabled&&lastRevisit>=0&&now-lastRevisit<1600*MS?
             "Vue retrouvée · correction progressive\n":rechecking?"Reprise · vérifie la position\n":"";
-        String line=String.format(Locale.FRANCE,"%s · %.1f m\n%s · %d obstacle%s",state,
-            s.position().distance(camera.horizontal()),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
+        double planar=s.position().distance(camera.horizontal());
+        String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
+            Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
                 "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm · %.0f°",
                 fixedAnchor.distance(s.position())*100,Math.toDegrees(s.heading()-fixedHeading),
                 fixedCamera.distance(camera.horizontal())*100,deltaYaw());
-            line+=String.format(Locale.FRANCE,"\nMémoire %d · retours confirmés %d",tracking.memorySize,revisits);
+            line+=String.format(Locale.FRANCE,"\nSol %.2f m · mémoire %d · retours %d",planar,tracking.memorySize,revisits);
+            if(lastLift>0&&now-lastLift<450*MS&&visualEnabled)line+=" · hauteur inertielle";
             line+=String.format(Locale.FRANCE,
-                "\nSession %d · flux %d · réf. %d · %s\n%s · %d pas (%d ignorés)\nBrut %.2f · corrigé %.2f · centre %.2f · h %.2f m"+
+                "\nSession %d · flux %d · réf. %d · %s\n%s · %d pas (%d ignorés)\nBrut %.2f · corrigé %.2f · marche %.2f · h %.2f m"+
                 "\nCap %.0f° · bond %.1f cm · pas pet max %.1f cm%s"+
                 "\n%s · %s · âge %d ms · %s\n%s",
                 sessionNumber,stream,tracking.referenceId,event,motion.source(),motion.steps(),motion.ignoredSteps(),

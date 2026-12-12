@@ -42,7 +42,11 @@ final class GroundFlow {
         if(dy>=-.16)return null;
         double t=-f.heightMetres()/dy;
         Vec2 p=new Vec2(dx*t,dz*t);
-        return p.length()>=.30&&p.length()<=3.8?p:null;
+        // A 30 cm exclusion around the vertical can consume nearly all
+        // the width of a portrait crop. Retain the centre in narrow views,
+        // keeping the parallax margin where the horizontal field allows it.
+        double margin=Math.min(.30,Math.max(0,f.heightMetres()*(f.crop().tanX()-.65)));
+        return p.length()>=margin&&p.length()<=3.8?p:null;
     }
     static Pixel project(Frame f,Vec2 p){
         float[] v=f.view();

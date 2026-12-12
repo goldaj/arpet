@@ -86,11 +86,19 @@ final class LocalGroundAnchor {
             }
         }
         Fit small=search(reference,frame,prior,scalePrior,SEARCH);
-        if(small!=null)return small;
+        // Looking down, a zoom can push the outer features outside the first
+        // window. A noisy fit of only the remaining centre underestimates the
+        // height change. Recheck such a fit only if independent samples agree.
+        if(small!=null&&(small.residual()<=.011||frame.view()[6]<.82))return small;
         // A sparse metric search is cheaper than enlarging every warped patch.
         // Use the peak only to centre a second, fine pass with reverse checks.
-        Vec2 guess=coarse(reference,frame,prior,scalePrior);
-        return guess==null?null:search(reference,frame,guess,scalePrior,5);
+        var guess=ScaleSearch.propose(reference,frame,prior,scalePrior,a,b);
+        if(guess==null||small!=null&&guess.support()<.22)return small;
+        // A well supported, nearly vertical projection is already accurate
+        // within a few pixels. A wider window can pick the wrong scale here.
+        int radius=guess.support()>.40&&frame.view()[6]>.90?3:4;
+        var refined=search(reference,frame,guess.translation(),guess.scale(),radius,small);
+        return refined!=null?refined:small;
     }
 
     /** A revisit is deliberately narrower than normal tracking. Check one
@@ -143,37 +151,12 @@ final class LocalGroundAnchor {
             ||GroundFlow.ground(frame,p.x(),p.y())==null?null:p;
     }
 
-    private static Vec2 coarse(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scale){
-        GroundFlow.Frame old=reference.frame();
-        double step=old.heightMetres()*.017,top=0;
-        double fx=.5*frame.width()/frame.crop().tanX(),fy=.5*frame.height()/frame.crop().tanY();
-        double cx=(frame.width()-1)*.5,cy=(frame.height()-1)*.5;
-        float[] v=frame.view();
-        Vec2 best=null;
-        for(int j=-13;j<=13;j++){
-            if(Thread.currentThread().isInterrupted())return null;
-            for(int i=-13;i<=13;i++){
-                double dx=prior.x()+i*step,dz=prior.z()+j*step;
-                double score=0;
-                // Inline the projection here to avoid thousands of Vec2 / Pixel
-                // allocations during reacquisition on low-memory devices.
-                for(int k=0;k<reference.features().size();k++){
-                    Feature f=reference.features().get(k);
-                    double x=(f.ground().x()-dx)/scale,z=(f.ground().z()-dz)/scale;
-                    double depth=-(v[2]*x+v[10]*z+v[14]);
-                    if(depth<.12)continue;
-                    int px=(int)Math.round(cx+fx*(v[0]*x+v[8]*z+v[12])/depth);
-                    int py=(int)Math.round(cy+fy*(v[1]*x+v[9]*z+v[13])/depth);
-                    double cost=GroundFlow.cost(old,f.x(),f.y(),frame,px,py);
-                    score+=Math.max(0,.8-cost);
-                }
-                if(score>top){top=score;best=new Vec2(dx,dz);}
-            }
-        }
-        return top>=Math.max(1.7,.1*reference.features().size())?best:null;
+    private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius){
+        return search(reference,frame,prior,scalePrior,radius,null);
     }
 
-    private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius){
+    private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius,
+                              Fit previous){
         GroundFlow.Frame old=reference.frame();
         List<Pair> pairs=new ArrayList<>();
         MatchTrace.Recorder trace=MatchTrace.active();
@@ -205,6 +188,8 @@ final class LocalGroundAnchor {
         }
         Fit fit=fit(pairs,trace);
         if(fit!=null&&fit.translation().length()>.65)fit=null;
+        if(fit!=null&&previous!=null&&(fit.residual()>.72*previous.residual()
+                ||fit.inliers()<.75*previous.inliers()))fit=null;
         if(trace!=null)trace.endSearch(reference,frame,prior,scalePrior,pairs.size(),fit);
         return fit;
     }

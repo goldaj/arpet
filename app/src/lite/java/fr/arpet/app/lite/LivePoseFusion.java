@@ -19,12 +19,19 @@ final class LivePoseFusion {
     private long lastUpdate=-1,lastCapture=-1;
     private int inliers;
     private long smoothingUntil=-1;
+    private double bridgedHeight=Double.NaN;
+    // Keep optical freshness, walking direction, references and XZ unchanged.
+    // The value is absolute in the current scene and superseded by a visual fix.
+    void bridgeHeight(double h){
+        if(Double.isFinite(h)&&h>=.4&&h<=2.4)bridgedHeight=h;
+    }
     void reset(double h){
         position=target=rawLast=ZERO;
         lastUpdate=-1;
         calibrate(h);
     }
     void loseVision(){
+        bridgedHeight=Double.NaN;
         target=position;targetHeight=height;lastCapture=-1;inliers=0;
         velocity=ZERO;verticalVelocity=0;visual=rawAtFix=null;tentative=null;predictionWeight=0;
         strideDirection=null;directionTime=-1;smoothingUntil=-1;
@@ -36,6 +43,10 @@ final class LivePoseFusion {
         return observe(fix,rawAtCapture,capture,now,points,0);
     }
     boolean observe(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual){
+        return observe(fix,rawAtCapture,capture,now,points,residual,false);
+    }
+    boolean observe(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual,
+                    boolean heightSupported){
         if(fix==null||fix.horizontal()==null||rawAtCapture==null||capture<=lastCapture||capture>now||
             now-capture>MAX_LATENCY||points<8||!Double.isFinite(fix.height())||
             fix.height()<.40||fix.height()>2.40)return false;
@@ -43,7 +54,7 @@ final class LivePoseFusion {
         // Confirm large corrections on another image before adopting the reference.
         boolean weak=points<=10||residual>.015;
         Vec2 expected=visual!=null&&capture-lastCapture<=FRESH_NS?visual:position;
-        if(weak&&(fix.horizontal().distance(expected)>.045||Math.abs(fix.height()-height)>.035)){
+        if(weak&&(fix.horizontal().distance(expected)>.045||!heightSupported&&Math.abs(fix.height()-height)>.035)){
             double elapsed=(capture-tentativeAt)*1e-9;
             boolean coherent=tentative!=null&&elapsed>0&&elapsed<=.55&&
                 tentative.horizontal().distance(fix.horizontal())<=.035+1.3*elapsed&&
@@ -76,7 +87,7 @@ final class LivePoseFusion {
         // Weak evidence can measure translation but must not extrapolate it.
         predictionWeight=weak?0:Math.min(1,(points-10)/4.);
         rawAtFix=rawAtCapture;
-        visual=target=fix.horizontal();targetHeight=fix.height();
+        visual=target=fix.horizontal();targetHeight=fix.height();bridgedHeight=Double.NaN;
         inliers=points;lastCapture=capture;
         return true;
     }
@@ -89,7 +100,7 @@ final class LivePoseFusion {
             Math.abs(height-fix.height())>.35||fix.horizontal().distance(position)>.70)return false;
         smoothingUntil=now+400_000_000L;
         rawAtFix=rawAtCapture;tentative=null;
-        visual=target=fix.horizontal();targetHeight=fix.height();
+        visual=target=fix.horizontal();targetHeight=fix.height();bridgedHeight=Double.NaN;
         strideDirection=null;directionTime=-1;
         velocity=ZERO;verticalVelocity=predictionWeight=0;
         inliers=points;lastCapture=capture;
@@ -143,6 +154,7 @@ final class LivePoseFusion {
         boolean closing=trusted&&now<smoothingUntil;
         double a=1-Math.exp(-dt*(closing?10:trusted?28:17));
         position=position.plus(limit(desired.minus(position).times(a),dt*(closing?1.35:trusted?2.45:1.75)));
+        if(Double.isFinite(bridgedHeight))y=bridgedHeight;
         double dh=(y-height)*a;
         height=Math.max(.4,Math.min(2.4,height+Math.copySign(Math.min(Math.abs(dh),dt*1.1),dh)));
         return at(raw);

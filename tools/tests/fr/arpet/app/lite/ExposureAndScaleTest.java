@@ -36,6 +36,10 @@ public final class ExposureAndScaleTest {
         require(RelativeScale.adjust(1,0,1.4,1.7,1.25,.12)==1,"rest height changed");
         require(RelativeScale.adjust(1.08,.001,1.4,1.25,1.25,.12)>1.079,"real lift erased");
         require(RelativeScale.adjust(.91,.001,1.4,1.8,1.25,.12)<.911,"return impeded");
+        require(Math.abs(RelativeScale.adjust(.86,.01,1.3,1.08,1.6,.13)-.86)<1e-8,
+            "standing height suppressed real descent");
+        require(Math.abs(RelativeScale.adjust(1.14,.01,1.3,1.85,1.25,.13)-1.14)<1e-8,
+            "standing height suppressed real rise");
         float[] v=WorldAnchorTest.basis(Math.PI/4);
         var a=WorldAnchorTest.f(new byte[128*192],v,1000*MS);
         var b=WorldAnchorTest.f(new byte[128*192],v,1120*MS);

@@ -53,16 +53,11 @@ final class RelativeScale {
         // resolved lift should pass. Low-amplitude scale flicker should not.
         double sigma=2.2*error/Math.max(.15,spread);
         double energy=signal*signal;
+        // Calibration sets the initial metric scale, not a spring tied to the
+        // user's standing height. A well resolved scale change remains valid
+        // when crouching, including the return from a low point.
         double gain=energy/(energy+sigma*sigma);
-        double change=height*signal*gain;
-        double outward=Math.copySign(1,change)*(height-nominal);
-        double margin=Math.max(.15,.16*nominal);
-        // Soften motion away from calibration only outside the free band.
-        // No spring at rest. Inward motion always permits a return.
-        if(outward>margin){
-            double excess=(outward-margin)/margin;
-            change/=1+excess*excess*(1+Math.min(3,120*sigma));
-        }
-        return 1+change/height;
+        if(Math.abs(signal)>=3*sigma)gain=1;
+        return 1+signal*gain;
     }
 }

@@ -7,6 +7,10 @@ import fr.arpet.core.Vec2;
 final class TrackingLoop {
     final LivePoseFusion fusion=new LivePoseFusion();
     final VerticalMotion vertical=new VerticalMotion();
+    final HeightBridge bridge=new HeightBridge(vertical);
+    HeightBridge.Estimate heightPrediction;
+    boolean bridging;
+    boolean inertialSupport;
     final ObstacleMemory obstacles=new ObstacleMemory();
     final VisualWorker worker=new VisualWorker();
     final WalkingCentre centre=new WalkingCentre();
@@ -26,11 +30,11 @@ final class TrackingLoop {
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
         accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
-        correction=null;heightCorrection=0;
+        correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
         atCapture=null;capture=-1;window=null;relative=false;clearResult();
-        memory.interrupt();memorySize=memory.size();vertical.reset();
+        memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
     }
     long referenceId=-1;
     private String cause="initialisation";
@@ -64,6 +68,7 @@ final class TrackingLoop {
         clearResult();
         VisualWorker.Measurement selected=m;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
+            heightPrediction=bridge.estimate(time);
             boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
                 solved->fusion.observe(solved,m.next().steps(),time,now,m.anchor().fit().inliers(),
                     m.anchor().fit().residual()));
@@ -81,7 +86,7 @@ final class TrackingLoop {
                     worker.observeObstacles(m,obstacles);
                 }
             }else if(m.local()!=null&&window!=null){
-                var local=observeLocal(m,now);
+                var local=observeLocal(m,now,heightPrediction);
                 accepted=local!=null;
                 if(accepted){
                     base=local;relative=true;
@@ -90,6 +95,15 @@ final class TrackingLoop {
                     cause=revisited?"vue retrouvée":m.local().fromSaved()?"référence locale":"paire locale";
                 }else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
             }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
+            if(accepted){
+                if(revisited)bridge.reset();
+                bridge.observe(time,base.height());
+            }else if(registered)bridge.reset();
+            else if(heightPrediction!=null){
+                bridging=true;
+                fusion.bridgeHeight(heightPrediction.height());
+                base=new AnchoredPose.Pose(base.horizontal(),heightPrediction.height());
+            }
             var measured=accepted&&LocalWindow.strong(relativeFit)?selected.local():null;
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
@@ -97,7 +111,7 @@ final class TrackingLoop {
             // has drifted. Do not store a conflicting copy during confirmation.
             if(measured!=null&&m.probe()==null)memory.remember(measured);
             window=advanced;
-        }else{window=null;vertical.reset();cause="analyse tardive";}
+        }else{window=null;vertical.reset();bridge.reset();cause="analyse tardive";}
         if(!accepted||m.probe()==null||m.probe().fit()==null||revisited)memory.update(null,null,time);
         memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
@@ -111,7 +125,7 @@ final class TrackingLoop {
         return new AnchoredPose.Pose(origin.horizontal().plus(delta),origin.height()*fit.heightRatio());
     }
 
-    private AnchoredPose.Pose observeLocal(VisualWorker.Measurement m,long now){
+    private AnchoredPose.Pose observeLocal(VisualWorker.Measurement m,long now,HeightBridge.Estimate estimate){
         long time=m.next().time();
         var key=m.local().key();
         var source=key.reference().frame();
@@ -124,8 +138,16 @@ final class TrackingLoop {
         double dt=(time-window.image().time())*1e-9;
         // Fit relative to the measured key. Gate motion against the
         // immediately preceding image, not the age of that key.
+        // A noisy or steep change should survive only when the independent
+        // acceleration prediction agrees in sign and position. Never waive
+        // the horizontal gate, or grant obstacle evidence to a weak fit.
+        double dy=local.height()-window.pose().height();
+        inertialSupport=estimate!=null&&fit.inliers()>=9&&fit.inliers()>=.78*fit.matches()
+            &&fit.residual()<=.017&&estimate.speed()*dy>0&&Math.abs(dy)>.02
+            &&Math.abs(local.height()-estimate.height())<.025+.20*dt
+            &&local.horizontal().distance(window.pose().horizontal())<.025+.95*dt;
         if(local.horizontal().distance(window.pose().horizontal())>.045+2.25*dt
-                ||Math.abs(local.height()-window.pose().height())>.035+1.15*dt)return null;
+                ||Math.abs(dy)>.035+(inertialSupport?1.65:1.15)*dt)return null;
         var probe=m.probe();
         if(probe!=null&&probe.fit()!=null&&LocalWindow.strong(fit)){
             var original=probe.key().reference().frame();
@@ -143,7 +165,7 @@ final class TrackingLoop {
             if(LocalWindow.strong(restored))memory.update(probe,target,time);
         }
         return worker.acceptLocal(m,local,fit,solved->fusion.observe(solved,m.next().steps(),
-            time,now,fit.inliers(),fit.residual()),obstacles)?local:null;
+            time,now,fit.inliers(),fit.residual(),inertialSupport),obstacles)?local:null;
     }
     String cause(){return cause;}
     Vec2 owner(LivePoseFusion.Pose camera,int steps,long now){

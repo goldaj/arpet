@@ -140,16 +140,16 @@ public final class LiteActivity extends Activity {
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);bottom.setClickable(true);
-        heightLabel=label("Hauteur estimée : 1,25 m",13);bottom.addView(heightLabel);
+        heightLabel=label("Hauteur de départ · 1,25 m",13);bottom.addView(heightLabel);
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(controls);
         SeekBar height=new SeekBar(this);height.setMax(24);height.setProgress(12);
         controls.addView(height,new LinearLayout.LayoutParams(0,dp(44),1));
-        height.setContentDescription("Hauteur du téléphone au-dessus du sol");
+        height.setContentDescription("Hauteur initiale de l’objectif au-dessus du sol. Modifier ce réglage efface les vues mémorisées.");
         height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             private boolean dragging;
             @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
                 if(user&&!dragging){double adjusted=.65+.05*progress;surface.queueEvent(()->renderer.cameraHeight(adjusted));}
-                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur estimée : %.2f m",metres));
+                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur de départ · %.2f m",metres));
             }
             @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
             @Override public void onStopTrackingTouch(SeekBar s){dragging=false;double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}

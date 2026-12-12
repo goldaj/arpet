@@ -215,6 +215,9 @@ class Mode:
                 name == "simulation.control" and d.get("action") in ("preview", "reset", "overview")):
             self.previous = None
         elif name == "lite.world":
+            self.add("Sol, distance horizontale (m)", d.get("distanceM"))
+            self.add("Distance objectif-centre (m)", d.get("lensToCentreM"))
+            self.add("Diamètre projeté de 48 cm (px)", d.get("nominalDiameterPx"))
             for key, label in (("cameraDeltaM", "caméra"), ("anchorDeltaM", "compagnon")):
                 self.add("Fixe, écart "+label+" (cm)", d.get(key), 100)
             if finite(d.get("yawDeltaDeg")):
@@ -243,6 +246,13 @@ class Mode:
                 self.states["candidates sans confirmation"] += 1
         elif name == "lite.analysis":
             self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
+            if d.get("bridge"):
+                self.states["relais verticaux"] += 1
+                self.add("Écart vertical depuis la dernière pose (cm)", d.get("bridgeDisplacementM"), 100)
+                self.add("Vitesse verticale estimée (m/s)", d.get("bridgeSpeedMps"))
+                self.add("Référence de gravité (m/s²)", d.get("gravityMs2"))
+            if d.get("inertialSupport") and d.get("accepted"):
+                self.states["variations confirmées par inertie"] += 1
             if d.get("revisited"):
                 self.states["retours confirmés"] += 1
                 delta = d.get("correction")
