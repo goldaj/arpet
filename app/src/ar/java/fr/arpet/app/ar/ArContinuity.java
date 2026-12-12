@@ -26,6 +26,7 @@ final class ArContinuity {
         return broken || nowMs - interruptedSince >= 4_000;
     }
     boolean broken() { return broken; }
+    Vec2 lastOwner() { return owner; }
 
     boolean repeated(long stamp) { return stamp <= previous; }
 

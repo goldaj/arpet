@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Résume localement un journal AR Pet sans afficher de positions ni d’identifiants.
+
+python tools/read-session.py journal.jsonl.gz
+python tools/read-session.py journal.jsonl.gz --video 1 --at 12.5 --window 1
+python tools/read-session.py journal.jsonl.gz --at 12.5 --svg reperes.svg
+
+Les temps vidéo sont des repères du journal, pas les horodatages du fichier MP4.
+Les déplacements sont ceux du rendu. Ils ne mesurent pas la dérive physique.
+"""
+import argparse
+from array import array
+from collections import Counter, defaultdict
+import gzip
+import json
+import math
+from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
+import zlib
+
+
+def events(path, warnings):
+    """GzipFile enchaîne les membres. Garder les lignes lues avant une coupure."""
+    try:
+        with gzip.open(path, "rb") as stream:
+            for line in stream:
+                try:
+                    row = json.loads(line)
+                    if (not isinstance(row, dict) or not isinstance(row.get("data"), dict)
+                            or not isinstance(row.get("event"), str)
+                            or not all(isinstance(row.get(k), int) for k in ("elapsedMs", "seq", "dropped"))
+                            or (row["event"].endswith(".frame") and not isinstance(row.get("frame"), int))):
+                        raise ValueError
+                    yield row
+                except ValueError:
+                    warnings["lignes illisibles"] += 1
+    except (EOFError, gzip.BadGzipFile, zlib.error):
+        warnings["gzip tronqué ou endommagé"] += 1
+
+
+def counts(counter):
+    return ", ".join(f"{key} ×{n}" for key, n in counter.most_common()) or "aucun"
+
+
+def finite(x):
+    return isinstance(x, (int, float)) and math.isfinite(x)
+
+
+def vector(v, n):
+    return isinstance(v, list) and len(v) == n and all(map(finite, v))
+
+
+def clock(t):
+    return f"{t:+.3f} s"
+
+
+def layers(data):
+    """Valide les groupes de Guides.end sans tronquer les segments hors champ."""
+    spec, uv = data.get("layers"), data.get("uv1e4")
+    if not isinstance(spec, str) or not isinstance(uv, list) or not isinstance(data.get("visible"), bool):
+        return None
+    if not all(type(data.get(k)) is int and data[k] > 0 for k in ("width", "height")):
+        return None
+    result = []
+    total = 0
+    for token in spec.split():
+        if not re.fullmatch(r"[\w.-]+/[LP]/[0-9a-fA-F]{1,8}/[0-9]{1,10}", token):
+            return None
+        name, kind, color, count = token.split("/")
+        count = int(count)
+        if not count or (kind == "L" and count % 2):
+            return None
+        result.append((name, kind, int(color, 16), count))
+        total += count
+    if total * 2 != len(uv) or not all(type(x) is int for x in uv):
+        return None
+    return result
+
+
+def export_svg(path, data, groups):
+    w, h = data["width"], data["height"]
+    scale = max(1, min(w, h)/540)
+    root = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", width=str(w), height=str(h),
+                      viewBox=f"0 0 {w} {h}", overflow="hidden")
+    ET.SubElement(root, "rect", width="100%", height="100%", fill="#0c1521", opacity=".9")
+    uv = iter(data["uv1e4"])
+    for name, kind, argb, count in groups:
+        rgb = f"#{argb & 0xffffff:06x}"
+        group = ET.SubElement(root, "g", {"data-layer": name})
+        ET.SubElement(group, "title").text = name
+        # GL_LINES consomme des paires disjointes. GL_POINTS dessine des carrés.
+        if kind == "L":
+            group.set("stroke", rgb)
+            group.set("stroke-opacity", f"{(argb >> 24)/255:.4f}")
+            group.set("stroke-width", f"{1.6*scale:g}")
+            for _ in range(count//2):
+                ET.SubElement(group, "line", x1=str(next(uv)*w/10000), y1=str(next(uv)*h/10000),
+                              x2=str(next(uv)*w/10000), y2=str(next(uv)*h/10000))
+        else:
+            group.set("fill", rgb)
+            group.set("fill-opacity", f"{(argb >> 24)/255:.4f}")
+            side = 5.5*scale
+            for _ in range(count):
+                ET.SubElement(group, "rect", x=f"{next(uv)*w/10000-side/2:.4f}",
+                              y=f"{next(uv)*h/10000-side/2:.4f}", width=f"{side:g}", height=f"{side:g}")
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+class Mode:
+    def __init__(self, mode):
+        self.mode = mode
+        self.events = Counter()
+        self.states = Counter()
+        self.causes = Counter()
+        self.geometry = Counter()
+        self.metrics = defaultdict(lambda: array("d"))
+        self.peaks = {}
+        self.draw = self.previous = None
+        self.periods = defaultdict(list)
+        self.t = 0
+
+    def add(self, label, value, scale=1):
+        if finite(value):
+            v = value * scale
+            self.metrics[label].append(v)
+            if label not in self.peaks or v > self.peaks[label][0]:
+                self.peaks[label] = v, self.t
+
+    def compare(self, prev, draw, size):
+        # Le point au sol reste indépendant de la respiration et du bond.
+        for key, name in (("cameraWorldM", "caméra"), ("groundWorldM", "compagnon")):
+            a, b = prev.get(key), draw.get(key)
+            if vector(a, 3) and vector(b, 3):
+                self.add(f"Déplacement {name} XZ (cm)", math.hypot(a[0]-b[0], a[2]-b[2]), 100)
+                if key == "cameraWorldM":
+                    self.add("Écart de hauteur caméra (cm)", abs(a[1]-b[1]), 100)
+        a, b = prev.get("groundUvDepthM"), draw.get("groundUvDepthM")
+        if vector(a, 3) and vector(b, 3) and min(a[2], b[2]) > 0 and all(size):
+            self.add("Déplacement appui projeté (px)", math.hypot((a[0]-b[0])*size[0], (a[1]-b[1])*size[1]))
+        a, b = prev.get("view"), draw.get("view")
+        if vector(a, 16) and vector(b, 16):
+            # ||R1 - R2||² = 8 sin²(angle/2), translation exclue.
+            diff = sum((a[i]-b[i])**2 for i in (0, 1, 2, 4, 5, 6, 8, 9, 10))
+            self.add("Rotation caméra (°)", math.degrees(2*math.asin(min(1, math.sqrt(diff/8)))))
+
+    def frame(self, number, d):
+        lite = self.mode == "lite"
+        size = (d.get("width"), d.get("height")) if lite else (d.get("widthPx"), d.get("heightPx"))
+        draw = self.draw[1] if self.draw and self.draw[0] == number else None
+        self.draw = None
+        group = (d.get("stream"), d.get("session"), size, d.get("free"), d.get("preview"))
+        consecutive = self.previous and self.previous[0]+1 == number and group == self.previous[1]
+        if consecutive:
+            self.add("Intervalle des rendus (ms)", self.t-self.previous[2], 1000)
+            if draw and self.previous[3]:
+                self.compare(self.previous[3], draw, size)
+        for key in ("moving", "proximityHidden", "suspended", "repeated"):
+            if d.get(key):
+                self.states[key] += 1
+        if lite:
+            self.states["libre" if d.get("free") else "fixe"] += 1
+            if d.get("visual") is False:
+                self.states["vision désactivée"] += 1
+            lost = d.get("active") and d.get("visual") and (not d.get("fresh") or d.get("suspended"))
+        else:
+            lost = self.mode == "ar" and d.get("outcome") not in ("drawn", "proximity", "inactive")
+        flags = {"sans suivi": lost, "bloqué": d.get("blocked")}
+        for label, active in flags.items():
+            if active:
+                self.states[label] += 1
+                if not consecutive or not self.previous[4][label]:
+                    self.periods[label].append([self.t, self.t])
+                self.periods[label][-1][1] = self.t
+        self.previous = number, group, self.t, draw, flags
+        for key in ("outcome", "trackingFailure", "cause", "error"):
+            self.reason(d.get(key))
+        self.add("Rendu complet (ms)", d.get("drawNs" if lite else "totalNs"), 1e-6)
+        for key, label in (("updateNs", "Mise à jour AR"), ("floorNs", "Sol"), ("backgroundNs", "Fond"),
+                           ("tickNs", "Moteur"), ("worldNs", "Simulation"), ("stageNs", "Scène")):
+            if d.get(key):
+                self.add(label+" (ms)", d[key], 1e-6)
+
+    def reason(self, value):
+        # Ne jamais reprendre les statuts libres, les chemins ou le contenu brut.
+        if isinstance(value, str) and re.fullmatch(r"[a-zA-ZÀ-ÿ_ ]{1,48}", value):
+            self.causes[value] += 1
+
+    def observe(self, row, t, groups):
+        self.t = t
+        name, d = row["event"], row["data"]
+        if re.fullmatch(r"[a-z]+\.[a-zA-Z]+", name):
+            self.events[name.split(".")[1] if name != "pet.draw" else name] += 1
+        if name in ("geometry.error", self.mode+".guides.error"):
+            self.geometry["erreurs de dessin"] += 1
+        elif name == "geometry":
+            self.events[name] += 1
+            if groups is None:
+                self.geometry["invalide"] += 1
+            elif not groups:
+                self.geometry["vide"] += 1
+            else:
+                self.geometry["affichée" if d["visible"] else "masquée"] += 1
+                for _, kind, _, n in groups:
+                    self.geometry["segments" if kind == "L" else "points"] += n//2 if kind == "L" else n
+        elif name == "pet.draw":
+            self.draw = row.get("frame"), d
+            self.add("Dessin compagnon (ms)", d.get("drawNs"), 1e-6)
+        elif name == self.mode+".frame":
+            self.frame(row["frame"], d)
+        elif name in ("lite.anchor", "lite.reset", "lite.stream", "lite.movement") or (
+                name == "simulation.control" and d.get("action") in ("preview", "reset", "overview")):
+            self.previous = None
+        elif name == "lite.world":
+            for key, label in (("cameraDeltaM", "caméra"), ("anchorDeltaM", "compagnon")):
+                self.add("Fixe, écart "+label+" (cm)", d.get(key), 100)
+            if finite(d.get("yawDeltaDeg")):
+                self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
+            if finite(d.get("headingDeltaRad")):
+                self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
+        elif name == "lite.image":
+            self.states["images distinctes" if d.get("distinct") else "images répétées"] += 1
+            if not d.get("recent"):
+                self.states["images périmées"] += 1
+            self.add("Âge image (ms)", d.get("ageNs"), 1e-6)
+        elif name == "lite.optics":
+            self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
+        elif name == "lite.pose":
+            self.states["poses alignées" if d.get("aligned") else "poses de repli"] += 1
+            if finite(d.get("sensorNs")) and finite(d.get("captureNs")):
+                self.add("Écart capteur/image (ms)", abs(d["sensorNs"]-d["captureNs"]), 1e-6)
+        elif name == "lite.analysis":
+            self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
+            self.add("Points cohérents", d.get("inliers"))
+            self.add("Résidu visuel (cm)", d.get("residualM"), 100)
+            for key, label in (("latencyNs", "Latence"), ("searchNs", "Recherche"), ("flowNs", "Flux optique")):
+                self.add(label+" (ms)", d.get(key), 1e-6)
+        elif name == "lite.read":
+            self.add("Lecture GL (ms)", d.get("durationNs"), 1e-6)
+        elif name == "lite.step":
+            self.states["pas acceptés" if d.get("accepted") else "pas ignorés"] += 1
+
+    def report(self, origin):
+        print(f"\n{self.mode.upper()} · {counts(self.events)}")
+        print("  Géométrie ·", counts(self.geometry) if self.geometry else "aucun tracé enregistré")
+        print("  États ·", counts(self.states))
+        print("  Résultats et causes par rendu ·", counts(self.causes))
+        for label, periods in self.periods.items():
+            longest = sorted(periods, key=lambda x: x[1]-x[0], reverse=True)[:3]
+            print(f"  {label.capitalize()} · {len(periods)} période(s) ·",
+                  ", ".join(clock(a-origin) if a == b else f"{clock(a-origin)} à {clock(b-origin)}"
+                            for a, b in longest))
+        if self.metrics:
+            print(f"  {'Mesure':32} {'n':>7} {'p50':>9} {'p95':>9} {'max':>9}   instant du max")
+        for label, series in self.metrics.items():
+            values = sorted(series)
+            n = len(values)
+            top, t = self.peaks[label]
+            print(f"  {label:32} {n:7} {values[(n-1)//2]:9.3f} {values[math.ceil(.95*n)-1]:9.3f}"
+                  f" {top:9.3f}   {clock(t-origin)}")
+
+
+def analyse(args, parser):
+    warnings = Counter()
+    videos = []
+    modes = {name: Mode(name) for name in ("lite", "ar", "simulation")}
+    seq = gaps = dropped = count = 0
+    start = end = start_ns = None
+    complete = False
+    nearest = None
+
+    def observe(row, origin=0):
+        nonlocal nearest
+        t = row["elapsedMs"]/1000
+        if start_ns is not None and "frameNs" in row:
+            t = (row["frameNs"]-start_ns)*1e-9
+        distance = 0 if args.at is None else abs(t-origin-args.at)
+        key = row.get("mode", row["event"].split(".")[0])
+        groups = None
+        if row["event"] == "geometry" and key in modes:
+            groups = layers(row["data"])
+            # La fenêtre filtre le bilan. L’export recherche le tracé le plus
+            # proche dans tout le journal, même lorsque l’affichage était coupé.
+            if args.svg and groups and (nearest is None or distance < nearest[0]):
+                nearest = distance, key, t, row["data"], groups
+        if distance > args.window + 1e-9:
+            return
+        if row["event"] == "app.pause":
+            for mode in modes.values():
+                mode.previous = None
+        if key in modes:
+            modes[key].observe(row, t, groups)
+
+    for row in events(args.path, warnings):
+        count += 1
+        if row["seq"] <= seq:
+            warnings["séquences en double ou en recul"] += 1
+        gaps += max(0, row["seq"]-seq-1)
+        seq = max(seq, row["seq"])
+        dropped = max(dropped, row["dropped"])
+        end = row["elapsedMs"]/1000
+        if start is None:
+            start = end
+        name, d = row["event"], row["data"]
+        if name == "session.start":
+            start_ns = d.get("startNs")
+        elif name == "video.start":
+            videos.append({"start": d.get("startMs", row["elapsedMs"])/1000, "cuts": 0, "id": d.get("file")})
+        elif name in ("video.detached", "video.stop", "video.result") and videos:
+            # La finalisation asynchrone peut arriver après le début du clip suivant.
+            video = next((v for v in reversed(videos) if not d.get("file") or v["id"] == d["file"]), None)
+            if video is not None:
+                if name == "video.detached":
+                    video["cuts"] += 1
+                elif name == "video.stop":
+                    video["stop"] = d.get("stopMs", row["elapsedMs"])/1000
+                else:
+                    video["saved"] = d.get("saved")
+        elif name == "session.end":
+            complete = True
+        if args.at is None:
+            observe(row)
+    if not count:
+        parser.error("Aucun événement lisible dans ce journal.")
+    if not complete:
+        warnings["session.end absent"] += 1
+    print(f"Session · {start:.3f} à {end:.3f} s · {count} événements · seq max {seq} · "
+          f"trous de seq {gaps} · dropped {dropped} (compteurs non cumulables)")
+    if warnings:
+        print("Lecture partielle ou anomalies ·", counts(warnings))
+    for i, video in enumerate(videos, 1):
+        stop = f"{video['stop']:.3f} s" if "stop" in video else "fin inconnue"
+        saved = "sauvegarde inconnue" if "saved" not in video else "enregistrée" if video["saved"] else "échec"
+        print(f"Vidéo {i} · {video['start']:.3f} s à {stop} · {saved} · {video['cuts']} coupure(s)")
+    selected = args.video if args.video is not None else int(bool(videos))
+    if not 0 <= selected <= len(videos):
+        parser.error("Vidéo absente du journal.")
+    origin = videos[selected-1]["start"] if selected else 0
+    print("Origine des temps ·", f"video.start {selected}" if selected else "début de session")
+    print("Déplacements entre rendus consécutifs, écarts Fixe depuis le verrouillage ou le placement.")
+    print("Durées des appels, attente comprise. Temps GPU non mesuré. Trois périodes les plus longues affichées.")
+    if args.at is not None:
+        print(f"Fenêtre · {clock(args.at)} ± {args.window:g} s")
+        # La fenêtre peut commencer avant video.start. Relire sans conserver le flux brut.
+        for row in events(args.path, Counter()):
+            observe(row, origin)
+    if not any(m.events for m in modes.values()):
+        print("Aucun événement de rendu dans cette plage.")
+    for mode in modes.values():
+        if mode.events:
+            mode.report(origin)
+    if args.svg:
+        if nearest is None:
+            parser.error("Aucun tracé exploitable dans ce journal.")
+        distance, key, t, data, groups = nearest
+        if args.svg.exists() and args.svg.samefile(args.path):
+            parser.error("Choisir un fichier SVG distinct du journal.")
+        try:
+            export_svg(args.svg, data, groups)
+        except OSError:
+            parser.error("Impossible d’écrire le SVG.")
+        state = "affichée" if data["visible"] else "masquée"
+        unit = "groupe" if len(groups) == 1 else "groupes"
+        print(f"\nSVG · {key.upper()} · {clock(t-origin)} · géométrie {state} en session · {len(groups)} {unit}")
+        if distance > args.window + 1e-9:
+            print("Le tracé le plus proche est hors de la fenêtre du bilan.")
+
+
+if __name__ == "__main__":
+    # Les redirections PowerShell peuvent hériter d’une page de codes locale.
+    for output in (sys.stdout, sys.stderr):
+        if not output.isatty():
+            output.reconfigure(encoding="utf-8")
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    cli.add_argument("path", metavar="JOURNAL.jsonl.gz")
+    cli.add_argument("--video", type=int, help="origine des temps, première vidéo par défaut, 0 pour la session")
+    cli.add_argument("--at", type=float, help="instant en secondes depuis l’origine choisie")
+    cli.add_argument("--window", type=float, default=1, help="secondes de chaque côté de --at (1 par défaut)")
+    cli.add_argument("--svg", type=Path, metavar="CHEMIN.svg",
+                     help="exporter le tracé le plus proche de --at, ou le premier tracé disponible")
+    options = cli.parse_args()
+    if not finite(options.window) or options.window < 0 or (options.at is not None and not finite(options.at)):
+        cli.error("Fenêtre ou instant invalide.")
+    try:
+        analyse(options, cli)
+    except OSError:
+        cli.error("Impossible de lire ce fichier local.")

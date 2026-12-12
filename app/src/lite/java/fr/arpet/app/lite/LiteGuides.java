@@ -1,0 +1,101 @@
+package fr.arpet.app.lite;
+
+import android.opengl.Matrix;
+import fr.arpet.app.SessionLog;
+import fr.arpet.app.render.Guides;
+import fr.arpet.core.PetController;
+import fr.arpet.core.Vec2;
+
+/** Latest optical observation plus the current projected world. Chains are
+ * keyed by the analysis image, not by the render that first receives them. */
+final class LiteGuides {
+    private static final int CYAN=0xE05DDCFF,RED=0xF5FF6356,GREEN=0xFF42FD96;
+    private final Guides g=new Guides();
+    private final float[] vp=new float[16];
+    private MatchTrace trace;
+    private int stream;
+    private long time;
+    private float[] flow;
+    private float w,h;
+    private boolean accepted;
+    void clear(){trace=null;flow=null;}
+    void track(VisualWorker.Measurement m,int stream,boolean accepted){
+        var next=m.next();
+        w=next.width();h=next.height();time=next.time();
+        this.stream=stream;this.accepted=accepted;trace=m.trace();
+        var rays=m.result().rays();
+        flow=new float[rays.size()*5];int n=0;
+        for(var ray:rays){
+            var p=GroundFlow.project(next,ray.currentGround());
+            if(p==null)continue;
+            flow[n++]=ray.x();flow[n++]=ray.y();
+            flow[n++]=(float)p.x();flow[n++]=(float)p.y();flow[n++]=(float)ray.cost();
+        }
+        if(n<flow.length)flow=java.util.Arrays.copyOf(flow,n);
+        SessionLog.event("lite.matches","stream",stream,"captureNs",time,"width",w,"height",h,
+            "referenceNs",trace.referenceTime(),"targetNs",trace.frameTime(),"attempts",trace.attempts(),
+            "searched",trace.searched(),"selected",trace.selected(),"predictions",trace.predictions(),
+            "accepted",trace.accepted(),"rejected",trace.rejected(),"residualM",trace.residual(),
+            "fusionAccepted",accepted,"flowReferenceNs",m.old()==null?null:m.old().time(),"flowXYXYCost",flow);
+    }
+    private float u(float x){return (x+.5f)/w;}
+    private float v(float y){return 1-(y+.5f)/h;}
+    private void points(String layer,int color,float[] xy){
+        for(int i=0;i<xy.length;i+=2)g.point(layer,color,u(xy[i]),v(xy[i+1]));
+    }
+    private void pairs(String name,int color,float[] a,int step,boolean mark){
+        for(int i=0;i<a.length;i+=step){
+            float x=u(a[i+2]),y=v(a[i+3]);
+            g.line(name,color,u(a[i]),v(a[i+1]),x,y);
+            if(mark)g.point(name,color,x,y);
+            if(color==RED){
+                g.line("reject.cross",color,x-.005f,y-.005f*w/h,x+.005f,y+.005f*w/h);
+                g.line("reject.cross",color,x-.005f,y+.005f*w/h,x+.005f,y-.005f*w/h);
+            }
+        }
+    }
+    void draw(boolean visible,int width,int height,float[] projection,float[] view,
+              PetController.Snapshot pet,Vec2 owner,Vec2 hit,TrackingLoop tracking,
+              long now,int currentStream,boolean vision){
+        g.begin(visible,width,height);
+        Matrix.multiplyMM(vp,0,projection,0,view,0);
+        // Flat local metric grid at 25 cm intervals. Assumption, not a detected plane.
+        Vec2 p=pet.position()!=null?pet.position():hit;
+        if(p!=null){
+            float x=(float)p.x(),z=(float)p.z();
+            for(int i=-4;i<=4;i++){
+                float d=i*.25f;
+                g.world("floor.x",0x745CCFFF,vp,x-1,0,z+d,x+1,0,z+d);
+                g.world("floor.z",0x745CCFFF,vp,x+d,0,z-1,x+d,0,z+1);
+            }
+        }
+        if(hit!=null){
+            g.line("centre",CYAN,.48f,.5f,.52f,.5f);
+            float dy=.02f*width/height;
+            g.line("centre",CYAN,.5f,.5f-dy,.5f,.5f+dy);
+            if(p!=null)g.world("target",CYAN,vp,(float)p.x(),0,(float)p.z(),(float)hit.x(),0,(float)hit.z());
+        }
+        boolean fresh=vision&&trace!=null&&stream==currentStream&&now>=time&&now-time<=LivePoseFusion.MAX_LATENCY;
+        if(fresh){
+            points("candidates",0xB4FFFFFF,trace.searched());
+            if(trace.attempts()==0)points("selected",CYAN,trace.selected());
+            pairs("flow",0xC6C39CFF,flow,5,false);
+            pairs("predicted",CYAN,trace.predictions(),4,false);
+            pairs("rejected",RED,trace.rejected(),4,true);
+            pairs("fit",accepted?GREEN:RED,trace.accepted(),4,true);
+        }
+        float[] obstacles=tracking.obstacles.measurements(now);
+        for(int i=0;i<obstacles.length;i+=5){
+            float x=obstacles[i],z=obstacles[i+1],y=obstacles[i+2];
+            boolean confirmed=obstacles[i+3]>=2;
+            int color=confirmed?0xFFFF65CA:0xBEFFA2E2;
+            g.world("obstacle.height",color,vp,x,0,z,x,y,z);
+            g.ring(confirmed?"obstacle.clearance":"obstacle.candidate",color,vp,x,0,z,
+                confirmed?(float)ObstacleMemory.clearance():.045f);
+        }
+        g.pet(vp,pet,owner);
+        SessionLog.event("lite.construction","captureNs",fresh?time:null,"stream",currentStream,
+            "obstaclesXZHeightHitsAge",obstacles,"clearanceM",ObstacleMemory.clearance(),"gridM",.25);
+        g.end();
+    }
+}

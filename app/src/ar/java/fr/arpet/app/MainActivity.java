@@ -66,7 +66,13 @@ public final class MainActivity extends Activity {
         android.widget.Button menu=new android.widget.Button(this);menu.setText("Menu");menu.setAllCaps(false);
         FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START);
         root.addView(menu,menuParams);menu.setOnClickListener(v->finish());
+        android.widget.ToggleButton traces=new android.widget.ToggleButton(this);
+        traces.setTextOff("Tracés");traces.setTextOn("Tracés ✓");traces.setText("Tracés");
+        traces.setAllCaps(false);traces.setTextSize(13);
+        traces.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.guides(checked)));
+        root.addView(traces,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         setContentView(root);
+        ScreenRecording.attach(this, root);
         show("Initialisation de la réalité augmentée…");
         status.setOnClickListener(v -> {
             if (!foreground || (running && !lastStatus.startsWith("Suivi interrompu"))) return;
@@ -114,6 +120,7 @@ public final class MainActivity extends Activity {
         try {
             if (session==null) {
                 ArCoreApk.Availability a=ArCoreApk.getInstance().checkAvailability(this);
+                SessionLog.event("ar.availability","state",a);
                 if (a.isTransient() && availabilityChecks++ < 20) {
                     show("Vérification de la compatibilité ARCore…");
                     int g=generation;
@@ -128,7 +135,7 @@ public final class MainActivity extends Activity {
                 }
                 if (ArCoreApk.getInstance().requestInstall(this,!installRequested)
                         ==ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
-                    installRequested=true; return;
+                    SessionLog.event("ar.install");installRequested=true; return;
                 }
                 session=new Session(this);
                 Config config=new Config(session);
@@ -139,7 +146,7 @@ public final class MainActivity extends Activity {
                 session.configure(config);
                 renderer.attach(session);
             }
-            session.resume();
+            session.resume();SessionLog.event("ar.resume");
             running=true;
             show("Orientez doucement le téléphone vers un sol éclairé.");
             renderer.begin();
@@ -147,12 +154,14 @@ public final class MainActivity extends Activity {
             surface.onResume();
             location.start();
         } catch (UnavailableException | CameraNotAvailableException | RuntimeException e) {
+            SessionLog.event("ar.error","type",e.getClass().getSimpleName());
             stopSession(); disposeSession();
             show("Réalité augmentée indisponible. Touchez pour réessayer.");
         }
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        SessionLog.event("ar.permission","code",code,"result",results);
         if(code==CAMERA_REQUEST){
             cameraBlocked=results.length>0 && !granted(Manifest.permission.CAMERA)
                     && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);

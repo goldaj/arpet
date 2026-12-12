@@ -14,6 +14,10 @@ final class TrackingLoop {
     TrackingStats stats=new TrackingStats();
     private LivePoseFusion.Pose atCapture;
     private long capture=-1;
+    private GroundFlow.Frame lastImage;
+    private AnchoredPose.Pose lastPose;
+    boolean relative,accepted;
+    private void clearPair(){atCapture=null;capture=-1;lastImage=null;lastPose=null;relative=accepted=false;}
     long referenceId=-1;
     private String cause="initialisation";
 
@@ -23,10 +27,10 @@ final class TrackingLoop {
     }
     void restart(String reason){
         timing.reset();fusion.restartStream();worker.breakPair();obstacles.clear();
-        atCapture=null;capture=-1;stats=new TrackingStats();cause=reason;
+        clearPair();stats=new TrackingStats();cause=reason;
     }
     void interrupt(String reason){
-        worker.breakPair();atCapture=null;capture=-1;
+        worker.breakPair();clearPair();
         fusion.loseVision();obstacles.clear();cause=reason;
     }
     void calibrate(double height){
@@ -36,19 +40,22 @@ final class TrackingLoop {
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         atCapture=current;capture=frame.time();
-        worker.offer(frame);
+        worker.offer(frame,lastImage);
     }
-    void poll(long now){
+    VisualWorker.Measurement poll(long now){
         VisualWorker.Measurement m=worker.poll();
-        if(m==null)return;
+        if(m==null)return null;
         long time=m.next().time();
-        if(atCapture==null||time!=capture)return;
-        boolean accepted=false;
+        if(atCapture==null||time!=capture)return null;
+        accepted=false;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
             boolean registered=worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
                 solved->fusion.observe(solved,m.next().steps(),time,now,m.anchor().fit().inliers(),
                     m.anchor().fit().residual()));
+            AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
             if(registered){
+                relative=false;
+                base=references.observationPose();
                 referenceId=m.anchor().referenceId();
                 if(m.anchor().seed()){
                     cause="origine acquise";
@@ -56,10 +63,26 @@ final class TrackingLoop {
                     accepted=true;cause="visuel";
                     worker.observeObstacles(m,obstacles);
                 }
-            }else cause="repères faibles";
-        }else cause="analyse tardive";
+            }else if(m.relative()!=null&&lastPose!=null){
+                var fit=m.relative();
+                double scale=lastPose.height()/m.next().heightMetres();
+                Vec2 delta=fit.translation().times(scale);
+                var local=new AnchoredPose.Pose(lastPose.horizontal().plus(delta),lastPose.height()*fit.heightRatio());
+                double dt=(time-lastImage.time())*1e-9;
+                // Even a well-correlated repeated pattern must not cause a jump.
+                accepted=delta.length()<=.045+2.25*dt&&Math.abs(local.height()-lastPose.height())<=.035+1.15*dt
+                    &&fusion.observe(local,m.next().steps(),time,now,fit.inliers(),fit.residual());
+                if(accepted){
+                    base=local;relative=true;cause="paire locale";
+                }else cause="paire écartée";
+            }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
+            // Keep at most one transient pair, based on the pose of that image,
+            // never on the position of the companion or the next display time.
+            lastImage=m.next();lastPose=base;
+        }else{lastImage=null;lastPose=null;cause="analyse tardive";}
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
         capture=-1;atCapture=null;
+        return m;
     }
     String cause(){return cause;}
     Vec2 owner(LivePoseFusion.Pose camera,int steps,long now){

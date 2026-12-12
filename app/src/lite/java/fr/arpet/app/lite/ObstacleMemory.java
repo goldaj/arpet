@@ -50,6 +50,16 @@ final class ObstacleMemory implements Ground {
             }
         }
     }
+    /** Snapshot of ephemeral local hypotheses, packed x, z, height, hits, age in seconds. */
+    float[] measurements(long now){
+        float[] data=new float[tracks.size()*5];int n=0;
+        for(var t:tracks){
+            data[n++]=(float)t.point.x();data[n++]=(float)t.point.z();data[n++]=(float)t.height;
+            data[n++]=t.hits;data[n++]=(now-t.lastSeen)*1e-9f;
+        }
+        return data;
+    }
+    static double clearance(){return CLEARANCE;}
     int confirmed(){int n=0;for(Track t:tracks)if(t.confirmed())n++;return n;}
     int pending(){return tracks.size()-confirmed();}
     @Override public boolean supports(Vec2 p){return true;} // assumed floor, no semantic detection

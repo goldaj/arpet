@@ -48,9 +48,14 @@ public final class SimulationActivity extends Activity {
             return insets;
         });
         LinearLayout header=row(root);
-        TextView title=label("AR Pet · simulation",19);
+        TextView title=label("AR Pet · simulation",16);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);header.addView(menu);
+        android.widget.ToggleButton traces=new android.widget.ToggleButton(this);
+        traces.setTextOff("Tracés");traces.setTextOn("Tracés ✓");traces.setText("Tracés");
+        traces.setAllCaps(false);traces.setTextSize(13);traces.setMinWidth(dp(68));header.addView(traces);
+        traces.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.guides(checked)));
+        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);menu.setMinWidth(dp(52));header.addView(menu);
+        fr.arpet.app.ScreenRecording.attach(this, header);
         menu.setOnClickListener(v->finish());
         TextView hint=label("Test sans ARCore · glissez sur la scène pour tourner",12);
         hint.setPadding(dp(12),0,dp(12),dp(5));root.addView(hint);

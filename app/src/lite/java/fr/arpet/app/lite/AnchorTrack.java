@@ -84,6 +84,10 @@ final class AnchorTrack {
         for(var feature:candidate.features())geometry.add(new LocalGroundAnchor.Pair(feature.ground(),feature.ground()));
         return LocalGroundAnchor.fit(geometry)==null?null:new Key(++nextId,candidate);
     }
+    int features(){return active==null?0:active.reference.features().size();}
+    boolean enhanced(){return active!=null&&active.reference.enhanced();}
+    long activeTime(){return active==null?-1:active.reference.frame().time();}
+    float[] activeView(){return active==null?null:active.reference.frame().view();}
     List<Long> ids(){List<Long> ids=new ArrayList<>();for(Key key:keys)ids.add(key.id);return ids;}
     long renew(GroundFlow.Frame frame){
         Key candidate=make(frame);if(candidate==null)return -1;

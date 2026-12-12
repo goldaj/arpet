@@ -1,0 +1,221 @@
+package fr.arpet.app;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Point;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.MediaRecorder;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.widget.Toast;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** A single user-authorized projection, never restarted. Projection state belongs
+ * to the main looper. Disk access and encoder setup/finalization are serialized. */
+public final class ScreenRecordingService extends Service {
+    private static final String CHANNEL="arpet_video", STOP="fr.arpet.app.STOP_VIDEO";
+    private static final int NOTICE=23;
+    private static ScreenRecordingService current;
+
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final Runnable timeout=()->finish("focus_lost");
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private ScreenVideo video;
+    private boolean started,ending,detached,contentVisible=true;
+    private long startMs=-1;
+
+    private final MediaProjection.Callback callback=new MediaProjection.Callback(){
+        @Override public void onStop(){finish("system");}
+        @Override public void onCapturedContentVisibilityChanged(boolean visible){
+            // Android 14+ can project a single task. Do not record a task
+            // hidden behind the selected AR Pet screen.
+            contentVisible=visible;
+            setVisible(ScreenRecording.foreground());
+        }
+    };
+
+    @SuppressWarnings("deprecation")
+    static void launch(Activity activity,Intent grant){
+        Point size=new Point();
+        if(Build.VERSION.SDK_INT>=30){
+            Rect bounds=activity.getWindowManager().getMaximumWindowMetrics().getBounds();
+            size.set(bounds.width(),bounds.height());
+        }else activity.getWindowManager().getDefaultDisplay().getRealSize(size);
+        activity.startForegroundService(new Intent(activity,ScreenRecordingService.class)
+            .putExtra("grant",grant).putExtra("width",size.x).putExtra("height",size.y)
+            .putExtra("dpi",activity.getResources().getConfiguration().densityDpi));
+    }
+    static boolean recording(){return current!=null&&current.started&&!current.ending;}
+    static boolean busy(){return current!=null&&!recording();}
+    static void stopRecording(String reason){if(current!=null)current.finish(reason);}
+    static void visibility(boolean visible){if(current!=null)current.setVisible(visible);}
+
+    private Notification notification(){
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        NotificationChannel channel=new NotificationChannel(CHANNEL,"Vidéo de test",NotificationManager.IMPORTANCE_LOW);
+        channel.setSound(null,null);
+        manager.createNotificationChannel(channel);
+        PendingIntent stop=PendingIntent.getService(this,0,
+            new Intent(this,ScreenRecordingService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL)
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle("AR Pet · Enregistrement de l’écran")
+            .setContentText("Vidéo locale sans son")
+            .setOngoing(true)
+            .addAction(new Notification.Action.Builder(null,"Arrêter",stop).build());
+        if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return builder.build();
+    }
+    @Override public IBinder onBind(Intent intent){return null;}
+
+    @Override @SuppressWarnings("deprecation")
+    public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent==null||STOP.equals(intent.getAction())){
+            if(current==this)finish("notification");else stopSelf();
+            return START_NOT_STICKY;
+        }
+        if(current!=null)return START_NOT_STICKY;
+        current=this;
+        ScreenRecording.serviceChanged();
+        try{
+            Notification n=notification();
+            if(Build.VERSION.SDK_INT>=29)
+                startForeground(NOTICE,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            else startForeground(NOTICE,n);
+            if(!ScreenRecording.foreground()){
+                finish("background");return START_NOT_STICKY;
+            }
+            Intent grant=intent.getParcelableExtra("grant");
+            int width=intent.getIntExtra("width",0),height=intent.getIntExtra("height",0);
+            int dpi=intent.getIntExtra("dpi",0);
+            if(grant==null||width<=0||height<=0||dpi<=0)throw new IllegalArgumentException();
+            // The grant is consumed exactly once, after promotion to the
+            // mediaProjection foreground service. Never persist or log it.
+            projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,grant);
+            if(projection==null)throw new IllegalStateException();
+            projection.registerCallback(callback,main);
+            video=new ScreenVideo(getApplicationContext(),width,height);
+            io.execute(()->prepare(dpi));
+        }catch(RuntimeException error){fail("projection",error);}
+        return START_NOT_STICKY;
+    }
+    private void prepare(int dpi){
+        try{
+            video.prepare((recorder,what,extra)->main.post(()->{
+                if(ending)return;
+                SessionLog.event("video.error","stage","encoder","file",video.name,"what",what,"extra",extra);
+                finish("encoder");
+            }),(recorder,what,extra)->{
+                if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED||
+                    what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED)
+                    main.post(()->finish("recorder_limit"));
+            });
+            main.post(()->start(dpi));
+        }catch(IOException|RuntimeException error){main.post(()->fail("prepare",error));}
+    }
+    private void start(int dpi){
+        if(ending)return;
+        if(!ScreenRecording.foreground()){finish("background");return;}
+        try{
+            display=projection.createVirtualDisplay("AR Pet",video.width,video.height,dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,video.surface(),null,main);
+            if(display==null)throw new IllegalStateException();
+            video.start();
+            startMs=SessionLog.elapsedMs();started=true;
+            SessionLog.event("video.start","file",video.name,"startMs",startMs,
+                "width",video.width,"height",video.height,"fpsTarget",ScreenVideo.FPS,
+                "bitrate",ScreenVideo.BITRATE,"audio",false);
+            ScreenRecording.serviceChanged();
+        }catch(RuntimeException error){fail("start",error);}
+    }
+
+    private void setVisible(boolean visible){
+        if(ending)return;
+        visible=visible&&contentVisible;
+        main.removeCallbacks(timeout);
+        try{
+            // Stop receiving pixels immediately, including when switching between
+            // AR Pet activities. Reuse the same display only after focus returns.
+            if(started&&(visible&&detached||!visible&&!detached)){
+                display.setSurface(visible?video.surface():null);
+                detached=!visible;
+                SessionLog.event(visible?"video.attached":"video.detached","file",video.name);
+            }
+            // Covers overlays that remove focus without ever stopping the activity.
+            if(!visible)main.postDelayed(timeout,2000);
+        }catch(RuntimeException error){fail("visibility",error);}
+    }
+
+    private void error(String stage,Exception error){
+        SessionLog.event("video.error","stage",stage,"file",video==null?"":video.name,
+            "error",error.getClass().getSimpleName());
+    }
+    private void fail(String stage,Exception error){
+        if(ending)return;
+        error(stage,error);
+        finish(stage);
+    }
+    private void finish(String reason){
+        if(ending)return;
+        ending=true;
+        long stopMs=SessionLog.elapsedMs();
+        main.removeCallbacks(timeout);
+        ScreenRecording.serviceChanged();
+        if(display!=null)try{display.release();}catch(RuntimeException error){error("display_release",error);}
+        if(projection!=null){
+            try{projection.unregisterCallback(callback);}catch(RuntimeException error){error("unregister",error);}
+            try{projection.stop();}catch(RuntimeException error){error("projection_stop",error);}
+        }
+        SessionLog.event("video.stop","file",video==null?"":video.name,"reason",reason,
+            "startMs",startMs,"stopMs",stopMs,"durationMs",started?stopMs-startMs:0);
+        // If a stop raced preparation, this task runs after the open operation.
+        // Keep the result in the originating log even on a quick relaunch.
+        var result=SessionLog.defer("video.result");
+        io.execute(()->{
+            long bytes=0;
+            String failure=null;
+            if(video!=null)try{bytes=video.finish(started);}
+            catch(IOException|RuntimeException error){failure=error.getClass().getSimpleName();}
+            result.accept(new Object[]{"file",video==null?"":video.name,"saved",bytes>0,
+                "bytes",bytes,"finalizeError",failure});
+            long saved=bytes;
+            main.post(()->complete(saved));
+        });
+        io.shutdown();
+    }
+    private void complete(long bytes){
+        String name=video==null?"":video.name;
+        if(current!=this)return;
+        if(ScreenRecording.foreground()){
+            String message=bytes>0?"Vidéo enregistrée dans "+ScreenVideo.DIRECTORY+"/"+name:
+                "Vidéo non enregistrée. Vérifie l’espace libre ou réessaie une prise plus longue.";
+            Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+    @Override public void onDestroy(){
+        if(current==this){
+            finish("destroyed");
+            current=null;
+            ScreenRecording.serviceChanged();
+        }
+        super.onDestroy();
+    }
+}

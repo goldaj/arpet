@@ -46,6 +46,14 @@ final class TrackingStats {
         // only if readback itself repeatedly steals the render budget.
         return readCost>12_000_000?135_000_000L:readCost>6_000_000?105_000_000L:75_000_000L;
     }
+    double[] percentilesMs(){
+        return new double[]{image.ms(.5),image.ms(.95),age.ms(.5),age.ms(.95),read.ms(.5),read.ms(.95),
+            analysis.ms(.5),analysis.ms(.95),draw.ms(.5),draw.ms(.95)};
+    }
+    int accepted(){return accepted;}
+    int misses(){return misses;}
+    long maxGapNs(){return maxGap;}
+    double hiddenSeconds(){return hiddenSeconds;}
     String report(){
         return String.format(Locale.FRANCE,
             "ms méd./p95 · image %.0f/%.0f · âge %.0f/%.0f\nlecture %.0f/%.0f · pose %.0f/%.0f · GL %.0f/%.0f\n%d poses · %d ratées · perte max %.1f s\nRetrait pour chevauchement %.2f s",

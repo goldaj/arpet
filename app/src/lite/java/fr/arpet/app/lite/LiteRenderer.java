@@ -1,6 +1,7 @@
 package fr.arpet.app.lite;
 
 import android.graphics.SurfaceTexture;
+import fr.arpet.app.SessionLog;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
@@ -32,6 +33,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
     private volatile LiteCameraTexture preview;
     private PetRenderer creature;
+    private LiteGuides guides;
+    private boolean showGuides;
+    private long guidesNs;
+    void guides(boolean value){
+        showGuides=value;SessionLog.event("lite.guides","enabled",value);
+    }
     private VisualFrameReader reader;
     private volatile PlacementView displayed;
     private volatile long lastCameraImage=-1,lastRender=-1;
@@ -53,11 +60,24 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private Vec2 fixedAnchor,fixedCamera,previousPet;
     private double maxPetStep;
     private long lastObservedStamp;
+    private double fixedYaw=Double.NaN;
+    private double yaw(){return Math.atan2(view[2],view[10]);}
+    private double deltaYaw(){
+        return Math.toDegrees(Math.atan2(Math.sin(yaw()-fixedYaw),Math.cos(yaw()-fixedYaw)));
+    }
 
     LiteRenderer(LitePoseSource poseSource,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
         this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
-    void optics(LiteGeometry.Optics optics){this.optics=optics;if(optics!=null)cameraError=null;}
+    void optics(LiteGeometry.Optics optics){
+        this.optics=optics;
+        if(optics!=null){
+            cameraError=null;
+            SessionLog.event("lite.optics","width",optics.width(),"height",optics.height(),
+                "sensorDeg",optics.sensorDegrees(),"tanX",optics.tanX(),"tanY",optics.tanY(),
+                "realtime",optics.realtime(),"calibrated",optics.calibrated());
+        }
+    }
     void cameraError(String error){cameraError=error;}
     void active(boolean value){
         active=value;
@@ -75,6 +95,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void diagnostics(boolean value){details=value;lastReport=0;}
     void cameraStreamRestarted(){
+        SessionLog.event("lite.stream","next",stream+1,"worldPlaced",world.placed());
         stream++;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
@@ -84,6 +105,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(world.placed())notifyUser("Position conservée · vérifie le repère à la reprise",2300);
     }
     void resetSession(){
+        SessionLog.event("lite.reset","next",sessionNumber+1);
         world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
         tracking.reset(heightMetres);displayed=null;
@@ -97,12 +119,15 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void enableVisual(boolean value){
         if(visualEnabled==value)return;
+        SessionLog.event("lite.vision","enabled",value);
+        if(guides!=null)guides.clear();
         visualEnabled=value;
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
     void enableMovement(boolean value){
-        world.setMovementEnabled(value);
+        SessionLog.event("lite.movement","enabled",value);
+        world.setMovementEnabled(value);fixedYaw=yaw();
         fixedAnchor=value?null:world.snapshot().position();
         fixedHeading=world.snapshot().heading();
         fixedCamera=displayed==null?null:displayed.camera();
@@ -112,6 +137,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraHeight(double metres){
         if(Math.abs(heightMetres-metres)<.0001)return;
         heightMetres=Math.max(.65,Math.min(1.85,metres));
+        SessionLog.event("lite.height","metres",heightMetres);
         tracking.calibrate(heightMetres);displayed=null;stream++;
         lastVisualTime=lastReport=0;
         notifyUser("Hauteur calibrée · position du compagnon conservée",1500);
@@ -131,6 +157,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void place(PlacementView image,FixedPlacement.Target target){
         if(world.movementEnabled())return;
         long now=SystemClock.elapsedRealtimeNanos();
+        SessionLog.event("lite.target","u",target.x(),"v",target.y(),"captureNs",image==null?null:image.time(),
+            "stream",stream,"camera",image==null?null:image.camera());
         if(image==null||displayed==null||image.stream()!=stream||now-image.time()>CaptureTiming.MAX_IMAGE_AGE){
             notifyUser("Image trop ancienne · attends le retour de la caméra",1800);
             return;
@@ -142,18 +170,21 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     private void captureAnchor(Vec2 camera,String reason){
         var s=world.snapshot();
+        fixedYaw=yaw();
+        SessionLog.event("lite.anchor","point",s.position(),"camera",camera,"headingRad",s.heading(),"reason",reason);
         fixedAnchor=s.position();fixedCamera=camera;fixedHeading=s.heading();
         previousPet=s.position();maxPetStep=0;needsCentre=false;rechecking=false;event=reason;
     }
-    private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;message.accept(text);}}
+    private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);}}
     private void suspendTracking(String text){
+        if(guides!=null)guides.clear();
         if(!suspended){world.suspend();tracking.interrupt("interruption du flux");suspended=true;}
         displayed=null;lastFrame=0;status(text);
     }
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         GLES20.glClearColor(0,0,0,1);Matrix.setIdentityM(identity,0);
         try{
-            preview=new LiteCameraTexture();creature=new PetRenderer(FurQuality.LOW);
+            guides=new LiteGuides();preview=new LiteCameraTexture();creature=new PetRenderer(FurQuality.LOW);
             reader=null;readFailures=0;nextReaderAttempt=0;lastCameraImage=-1;
             tracking.restart("surface recréée");displayed=null;
             lastFrame=lastCameraTimestamp=lastVisualTime=0;
@@ -174,18 +205,52 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(reader==null)reader=new VisualFrameReader();
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             byte[] grey=reader.capture(preview,crop);
-            tracking.stats.read(SystemClock.elapsedRealtimeNanos()-now);
+            long duration=SystemClock.elapsedRealtimeNanos()-now;
+            tracking.stats.read(duration);
+            if(SessionLog.enabled()){
+                int n=grey.length,sum=0,square=0;
+                for(byte value:grey){int x=value&255;sum+=x;square+=x*x;}
+                double mean=sum/(double)n;
+                SessionLog.event("lite.read","captureNs",capture,"durationNs",duration,
+                    "mean",mean,"lumaStd",Math.sqrt(Math.max(0,square/(double)n-mean*mean)));
+            }
             readFailures=0;
             tracking.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
                 groundView.clone(),crop,heightMetres,capture,framePose.owner()),camera);
         }catch(RuntimeException e){
             if(reader!=null){reader.release();reader=null;}
+            SessionLog.event("lite.readError","type",e.getClass().getSimpleName());
             readFailures++;nextReaderAttempt=now+readFailures*1500*MS;
             tracking.interrupt("lecture interrompue");
             android.util.Log.w("ArPetLite","Lecture GL interrompue",e);
         }
     }
     @Override public void onDrawFrame(GL10 unused){
+        long start=SystemClock.elapsedRealtimeNanos();
+        SessionLog.beginFrame("lite",start);
+        guidesNs=0;
+        try{draw();}
+        finally{
+            long ns=SystemClock.elapsedRealtimeNanos()-start;
+            tracking.stats.render(ns);
+            var pet=world.snapshot();
+            SessionLog.event("lite.frame","drawNs",ns,"active",active,"suspended",suspended,"stream",stream,
+                "session",sessionNumber,"width",width,"height",height,"displayDeg",displayDegrees,
+                "imageReceivedNs",lastCameraImage,"visual",visualEnabled,"fresh",tracking.fusion.fresh(start),
+                "relative",tracking.relative,"cause",tracking.cause(),"reference",tracking.referenceId,
+                "fixAgeMs",tracking.fusion.ageMillis(start),"inliers",tracking.fusion.inliers(),"readErrors",readFailures,
+                "intervalNs",tracking.stats.interval(),"workerAvailable",tracking.worker.canCapture(),
+                "guidesVisible",showGuides,"guidesNs",guidesNs,
+                "details",details,"placementReady",displayed!=null,"event",event,"free",world.movementEnabled(),
+                "state",pet.state(),"pet",pet.position(),"headingRad",pet.heading(),"moving",pet.moving(),
+                "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
+                "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
+                "obstacles",tracking.obstacles.confirmed(),"pending",tracking.obstacles.pending());
+            SessionLog.endFrame();
+        }
+    }
+
+    private void draw(){
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         if(!active||preview==null||creature==null||width==0||height==0)return;
         LiteGeometry.Optics current=optics;
@@ -193,23 +258,44 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            boolean valid=preview.draw(crop,now);
+            boolean valid=preview.draw(crop);
+            // updateTexImage may block. The acquisition clock must be read
+            // after it, otherwise a perfectly valid frame can look future-dated.
+            now=SystemClock.elapsedRealtimeNanos();
             long stamp=preview.timestamp();
             lastCameraImage=preview.lastImageNanos();
             if(!valid){suspendTracking("Caméra en attente · touche le statut pour relancer");return;}
             long time=tracking.timing.capture(stamp,lastCameraImage,current.realtime());
-            if(lastObservedStamp!=stamp){
+            boolean distinct=lastObservedStamp!=stamp;
+            if(distinct){
                 tracking.stats.image(lastCameraImage,time);
                 lastObservedStamp=stamp;
             }
             boolean recent=time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
+            SessionLog.event("lite.image","stampNs",stamp,"captureNs",time,"receiveNs",lastCameraImage,
+                "distinct",distinct,"recent",recent,"clamped",current.realtime()&&stamp>lastCameraImage&&time==lastCameraImage,"ageNs",time>0?now-time:null,
+                "cropX",crop.x(),"cropY",crop.y(),"tanX",crop.tanX(),"tanY",crop.tanY(),
+                "rotationDeg",crop.desiredRotation());
             if(!recent){
-                // Do not move against a frozen background, even if the IMU is live.
+                // If the producer clock is invalid but the preview actually advances,
+                // reproject orientation only. A repeated image keeps that same pose.
+                if(distinct&&now-lastCameraImage<=CaptureTiming.MAX_IMAGE_AGE&&lastOwner!=null){
+                    var rotation=poseSource.sampleAt(now,now);
+                    if(rotation==null)rotation=poseSource.sample(now);
+                    if(rotation!=null){
+                        var heldCamera=tracking.fusion.at(rotation.owner());
+                        LiteGeometry.view(rotation.deviceToEnu(),displayDegrees,heldCamera.horizontal(),heldCamera.height(),view);
+                        LiteGeometry.projection(crop,projection,.04f,30f);
+                        SessionLog.event("lite.rotationOnly","sensorNs",rotation.timestampNanos(),"view",view);
+                    }
+                }
                 displayed=null;lastFrame=0;
                 tracking.stats.tracking(now,visualEnabled,false);
                 var held=world.snapshot();
                 if(lastOwner!=null&&held.position()!=null&&held.visible())
                     creature.draw(view,projection,identity,held,PetPose.from(held),lastOwner,1.0f);
+                if(lastOwner!=null)drawGuides(held,lastOwner,
+                    null,now,false);
                 status("Image en retard · placement en attente");return;
             }
             if(firstImage==0)firstImage=now;
@@ -222,7 +308,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 suspendTracking("Orientation indisponible · aperçu caméra uniquement");return;
             }
             suspended=false;
-            tracking.poll(now);
+            var measurement=tracking.poll(now);
+            if(measurement!=null){
+                logMeasurement(measurement,now);
+                if(guides!=null)guides.track(measurement,stream,tracking.accepted);
+            }
             tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
             if(tracking.fusion.fresh(now))rechecking=false;
             var camera=tracking.fusion.update(pose.owner(),aligned?time:now,now);
@@ -234,6 +324,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             LiteGeometry.projection(crop,projection,.04f,30f);
             displayed=aligned&&opticsReady?new PlacementView(view.clone(),crop,lens,camera.height(),time,stream):null;
             Vec2 hit=LiteGeometry.groundHit(view,lens,camera.height());
+            var motion=poseSource.motionStatus();
+            SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
+                "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
+                "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
+                "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),
+                "target",tracking.fusion.target(),"targetHeightM",tracking.fusion.targetHeight(),
+                "velocity",tracking.fusion.velocity(),"prediction",tracking.fusion.predictionWeight(),
+                "view",view,"projection",projection);
             if(!world.placed()&&displayed==null){
                 status("En attente d’une image synchronisée avec le téléphone");return;
             }
@@ -244,31 +342,66 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 captureAnchor(lens,"centre initial");
             }
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)*1e-9);lastFrame=now;
-            var motion=poseSource.motionStatus();
             Vec2 owner=tracking.owner(camera,motion.steps(),now);
             lastOwner=owner;
             PetController.Snapshot s=world.step(dt,owner,hit,true,tracking.obstacles);
             tracking.stats.proximity(s.proximityHidden(),dt);
-            if(s.position()==null){status("Vise le sol à environ 1 à 1,6 m");return;}
+            SessionLog.event("lite.world","dt",dt,"centre",owner,"distanceM",s.position()==null?null:s.position().distance(lens),
+                "anchorDeltaM",fixedAnchor==null||s.position()==null?null:fixedAnchor.distance(s.position()),
+                "headingDeltaRad",fixedAnchor==null?null:s.heading()-fixedHeading,
+                "cameraDeltaM",fixedCamera==null?null:fixedCamera.distance(lens),
+                "yawDeltaDeg",fixedCamera==null?null:deltaYaw(),"hiddenS",tracking.stats.hiddenSeconds());
+            if(s.position()==null){drawGuides(s,owner,hit,now,visualEnabled);status("Vise le sol à environ 1 à 1,6 m");return;}
             if(!world.movementEnabled()&&fixedAnchor==null)captureAnchor(lens,"verrou");
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
             previousPet=s.position();
             PetPose body=PetPose.from(s);
             if(s.visible())creature.draw(view,projection,identity,s,body,owner,1.0f);
+            drawGuides(s,owner,hit,now,visualEnabled);
             if(lastReport==0||now-lastReport>=300*MS){
                 lastReport=now;
                 report(s,body,motion,pose.owner(),camera,owner,crop,current,aligned,now);
             }
         }catch(RuntimeException e){
+            SessionLog.event("lite.drawError","type",e.getClass().getSimpleName());
             android.util.Log.w("ArPetLite","Erreur de rendu",e);
             suspendTracking("Aperçu interrompu · touche le statut pour relancer");
-        }finally{tracking.stats.render(SystemClock.elapsedRealtimeNanos()-now);}
+        }
+    }
+    private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
+        if(guides==null)return;
+        long start=SystemClock.elapsedRealtimeNanos();
+        try{guides.draw(showGuides,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);}
+        catch(RuntimeException failure){
+            SessionLog.event("lite.guides.error","error",failure.getClass().getSimpleName());guides=null;
+        }finally{guidesNs=SystemClock.elapsedRealtimeNanos()-start;}
+    }
+    private void logMeasurement(VisualWorker.Measurement m,long now){
+        var a=m.anchor();
+        var fit=m.relative()!=null?m.relative():a==null?null:a.fit();
+        var flow=m.result();
+        var key=m.proposal();
+        var old=key.activeView();
+        SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
+            "searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
+            "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
+            "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),
+            "rightDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),0),
+            "relative",m.relative()!=null,"accepted",tracking.accepted,"cause",tracking.cause(),
+            "tentative",tracking.fusion.tentative(),"delta",fit==null?null:fit.translation(),
+            "scale",fit==null?null:fit.heightRatio(),"matches",fit==null?null:fit.matches(),
+            "inliers",fit==null?null:fit.inliers(),"residualM",fit==null?null:fit.residual(),
+            "flowDelta",flow.delta(),"flowMatches",flow.matches(),"flowInliers",flow.inliers(),
+            "flowResidualM",flow.residual(),"rays",flow.rays().size());
     }
 
     private void report(PetController.Snapshot s,PetPose body,LitePoseSource.MotionStatus motion,
                         Vec2 raw,LivePoseFusion.Pose camera,Vec2 owner,LiteGeometry.Crop crop,
                         LiteGeometry.Optics optics,boolean aligned,long now){
+        var stats=tracking.stats;
+        SessionLog.event("lite.timing","p50p95Ms",stats.percentilesMs(),"solved",stats.accepted(),
+            "failed",stats.misses(),"maxGapNs",stats.maxGapNs(),"hiddenS",stats.hiddenSeconds());
         String state=switch(s.state()){
             case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
         };
@@ -279,16 +412,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(s.visible()&&!LiteGeometry.inView(view,crop,s.position(),y))
             state+=" · "+LiteGeometry.outside(view,crop,s.position(),y);
         String vision=!visualEnabled?"capteurs seuls":readFailures>=3?"lecture GL · réactive Vision":
-            !aligned?"pose estimée":tracking.fusion.fresh(now)?"suivi "+tracking.fusion.inliers()+" pts":
-            "repères faibles · capteurs";
+            !aligned?"pose estimée":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
+            "repères faibles · vise un sol détaillé";
         String banner=now<noticeUntil?notice+"\n":rechecking?"Reprise · vérifie la position\n":"";
         String line=String.format(Locale.FRANCE,"%s · %.1f m\n%s · %d obstacle%s",state,
             s.position().distance(camera.horizontal()),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
-                "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm",
+                "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm · %.0f°",
                 fixedAnchor.distance(s.position())*100,Math.toDegrees(s.heading()-fixedHeading),
-                fixedCamera.distance(camera.horizontal())*100);
+                fixedCamera.distance(camera.horizontal())*100,deltaYaw());
             line+=String.format(Locale.FRANCE,
                 "\nSession %d · flux %d · réf. %d · %s\n%s · %d pas (%d ignorés)\nBrut %.2f · corrigé %.2f · centre %.2f · h %.2f m"+
                 "\nCap %.0f° · bond %.1f cm · pas pet max %.1f cm%s"+

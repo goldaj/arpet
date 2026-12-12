@@ -132,6 +132,11 @@ final class LivePoseFusion {
     }
     Pose at(Vec2 raw){return new Pose(position,height);}
     boolean fresh(long now){return lastCapture>=0&&now>=lastCapture&&now-lastCapture<=FRESH_NS;}
+    Vec2 target(){return target;}
+    Vec2 velocity(){return velocity;}
+    double targetHeight(){return targetHeight;}
+    double predictionWeight(){return predictionWeight;}
+    boolean tentative(){return tentative!=null;}
     int inliers(){return inliers;}
     long ageMillis(long now){return lastCapture<0?-1:(now-lastCapture)/1_000_000L;}
 }

@@ -42,15 +42,15 @@ public final class LiteCameraTexture {
     public long lastImageNanos(){return lastFrameNanos==0?-1:lastFrameNanos;}
     public long timestamp(){return timestamp;}
     public boolean fresh(long now){return timestamp!=0&&now>=lastFrameNanos&&now-lastFrameNanos<1_000_000_000L;}
-    public boolean draw(LiteGeometry.Crop crop,long now){
+    public boolean draw(LiteGeometry.Crop crop){
         if(pending.getAndSet(false)){
             surfaceTexture.updateTexImage();
             long next=surfaceTexture.getTimestamp();
-            if(next!=0&&next!=timestamp){timestamp=next;surfaceTexture.getTransformMatrix(transform);lastFrameNanos=now;}
+            if(next!=0&&next!=timestamp){timestamp=next;surfaceTexture.getTransformMatrix(transform);lastFrameNanos=SystemClock.elapsedRealtimeNanos();}
         }
         if(timestamp==0)return false;
         drawCurrent(crop);
-        return fresh(now);
+        return fresh(SystemClock.elapsedRealtimeNanos());
     }
     /** Draw the same real camera image, with no companion, into the current framebuffer. */
     public void drawCurrent(LiteGeometry.Crop crop){

@@ -16,6 +16,9 @@ public final class LitePipelineTest {
         check(clock.capture(500*MS,900*MS,true)==500*MS,"duplicate refreshed");
         check(clock.capture(420*MS,910*MS,true)<0,"old producer");
         check(clock.capture(600*MS,999*MS,true)<0,"old capture");
+        check(clock.capture(1024*MS,1000*MS,true)==1000*MS,"small preview skew");
+        check(clock.capture(1024*MS,1400*MS,true)==1000*MS,"skewed duplicate refreshed");
+        check(clock.capture(1460*MS,1400*MS,true)<0,"large future timestamp accepted");
         clock.reset();
         check(clock.capture(5500*MS,1000*MS,false)==1000*MS,"unknown clock origin");
         check(clock.capture(5600*MS,1170*MS,false)==1100*MS,"delay passed as motion");

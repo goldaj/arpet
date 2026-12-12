@@ -14,7 +14,7 @@ sources=(
 for file in app/src/lite/java/fr/arpet/app/lite/*.java; do
   if ! grep -q '^import android\.' "$file"; then sources+=("$file"); fi
 done
-if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi}.java); fi
+if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi,Parallaxe}.java); fi
 javac --release 17 -encoding UTF-8 -d "$tmp" "${sources[@]}"
 for file in core/src/test/java/**/*Test.java tools/tests/**/*Test.java; do
   class="fr/${file#*/fr/}"
@@ -23,5 +23,6 @@ for file in core/src/test/java/**/*Test.java tools/tests/**/*Test.java; do
 done
 if [[ ${1:-} == --audit ]]; then
   java -cp "$tmp" fr.arpet.app.lite.Suivi
+  java -cp "$tmp" fr.arpet.app.lite.Parallaxe
   java -cp "$tmp" fr.arpet.app.render.Presence
 fi

@@ -29,6 +29,10 @@ final class FloorPatch {
         area = Math.abs(twiceArea) * .5;
     }
 
+    int vertices(){return boundary.length/2;}
+    float x(int vertex){return (float)boundary[2*vertex];}
+    float z(int vertex){return (float)boundary[2*vertex+1];}
+
     // For a convex polygon the entire footprint fits iff it clears every edge.
     boolean supports(double x, double z, double y) {
         if (!stable || Math.abs(y - height) > LEVEL_TOLERANCE || area < MIN_FOOTPRINT)

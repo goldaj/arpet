@@ -20,6 +20,11 @@ final class CaptureTiming {
             offset = Math.min(offset, received - producer);
             estimate += offset;
         }
+        // Some live producers timestamp the upcoming presentation a fraction
+        // of a frame ahead. Never use a future sensor sample or make duplicates
+        // young again. A larger clock mismatch remains a hard rejection.
+        if (realtime && estimate > received && estimate - received <= 33_000_000L)
+            estimate = received;
         if (estimate <= previous || estimate > received || received - estimate > MAX_IMAGE_AGE)
             return mapped = -1;
         previous = estimate;

@@ -34,7 +34,8 @@ public final class DashboardActivity extends Activity {
         TextView tag=label("ENVIRONNEMENT DE TEST",12,ACCENT);root.addView(tag);
         TextView title=label("AR Pet",34,Color.WHITE);title.setTypeface(null,Typeface.BOLD);
         root.addView(title);root.addView(label("Choisis un mode avant de lancer le compagnon.",16,0xFFC1CED2));
-        gap(root,24);
+        ScreenRecording.attach(this, root);
+        gap(root,12);
         LinearLayout lite=panel(root);
         heading(lite,"AR Lite","Caméra réelle · compatible sans ARCore");
         lite.addView(label("Caméra requise · autorisation des pas facultative. Placement tactile en mode fixe. Le suivi du sol reste estimé.",14,0xFFD4DCDD));
@@ -52,8 +53,27 @@ public final class DashboardActivity extends Activity {
         arButton=action(ar,"Ouvrir ARCore",()->open(MainActivity.class),false);
         arButton.setEnabled(false);
         action(ar,"Revérifier la compatibilité",()->checkAgain(),false);
+        gap(root,12);
+        LinearLayout diagnostics=panel(root);
+        heading(diagnostics,"Journaux de session","Mesures automatiques · conservées sur ce téléphone");
+        diagnostics.addView(label(android.os.Build.VERSION.SDK_INT>=29?
+            "Un fichier .jsonl.gz par lancement dans Téléchargements/ARPet. Les vidéos sont dans Films/ARPet. Le nom contient le même identifiant de session.":
+            "Journaux dans Android/data/fr.arpet.app/files/Documents. Vidéos dans Films/ARPet.",14,0xFFD4DCDD));
+        diagnostics.addView(label("Sans coordonnées GPS ni images dans le journal. Aucune transmission automatique.",13,0xFFC1CED2));
+        if(android.os.Build.VERSION.SDK_INT>=29)
+            action(diagnostics,"Partager le journal en cours",this::shareLog,false);
         gap(root,20);root.addView(label("Build de développement · un seul compagnon, trois modes.\nRetour Android pour changer de mode.",12,0xFF9BACB3));
         setContentView(scroll);scroll.requestApplyInsets();
+    }
+    private void shareLog(){
+        android.net.Uri uri=SessionLog.file();
+        if(uri!=null&&SessionLog.enabled()){
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/gzip")
+                .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try{startActivity(Intent.createChooser(send,"Partager le journal AR Pet"));return;}
+            catch(ActivityNotFoundException ignored){}
+        }
+        android.widget.Toast.makeText(this,"Journal indisponible pour le moment.",android.widget.Toast.LENGTH_SHORT).show();
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String t,int size,int color){
@@ -97,6 +117,7 @@ public final class DashboardActivity extends Activity {
         arButton.setEnabled(false);
         try{
             ArCoreApk.Availability a=ArCoreApk.getInstance().checkAvailability(this);
+            SessionLog.event("menu.arcore","availability",a);
             if(a.isSupported()){
                 arStatus.setText(a==ArCoreApk.Availability.SUPPORTED_INSTALLED?
                     "Compatible · service ARCore installé":"Compatible · installation ou mise à jour si nécessaire");

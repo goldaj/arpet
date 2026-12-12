@@ -1,6 +1,7 @@
 package fr.arpet.app.lite;
 
 import android.Manifest;
+import fr.arpet.app.SessionLog;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
@@ -130,6 +131,11 @@ final class LiteCamera {
                     if(token!=generation||!running){s.close();return;}
                     session=s;
                     try{s.setRepeatingRequest(request.build(),new CameraCaptureSession.CaptureCallback(){
+                        @Override public void onCaptureFailed(CameraCaptureSession current,CaptureRequest request,
+                                android.hardware.camera2.CaptureFailure failure){
+                            if(token==generation&&current==session&&running)
+                                SessionLog.event("lite.captureFailure","number",failure.getFrameNumber(),"reason",failure.getReason());
+                        }
                         private float lastFocal;
                         private Rect lastCrop;
                         @Override public void onCaptureCompleted(CameraCaptureSession current,CaptureRequest r,
@@ -137,6 +143,17 @@ final class LiteCamera {
                             if(token!=generation||current!=session||!running)return;
                             Float focal=result.get(CaptureResult.LENS_FOCAL_LENGTH);
                             Rect crop=result.get(CaptureResult.SCALER_CROP_REGION);
+                            SessionLog.event("lite.capture","number",result.getFrameNumber(),
+                                "stampNs",result.get(CaptureResult.SENSOR_TIMESTAMP),"focalMm",focal,
+                                "crop",crop==null?null:new int[]{crop.left,crop.top,crop.right,crop.bottom},
+                                "exposureNs",result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+                                "durationNs",result.get(CaptureResult.SENSOR_FRAME_DURATION),
+                                "rollingSkewNs",result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW),
+                                "iso",result.get(CaptureResult.SENSOR_SENSITIVITY),
+                                "af",result.get(CaptureResult.CONTROL_AF_STATE),"ae",result.get(CaptureResult.CONTROL_AE_STATE),
+                                "focusDioptres",result.get(CaptureResult.LENS_FOCUS_DISTANCE),
+                                "stabilization",result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE),
+                                "opticalStabilization",result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE));
                             if(focal==null||focal<=0||crop==null||crop.isEmpty())return;
                             if(lastCrop!=null&&lastCrop.equals(crop)&&Math.abs(lastFocal-focal)<.005)return;
                             lastCrop=new Rect(crop);lastFocal=focal;
@@ -154,7 +171,7 @@ final class LiteCamera {
         }catch(CameraAccessException|RuntimeException e){if(token==generation)fail("Configuration caméra impossible",listener);}
     }
     private static boolean contains(int[] values,int target){if(values!=null)for(int v:values)if(v==target)return true;return false;}
-    private void fail(String message,Listener listener){stop();listener.optics(null);listener.error(message);}
+    private void fail(String message,Listener listener){SessionLog.event("lite.cameraError","reason",message);stop();listener.optics(null);listener.error(message);}
     void stop(){
         generation++;running=false;
         if(session!=null){session.close();session=null;}

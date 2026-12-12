@@ -1,6 +1,7 @@
 package fr.arpet.app.lite;
 
 import android.Manifest;
+import fr.arpet.app.SessionLog;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -31,9 +32,17 @@ public final class LiteActivity extends Activity {
     private StepPoseSource poseSource;
     private LiteCamera camera;
     private SurfaceTexture texture;
-    private TextView status,heightLabel;
+    private TextView status,heightLabel,title;
+    private final Runnable clock=new Runnable(){
+        @Override public void run(){
+            if(!showGuides||!foreground||destroyed)return;
+            long tenths=SessionLog.elapsedMs()/100;
+            title.setText((tenths/10)+"."+tenths%10+" s");
+            ui.postDelayed(this,100);
+        }
+    };
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
-    private boolean movementAllowed=true,sessionCreated,details,expanded;
+    private boolean movementAllowed=true,sessionCreated,details,expanded,showGuides;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final CameraRecovery recovery=new CameraRecovery();
     private final Runnable reopen=()->{if(foreground&&!destroyed&&hasCamera())startCamera();};
@@ -84,15 +93,34 @@ public final class LiteActivity extends Activity {
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);top.setClickable(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
-        TextView title=label("AR Pet · Lite",17);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button stats=new Button(this);stats.setText("Mesures");stats.setAllCaps(false);header.addView(stats);
+        title=label("Lite",14);title.setSingleLine(true);title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(45),.70f));
+        Button stats=headerAction(header,"Mesures");
         stats.setOnClickListener(v->{
             details=!details;boolean open=details;
             stats.setText(open?"Réduire":"Mesures");
             surface.queueEvent(()->renderer.diagnostics(open));
         });
-        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);header.addView(menu);
+        Button traces=headerAction(header,"Tracés");
+        Button menu=headerAction(header,"Menu");
+        fr.arpet.app.ScreenRecording.attach(this, header);
         menu.setOnClickListener(v->finish());
+        TextView key=label("",12);
+        key.setText(android.text.Html.fromHtml(
+            "<font color='#52FBA0'>● suivi</font> · <font color='#FF8580'>× rejet</font> · "+
+            "<font color='#74DDFF'>+ calcul</font> · <font color='#FFCE52'>○ appui</font> · "+
+            "<font color='#FF8CDC'>obstacle</font>",android.text.Html.FROM_HTML_MODE_COMPACT));
+        key.setVisibility(View.GONE);
+        top.addView(key);
+        traces.setOnClickListener(v->{
+            showGuides=!showGuides;boolean enabled=showGuides;
+            ui.removeCallbacks(clock);
+            if(enabled)clock.run();else title.setText("Lite");
+            traces.setText(enabled?"Masquer":"Tracés");
+            key.setVisibility(enabled?View.VISIBLE:View.GONE);
+            surface.queueEvent(()->renderer.guides(enabled));
+        });
         ScrollView messages=new ScrollView(this){
             @Override protected void onMeasure(int w,int h){
                 int max=getResources().getDisplayMetrics().heightPixels/3;
@@ -187,6 +215,12 @@ public final class LiteActivity extends Activity {
         root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         setContentView(root);root.requestApplyInsets();
     }
+    private Button headerAction(LinearLayout row,String name){
+        Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextSize(13);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(2),dp(4),dp(2),dp(4));
+        b.setSingleLine(true);b.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
+    }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
     private void show(String s){if(status!=null)status.setText(s);}
@@ -220,6 +254,7 @@ public final class LiteActivity extends Activity {
     }
     private void restartCamera(boolean manual){
         if(!foreground||destroyed||!hasCamera()||texture==null)return;
+        SessionLog.event("lite.restart","manual",manual);
         if(manual){
             if(recovery.restarting())return;
             recovery.manual();
@@ -240,7 +275,7 @@ public final class LiteActivity extends Activity {
         });
     }
     @Override protected void onResume(){
-        super.onResume();foreground=true;recovery.reset();ui.removeCallbacks(watchdog);ui.postDelayed(watchdog,800);
+        super.onResume();foreground=true;ui.removeCallbacks(clock);clock.run();recovery.reset();ui.removeCallbacks(watchdog);ui.postDelayed(watchdog,800);
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
         renderer.active(hasCamera());surface.onResume();
@@ -251,6 +286,7 @@ public final class LiteActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
+        SessionLog.event("lite.permission","code",code,"result",results);
         if(code==CAMERA_REQUEST){
             if(hasCamera()){if(foreground){renderer.active(true);startCamera();maybeAskSteps();}}else show("Caméra refusée · touche Replacer pour réessayer");
         }else if(code==STEP_REQUEST&&foreground){
@@ -259,7 +295,7 @@ public final class LiteActivity extends Activity {
         }
     }
     @Override protected void onPause(){
-        foreground=false;ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        foreground=false;ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
         super.onPause();
     }
     @Override protected void onDestroy(){

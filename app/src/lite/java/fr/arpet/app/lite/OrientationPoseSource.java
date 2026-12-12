@@ -1,6 +1,7 @@
 package fr.arpet.app.lite;
 
 import android.content.Context;
+import fr.arpet.app.SessionLog;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -36,6 +37,8 @@ final class OrientationPoseSource implements LitePoseSource,SensorEventListener 
         float[] r=new float[9];SensorManager.getRotationMatrixFromVector(r,event.values);
         for(float v:r)if(!Float.isFinite(v))return;
         Estimate e=new Estimate(r,FIXED_OWNER,event.timestamp);
+        SessionLog.event("lite.rotation","sensorNs",event.timestamp,"accuracy",event.accuracy,
+            "sensorType",event.sensor.getType(),"rotation",event.values,"deviceToEnu",r);
         latest=e;
         synchronized(history){
             history.addLast(e);

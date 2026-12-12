@@ -14,7 +14,8 @@ import java.util.function.Predicate;
 final class VisualWorker {
     record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,
                        AnchorTrack.Observation anchor,long generation,AnchorTrack proposal,
-                       long renewalId,AnchoredPose.Pose oldPose){}
+                       long renewalId,AnchoredPose.Pose oldPose,LocalGroundAnchor.Fit relative,
+                       long searchNs,long flowNs,MatchTrace trace){}
     private ExecutorService executor;
     private Future<Measurement> pending;
     private Measurement offered,committed;
@@ -43,7 +44,8 @@ final class VisualWorker {
         if(executor!=null){executor.shutdownNow();executor=null;}
     }
     synchronized boolean canCapture(){return running&&pending==null;}
-    synchronized void offer(GroundFlow.Frame frame){
+    synchronized void offer(GroundFlow.Frame frame){offer(frame,null);}
+    synchronized void offer(GroundFlow.Frame frame,GroundFlow.Frame recent){
         if(!canCapture())return;
         offered=committed=null;
         GroundFlow.Frame old=previous;
@@ -51,14 +53,29 @@ final class VisualWorker {
         long token=generation;
         AnchorTrack proposal=anchor.copy();
         pending=executor.submit(()->{
-            AnchorTrack.Observation observation=proposal.observe(frame);
-            boolean valid=observation!=null&&observation.fit()!=null;
-            long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
-            // Pose registration takes priority. Skip the second matching pass
-            // when no corresponding pair can be used for obstacle estimation.
-            GroundFlow.Result flow=old==null||!valid||Thread.currentThread().isInterrupted()
-                ?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame,false);
-            return new Measurement(old,frame,flow,observation,token,proposal,renewal,oldPose);
+            MatchTrace.start();
+            try{
+                long start=System.nanoTime();
+                AnchorTrack.Observation observation=proposal.observe(frame);
+                boolean valid=observation!=null&&observation.fit()!=null;
+                long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
+                // The camera may have turned away from every protected reference.
+                // A *separate* consecutive pair still measures relative translation.
+                // It can never become an origin or contribute obstacle evidence.
+                LocalGroundAnchor.Fit relative=null;
+                if(!valid&&observation!=null&&!observation.seed()&&recent!=null&&
+                        frame.time()-recent.time()>=40_000_000L&&frame.time()-recent.time()<=500_000_000L&&
+                        GroundFlow.compatible(recent,frame)&&!Thread.currentThread().isInterrupted()){
+                    relative=LocalGroundAnchor.estimate(LocalGroundAnchor.reference(recent),frame,new Vec2(0,0),1);
+                }
+                long searched=System.nanoTime();
+                // Pose registration takes priority. Skip the second matching pass
+                // when no corresponding pair can be used for obstacle estimation.
+                GroundFlow.Result flow=old==null||!valid||searched-start>100_000_000L||Thread.currentThread().isInterrupted()
+                    ?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame,false);
+                return new Measurement(old,frame,flow,observation,token,proposal,renewal,oldPose,relative,
+                    searched-start,System.nanoTime()-searched,MatchTrace.finish());
+            }finally{MatchTrace.clear();}
         });
     }
     synchronized List<Long> referenceIds(){return anchor.ids();}

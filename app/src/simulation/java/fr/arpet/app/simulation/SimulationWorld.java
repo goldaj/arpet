@@ -11,6 +11,7 @@ import java.util.Random;
 final class SimulationWorld {
     enum Preview { AUTO, BREATH, BLINK, NORMAL_HOP, FAST_HOP, REST, DEEP_REST }
     private static final long SEED = 412;
+    static final double WALK_SPEED=1.2;
     private final Random random = new Random(SEED);
     final PetController pet = new PetController(random);
     private final Ground flat = p -> true;
@@ -34,7 +35,7 @@ final class SimulationWorld {
         if(!Double.isFinite(dt)||dt<0)dt=0;
         dt=Math.min(.10,dt);
         if(preview==Preview.AUTO){
-            if(walking&&floor)owner=owner.plus(new Vec2(0,dt*1.2));
+            if(walking&&floor)owner=owner.plus(new Vec2(0,dt*WALK_SPEED));
             return pet.tick(dt,owner,floor?flat:null);
         }
         previewTime+=dt;

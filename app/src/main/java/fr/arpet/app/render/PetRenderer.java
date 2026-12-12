@@ -2,6 +2,8 @@ package fr.arpet.app.render;
 
 import android.opengl.GLES20;
 import android.opengl.Matrix;
+import android.os.SystemClock;
+import fr.arpet.app.SessionLog;
 import fr.arpet.core.PetController;
 import fr.arpet.core.PetPose;
 import fr.arpet.core.PetTuning;
@@ -11,7 +13,7 @@ import java.util.EnumMap;
 
 /** Procedural companion shared by Lite, ARCore and simulation. GL-thread only. */
 public final class PetRenderer {
-    private record Coat(Mesh mesh, PetArt.Body body) {}
+    private record Coat(Mesh mesh, PetArt.Body body, FurQuality quality) {}
     private final EnumMap<FurQuality, Coat> coats = new EnumMap<>(FurQuality.class);
     private final Mesh eye = new Mesh(PetArt.globe());
     private Coat coat;
@@ -51,13 +53,15 @@ public final class PetRenderer {
         coat = coats.get(next);
         if (coat == null) {
             float[] vertices = FurGeometry.generate(next);
-            coat = new Coat(new Mesh(vertices), PetArt.body(vertices));
+            coat = new Coat(new Mesh(vertices), PetArt.body(vertices), next);
             coats.put(next, coat);
         }
     }
 
     public void draw(float[] view, float[] projection, float[] anchor, PetController.Snapshot s,
                      PetPose pose, Vec2 owner, float intensity) {
+        boolean log = SessionLog.enabled();
+        long start = log ? SystemClock.elapsedRealtimeNanos() : 0;
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         float radius = (float)(PetTuning.DIAMETER / 2);
         float rx = radius * (float)pose.horizontalScale(), ry = radius * (float)pose.verticalScale();
@@ -65,8 +69,11 @@ public final class PetRenderer {
         PetArt.Body body = coat.body();
         System.arraycopy(anchor,0,base,0,16);
         Matrix.translateM(base,0,(float)s.position().x(),0,(float)s.position().z());
+        float gx=base[12], gy=base[13], gz=base[14];
         shadow(rx, elevation);
-        Matrix.translateM(base,0,0,body.centre(ry,elevation),0);
+        long afterShadow = log ? SystemClock.elapsedRealtimeNanos() : 0;
+        float centre = body.centre(ry,elevation);
+        Matrix.translateM(base,0,0,centre,0);
         Matrix.rotateM(base,0,(float)Math.toDegrees(s.heading()),0,1,0);
         Matrix.scaleM(base,0,rx*body.sx(),ry*body.sy(),rx*body.sz());
 
@@ -81,15 +88,15 @@ public final class PetRenderer {
         lastAge = s.age();
         GLES20.glUniform1f(light,exposure);
         // Inverse translation of the rigid view transform. Keeps highlights tied to the eye.
+        float cameraX = -(view[0]*view[12]+view[1]*view[13]+view[2]*view[14]);
         float cameraY = -(view[4]*view[12]+view[5]*view[13]+view[6]*view[14]);
-        GLES20.glUniform3f(camera,
-                -(view[0]*view[12]+view[1]*view[13]+view[2]*view[14]),
-                cameraY,
-                -(view[8]*view[12]+view[9]*view[13]+view[10]*view[14]));
+        float cameraZ = -(view[8]*view[12]+view[9]*view[13]+view[10]*view[14]);
+        GLES20.glUniform3f(camera,cameraX,cameraY,cameraZ);
         GLES20.glUniform1f(sole,body.sole(elevation));
         GLES20.glUniform1f(side,0);
         System.arraycopy(base,0,model,0,16);
-        drawPart(coat.mesh());
+        boolean coatDrawn = drawPart(coat.mesh());
+        long afterCoat = log ? SystemClock.elapsedRealtimeNanos() : 0;
 
         // Only the pupils look towards the observer. The world heading comes from core.
         Vec2 target = owner.minus(s.position());
@@ -103,6 +110,7 @@ public final class PetRenderer {
         GLES20.glUniform1f(sole,-1);
         GLES20.glUniform1f(open,(float)pose.eyeOpen());
         GLES20.glUniform2f(gaze,look,rise);
+        int eyesDrawn=0;
         for (int sign=-1; sign<=1; sign+=2) {
             GLES20.glUniform1f(side,sign);
             System.arraycopy(base,0,model,0,16);
@@ -110,18 +118,50 @@ public final class PetRenderer {
             Matrix.rotateM(model,0,sign*PetArt.EYE_YAW,0,1,0);
             Matrix.rotateM(model,0,PetArt.EYE_PITCH,1,0,0);
             Matrix.scaleM(model,0,PetArt.EYE_WIDTH,PetArt.EYE_HEIGHT,PetArt.EYE_DEPTH);
-            drawPart(eye);
+            if (drawPart(eye)) eyesDrawn++;
+        }
+        if (log) {
+            long end = SystemClock.elapsedRealtimeNanos();
+            // All three modes use this path. These wall times cover submission,
+            // with no readback or GPU fence that would change the measured scene.
+            SessionLog.event("pet.draw",
+                "startNs",start,"drawNs",end-start,"shadowNs",afterShadow-start,
+                "coatNs",afterCoat-afterShadow,"eyesNs",end-afterCoat,
+                "quality",coat.quality(),"coatDrawn",coatDrawn,"eyesDrawn",eyesDrawn,
+                "positionM",s.position(),"headingRad",s.heading(),"state",s.state(),"ageS",s.age(),
+                "phase",s.phase(),"moving",s.moving(),"deepRest",s.deepRest(),
+                "elevationM",elevation,"centreHeightM",centre,"radiusXM",rx,"radiusYM",ry,
+                "scaleXZ",pose.horizontalScale(),"scaleY",pose.verticalScale(),"soleLocal",body.sole(elevation),
+                "gazeTargetM",owner,"gazeX",look,"gazeY",rise,"eyeOpen",pose.eyeOpen(),
+                "light",intensity,"exposure",exposure,"exposureDtS",dt,
+                "cameraWorldM",new float[]{cameraX,cameraY,cameraZ},"groundWorldM",new float[]{gx,gy,gz},
+                "centreWorldM",new float[]{base[12],base[13],base[14]},
+                "groundUvDepthM",project(gx,gy,gz),
+                "soleUvDepthM",project(gx+elevation*anchor[4],gy+elevation*anchor[5],gz+elevation*anchor[6]),
+                "centreUvDepthM",project(base[12],base[13],base[14]),
+                "view",view,"projection",projection,"anchor",anchor,"model",base);
         }
     }
 
-    private void drawPart(Mesh mesh) {
+    // [u, v, camera depth in metres]. Unclipped, origin at the top left of
+    // the GL surface. Negative depth means behind the camera. No image data.
+    private float[] project(float x,float y,float z) {
+        float w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+        if (Math.abs(w)<1e-6f) return null;
+        float u=.5f+.5f*(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w;
+        float v=.5f-.5f*(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w;
+        return new float[]{u,v,w};
+    }
+
+    private boolean drawPart(Mesh mesh) {
         Matrix.multiplyMM(mvp,0,vp,0,model,0);
         GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
         GLES20.glUniformMatrix4fv(modelMatrix,1,false,model,0);
-        if (!Matrix.invertM(scratch,0,model,0)) return;
+        if (!Matrix.invertM(scratch,0,model,0)) return false;
         Matrix.transposeM(model,0,scratch,0);
         GLES20.glUniformMatrix4fv(normalMatrix,1,false,model,0);
         mesh.draw(position,normal,shade);
+        return true;
     }
 
     private void shadow(float radius, float height) {

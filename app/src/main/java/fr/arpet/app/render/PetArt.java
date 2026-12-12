@@ -167,8 +167,11 @@ final class PetArt {
         void main(){
             float d=length(v);
             float air=smoothstep(0.,.16,uHeight);
-            float core=.50*(1.-smoothstep(.04,.40,d))*exp(-uHeight*40.);
-            float penumbra=(.34-.18*air)*(1.-smoothstep(.02,.78+.22*air,d));
+            // From above, perspective hides the centre of the ground patch under
+            // the coat. Keep a soft fringe beyond its footprint, then release
+            // the dark contact area as the companion leaves the floor.
+            float core=.54*(1.-smoothstep(.06,.46,d))*exp(-uHeight*40.);
+            float penumbra=(.40-.24*air)*(1.-smoothstep(.21-.19*air,1.,d));
             gl_FragColor=vec4(0.,0.,0.,core+penumbra*(1.-core));
         }
         """;

@@ -11,17 +11,36 @@ import java.util.List;
 final class LocalGroundAnchor {
     private static final Vec2 ZERO=new Vec2(0,0);
     private static final int GRID_X=5,GRID_Y=7,SEARCH=8;
+    static final int GRID_SIZE=GRID_X*GRID_Y;
     record Feature(int x,int y,Vec2 ground){}
-    record Reference(GroundFlow.Frame frame,List<Feature> features){}
+    record Reference(GroundFlow.Frame frame,List<Feature> features,boolean enhanced){}
     record Pair(Vec2 oldPoint,Vec2 newPoint){}
     record Fit(Vec2 translation,double heightRatio,int inliers,int matches,double residual){}
     private LocalGroundAnchor(){}
 
     static Reference reference(GroundFlow.Frame frame){
-        if(!GroundFlow.validCrop(frame.crop()))return new Reference(frame,java.util.Collections.emptyList());
+        if(!GroundFlow.validCrop(frame.crop())||Thread.currentThread().isInterrupted())
+            return new Reference(frame,java.util.Collections.emptyList(),false);
+        MatchTrace.Recorder trace=MatchTrace.active();
+        boolean periodic=FloorContrast.periodic(frame);
+        if(periodic&&trace==null)return new Reference(frame,java.util.Collections.emptyList(),false);
+        Reference raw=select(frame,false,trace);
+        if(periodic)raw=new Reference(frame,java.util.Collections.emptyList(),false);
+        if(trace!=null)trace.selection(raw);
+        // A key needs eight surviving reciprocal matches, not just eight initial
+        // corners. Only try to improve sparse, spatially coherent views.
+        if(periodic||raw.features().size()>=20||Thread.currentThread().isInterrupted()||!FloorContrast.useful(frame))return raw;
+        Reference filtered=select(FloorContrast.enhance(frame),true,trace);
+        if(filtered.features().size()<=raw.features().size())return raw;
+        if(trace!=null)trace.selection(filtered);
+        return filtered;
+    }
+
+    private static Reference select(GroundFlow.Frame frame,boolean enhanced,MatchTrace.Recorder trace){
+        if(trace!=null)trace.beginSelection();
         List<Feature> features=new ArrayList<>();
         for(int gy=0;gy<GRID_Y;gy++)for(int gx=0;gx<GRID_X;gx++){
-            if(Thread.currentThread().isInterrupted())return new Reference(frame,java.util.Collections.emptyList());
+            if(Thread.currentThread().isInterrupted())return new Reference(frame,java.util.Collections.emptyList(),false);
             int left=5+gx*(frame.width()-10)/GRID_X,right=5+(gx+1)*(frame.width()-10)/GRID_X;
             int bottom=5+gy*(frame.height()-10)/GRID_Y,top=5+(gy+1)*(frame.height()-10)/GRID_Y;
             double best=0;int px=0,py=0;Vec2 selected=null;
@@ -31,18 +50,24 @@ final class LocalGroundAnchor {
                 double score=GroundFlow.texture(frame,x,y);
                 if(score>best){best=score;px=x;py=y;selected=p;}
             }
+            if(trace!=null&&selected!=null)trace.candidate(px,py);
             // Low contrast is acceptable if the patch is unique and the full
             // correspondence test below still finds good, well-spread matches.
             if(best>=12&&selected!=null&&GroundFlow.distinct(frame,px,py))
                 features.add(new Feature(px,py,selected));
         }
-        return new Reference(frame,java.util.Collections.unmodifiableList(features));
+        return new Reference(frame,java.util.Collections.unmodifiableList(features),enhanced);
     }
 
     static Fit estimate(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior){
-        if(reference==null||reference.features().size()<8)return null;
+        if(reference==null||frame==null)return null;
         GroundFlow.Frame old=reference.frame();
-        if(!GroundFlow.compatible(old,frame))return null;
+        if(reference.features().size()<8||!GroundFlow.compatible(old,frame)){
+            MatchTrace.Recorder trace=MatchTrace.active();
+            if(trace!=null)trace.unavailable(reference,frame);
+            return null;
+        }
+        if(reference.enhanced())frame=FloorContrast.enhance(frame);
         // Aiming at the same floor point during an orbit is a useful proposal.
         // It cannot authorize a pose by itself. Independent textured patches must agree.
         Vec2 a=GroundFlow.ground(old,(old.width()-1)*.5,(old.height()-1)*.5);
@@ -95,11 +120,13 @@ final class LocalGroundAnchor {
     private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius){
         GroundFlow.Frame old=reference.frame();
         List<Pair> pairs=new ArrayList<>();
+        MatchTrace.Recorder trace=MatchTrace.active();
+        if(trace!=null)trace.beginSearch();
         for(Feature f:reference.features()){
             if(Thread.currentThread().isInterrupted())return null;
             PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior,radius);
-            Vec2 next;
-            if(warped!=null)next=GroundFlow.ground(frame,warped.x(),warped.y());
+            double x,y;
+            if(warped!=null){x=warped.x();y=warped.y();}
             else{
                 if(radius<SEARCH)continue;
                 // Keep a second window around the rotation-only prediction to
@@ -109,20 +136,30 @@ final class LocalGroundAnchor {
                 GroundFlow.Match m=GroundFlow.search(old,f.x(),f.y(),frame,predicted,stationary,radius);
                 if(m==null)continue;
                 GroundFlow.Match reverse=GroundFlow.search(frame,m.x(),m.y(),old,new GroundFlow.Pixel(f.x(),f.y()),null,5);
-                if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25)continue;
+                if(reverse==null||Math.hypot(reverse.x()-f.x(),reverse.y()-f.y())>2.25){
+                    if(trace!=null)trace.hit(f,m.x(),m.y(),-1);
+                    continue;
+                }
                 GroundFlow.Pixel precise=GroundFlow.subpixel(old,f.x(),f.y(),frame,m);
-                next=GroundFlow.ground(frame,precise.x(),precise.y());
+                x=precise.x();y=precise.y();
             }
+            Vec2 next=GroundFlow.ground(frame,x,y);
+            if(trace!=null)trace.hit(f,x,y,next==null?-1:pairs.size());
             if(next!=null)pairs.add(new Pair(f.ground(),next));
         }
-        Fit fit=fit(pairs);
-        if(fit==null||fit.translation().length()>.65)return null;
+        Fit fit=fit(pairs,trace);
+        if(fit!=null&&fit.translation().length()>.65)fit=null;
+        if(trace!=null)trace.endSearch(reference,frame,prior,scalePrior,pairs.size(),fit);
         return fit;
     }
 
     /** Robust scale + translation fit. Deterministic two-point proposals, followed
      * by least squares over the winning inliers. Requires spatial spread. */
     static Fit fit(List<Pair> pairs){
+        return fit(pairs,null);
+    }
+
+    private static Fit fit(List<Pair> pairs,MatchTrace.Recorder trace){
         if(pairs.size()<8)return null;
         Vec2 bestT=ZERO;double bestS=1,bestError=Double.POSITIVE_INFINITY;int bestCount=0;
         for(int i=0;i<pairs.size();i++)for(int j=i+1;j<pairs.size();j++){
@@ -148,8 +185,12 @@ final class LocalGroundAnchor {
         if(bestCount<8||bestCount<pairs.size()*.68)return null;
         List<Pair> inliers=new ArrayList<>();
         Vec2 oldMean=ZERO,newMean=ZERO;
-        for(Pair p:pairs)if(p.oldPoint().distance(bestT.plus(p.newPoint().times(bestS)))<=.043){
-            inliers.add(p);oldMean=oldMean.plus(p.oldPoint());newMean=newMean.plus(p.newPoint());
+        for(int i=0;i<pairs.size();i++){
+            Pair p=pairs.get(i);
+            if(p.oldPoint().distance(bestT.plus(p.newPoint().times(bestS)))<=.043){
+                if(trace!=null)trace.inlier(i);
+                inliers.add(p);oldMean=oldMean.plus(p.oldPoint());newMean=newMean.plus(p.newPoint());
+            }
         }
         int n=inliers.size();
         oldMean=oldMean.times(1.0/n);newMean=newMean.times(1.0/n);

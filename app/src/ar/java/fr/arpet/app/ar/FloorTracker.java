@@ -5,6 +5,7 @@ import com.google.ar.core.Plane;
 import com.google.ar.core.Pose;
 import com.google.ar.core.Session;
 import com.google.ar.core.TrackingState;
+import fr.arpet.app.render.Guides;
 import fr.arpet.core.Ground;
 import fr.arpet.core.Vec2;
 import java.nio.FloatBuffer;
@@ -57,6 +58,18 @@ final class FloorTracker {
     Anchor initialAnchor(Pose camera, float[] vp) {
         FloorPatch.Placement start = FloorPatch.choose(patches, new Vec2(camera.tx(), camera.tz()), camera.ty(), vp);
         return start == null ? null : anchorAt(start.index(), start.point().x(), start.point().z());
+    }
+
+    /** Same world-space boundaries as support testing. Stability only describes
+     * the measured height, not whether the footprint fits at a given point. */
+    void outline(Guides guides,float[] vp){
+        for(FloorPatch patch:patches){
+            float y=(float)patch.height;
+            String layer=patch.stable?"ar.plane.stable":"ar.plane.pending";
+            int color=patch.stable?0xFF47E596:0xFFFFB84A;
+            for(int i=0,j=patch.vertices()-1;i<patch.vertices();j=i++)
+                guides.world(layer,color,vp,patch.x(j),y,patch.z(j),patch.x(i),y,patch.z(i));
+        }
     }
 
     private Anchor anchorAt(int i, double x, double z) {
