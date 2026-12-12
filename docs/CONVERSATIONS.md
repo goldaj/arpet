@@ -122,3 +122,22 @@ Heures UTC de l’archive de conversation. Synthèses publiables, sans liens ou 
 - **12:41:52 · Assistant.** Confirmer le rendu sur le tableau de bord, annoncer le contrôle du lanceur et la livraison du PNG d’origine en plus de l’APK.
 
 Voir les [essais de hauteur](HAUTEUR_LITE.md) et le [logo de l’application](UNIFIED.md#identité-visuelle-du-12-décembre-2026). Couverture arrêtée avant les dernières vérifications et la réponse de livraison. Seule la 0.9.1 a été observée sur téléphone dans cette campagne.
+
+### 12 décembre 2026 · Retour sur la 0.9.2 et tour en Fixe
+
+Suite chronologique de la campagne précédente. Heures UTC des messages accessibles. La campagne de hauteur est close pour la livraison du logiciel, la validation physique reste ouverte.
+
+- **12:45:40 · Assistant.** Annoncer la disponibilité de la 0.9.2 et le contrôle de sa distribution.
+- **12:48:48 · Assistant.** Livrer l’APK et le logo. Distinguer les résultats simulés des observations attendues sur téléphone.
+- **12:53:11 · Propriétaire.** Constater une amélioration, des difficultés persistantes pour tourner autour du compagnon et des glissements en Fixe. Mettre les captures à disposition.
+- **12:53:17 · Assistant.** Annoncer l’analyse des images et des mesures, en priorité sur le déplacement latéral en Lite.
+- **12:54:59 · Assistant.** Distinguer le verrouillage virtuel de la perte de mesures de caméra en virage.
+- **12:57:11 · Assistant.** Identifier la sortie du cadre pendant un tour et le retard du rendu sur un demi-tour simulé.
+- **12:58:34 · Assistant.** Signaler la perte de translation pendant trois reprises très proches. Proposer de confirmer le déplacement par la paire suivante.
+- **13:02:24 · Assistant.** Rapporter la reprise après une image sans texture et une dégradation provisoire du pic sur un quart de tour.
+- **13:05:51 · Assistant.** Rapporter la correction de cette régression et un essai synthétique de tour complet avec accélération horizontale.
+- **13:08:59 · Assistant.** Confirmer la mise à jour en émulation et le maintien de la caméra sur les répétitions d’image mesurables.
+- **13:11:05 · Assistant.** Annoncer l’outil de relecture et une réduction estimée de 24 % du résidu sur trois fenêtres, sous réserve d’une nouvelle recette.
+- **13:13:48 · Assistant.** Fournir le lien de l’APK 0.9.3 et confirmer son intégrité et la continuité de la signature.
+
+Voir [AP-LITE-013](ORBITE_LITE.md). Couverture arrêtée avant les derniers contrôles GitHub et la réponse finale. Seuls les résultats agrégés sont conservés. Les messages privés, médias, journaux de mesures, liens de distribution et identifiants sont exclus.

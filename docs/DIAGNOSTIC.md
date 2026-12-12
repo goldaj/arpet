@@ -4,6 +4,8 @@
 
 Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’écran. La présence dans le monde réel reste à valider. La 0.9 apporte une correction mesurable sur scènes synthétiques et les outils nécessaires pour observer ce qui se passe sur le téléphone. Un [premier essai réel de la 0.9.0 et les changements de la 0.9.1](MEMOIRE_LITE.md) sont désormais documentés. Les chiffres ci-dessous décrivent la campagne antérieure.
 
+**Mise à jour du 12 décembre 2026** · [Glissement en virage, relecture et test de la 0.9.3](ORBITE_LITE.md). Le journal comprend aussi les accélérations horizontales dans le repère local, l’anticipation horizontale, la correction inertielle, les déplacements récupérés et les retours sur référence protégée. Les échantillons de la 0.9.2 permettent une relecture partielle.
+
 ## Filmer un essai utile
 
 1. Choisir **AR Lite**. Ouvrir **Réglages** et indiquer la hauteur de l’objectif. Repérer un joint, une marque sur un tapis ou le contact d’un meuble avec le sol. Éviter les écrans et les personnes dans le champ.
