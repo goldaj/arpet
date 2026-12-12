@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre) et [trois essais et livraison](#trois-essais-et-livraison) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison) et [tracés et envoi groupé](#tracés-et-envoi-groupé) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -201,3 +201,23 @@ Voir [AP-LITE-015 et les résultats](CARTE_LITE.md). Couverture limitée aux éc
 - **15:11:09 · Assistant.** Confirmer le contrôle du journal et des chevrons sur la prise en émulation.
 
 [Analyse et limites de la 0.9.6](ESSAIS_096.md). Le journal s’arrête avant les derniers contrôles distants et la remise de cette version. Les résultats d’essai sont agrégés. Aucune vidéo, donnée brute, destination personnelle ou information privée d’infrastructure dans le dépôt.
+
+## Tracés et envoi groupé
+
+12 décembre 2026 · Heures UTC des messages accessibles. La suite précise la remise de la version précédente et la révision du transfert.
+
+- **15:13:37 · Assistant.** Rapporter la réussite des deux contrôles distants et le dépôt du nouveau paquet.
+- **15:15:09 · Assistant.** Livrer la 0.9.6 et les instructions de copie de la vidéo.
+- **15:33:25 · Propriétaire.** Signaler la vue Tout incomplète et demander sa première position. Confirmer l’arrivée de la vidéo et demander que le journal accompagne aussi le transfert. Poursuivre les améliorations à partir des essais.
+- **15:33:31 · Assistant.** Prévoir une comparaison des couches et de l’association entre les prises et leurs mesures.
+- **15:36:00 · Assistant.** Identifier le journal de la prise parmi quatre et confirmer les omissions de carte et de certains contours 2D.
+- **15:40:05 · Assistant.** Proposer une copie du journal commençant au lancement et s’arrêtant à la fin de chaque vidéo, avec un nom commun.
+- **15:46:02 · Assistant.** Rapporter la lecture par une application Android de contrôle et les copies vers un dossier et une archive.
+- **15:48:00 · Propriétaire.** Proposer aussi des corrections à distance utilisables pendant le suivi malgré le délai de réponse. Demander un avis et la poursuite du travail courant.
+- **15:48:10 · Assistant.** Proposer une correction à la date de capture et une propagation des mouvements jusqu’au présent, avec rejet et lissage. Signaler une difficulté de remontée.
+- **15:51:24 · Assistant.** Donner les déplacements estimés pendant 300 ms simulées et distinguer cette expérience d’une mesure réseau.
+- **15:57:06 · Assistant.** Écarter une première préférence de retour par le côté défavorable au parcours intérieur et la conditionner à une marche confirmée.
+- **15:59:09 · Assistant.** Confirmer les vérifications de Tout sur émulateur et la lecture des deux fichiers par une application distincte.
+- **16:00:37 · Assistant.** Confirmer les limites de deux exports successifs, la sélection de la prise et la continuité de signature.
+
+[Résultats et limites](ESSAIS_097.md) · [Piste du serveur](RECALAGE_DISTANT.md). Synthèse partielle antérieure aux derniers contrôles et à la remise de la 0.9.7. Les fichiers d’essai, comptes, adresses, destinations privées et sorties techniques brutes sont exclus. Aucune intervention sur un serveur décidée.

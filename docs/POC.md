@@ -185,3 +185,7 @@ La référence de développement est désormais `develop` et le livrable unique 
 ### Ajustement des outils d’essai du 12 décembre 2026
 
 Le propriétaire demande de rendre la version installée visible dans les journaux et de proposer l’envoi de la vidéo de test vers son dossier Drive après l’arrêt. Cette option ne concerne que les MP4 finalisés. Le consentement à la capture reste indépendant de la copie. Le suivi, les images de travail et les calculs demeurent locaux. L’option d’utiliser un serveur a été proposée si un gain est démontré. Aucune migration décidée. Les critères de présence et la limite du suivi au premier plan restent inchangés.
+
+### Révision du 12 décembre 2026 après l’essai de la 0.9.6
+
+Le propriétaire demande que le journal correspondant accompagne chaque vidéo transférée. Cette décision remplace le partage limité au MP4 ci-dessus. L’application doit constituer une copie lisible des mesures de la session jusqu’à la fin de la prise, préserver la suite du journal local et informer du contenu avant activation de la copie automatique du lot. La vue Tout de Lite doit être la première et réunir toutes les couches de tracés.

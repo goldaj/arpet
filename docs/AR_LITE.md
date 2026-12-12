@@ -2,11 +2,13 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 0.9.6-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+[APK unifié 0.9.7-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
 En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
+
+**[Essai en Libre et correctifs 0.9.7](ESSAIS_097.md)**. **Tracés → Tout** affiche la carte avec les calculs et les traits 2D et 3D. Les boutons suivent l’ordre Tout, Contours, Calculs, Carte. Les mesures détaillées défilent indépendamment de la scène. Les [hypothèses de correction distante](RECALAGE_DISTANT.md) restent à évaluer.
 
 **[Essais extérieurs et intérieurs 0.9.6](ESSAIS_096.md)**. Le chevron indique la direction du centre de la boule quand il sort du cadre. Il est double si le centre se trouve derrière la caméra. Il suit la projection estimée, y compris sans repères récents. À l’amorçage en Libre, un appui de remplacement proche du centre peut entrer dans la zone préférée. Aucune correction de position pour recentrer le compagnon.
 
