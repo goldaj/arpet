@@ -15,5 +15,10 @@ public final class RoomAnchorTest {
         verify(1,2,.048,30,65,.06);   // wrong local registration three boards away
         verify(3,2,.072,63,92,.09);   // opposite orbit, ambiguous protected reference
         verify(1,8,.055,26,54,.08);   // orbit without any seams
+        try(var assist=new RoomAssist()){
+            RoomReplay.run(true,true,1,3,false,1,false,assist);
+            assist.report();
+            assist.verify();
+        }
     }
 }

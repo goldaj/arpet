@@ -80,6 +80,10 @@ public final class RoomReplay {
     // Compare both paths with exactly the same displayed frames, full
     // registration cadence, sensor bias and acquisition delay.
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early)throws Exception{
+        return run(rapid,grid,route,scene,trace,stride,early,null);
+    }
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
+                     RoomAssist assist)throws Exception{
         int interval=stride==1?5:6;
         int delay=stride==1?2:stride;
         var loop=new TrackingLoop();loop.reset(H);
@@ -99,6 +103,7 @@ public final class RoomReplay {
                 double t=i*.033;
                 long stamp=stamp(i),now=stamp+87*MS;
                 var c=at(t,route);
+                if(assist!=null)assist.sensors(route,loop,i*33);
                 if(rapid&&directAt>0){loop.rapid.add(directAt,delta);directAt=-1;}
                 if(i%stride!=0){
                     if(rapid&&early){
@@ -113,6 +118,7 @@ public final class RoomReplay {
                         if(System.nanoTime()>deadline)throw new AssertionError("Mesure manquante "+i);
                         Thread.sleep(1);
                     }
+                    if(assist!=null)assist.observe(loop,stamp(i-delay),now);
                     if(loop.accepted)solved++;
                     if(loop.rapidCheck!=null&&loop.rapidCheck.conflict()&&!loop.accepted)conflicts++;
                     if(loop.spacing!=null)pattern++;
@@ -121,6 +127,7 @@ public final class RoomReplay {
                 var e=rapid?loop.rapid.estimate(stamp,true):null;
                 if(e!=null)quick++;
                 p=loop.fusion.updateImage(ZERO,stamp,now,e);
+                if(assist!=null)assist.grade(loop,p,c,stamp,now);
                 var frame=image(i,c,loop.floor.yaw(),scene);
                 if(i==0){
                     var reference=GroundFlow.ground(frame,64,96);
@@ -164,6 +171,13 @@ public final class RoomReplay {
     public static void main(String[] args)throws Exception{
         int cases=args.length>0?Integer.parseInt(args[0]):0;
         int route=cases/10,scene=cases%10;
+        if(args.length>1&&args[1].equals("assist")){
+            try(var service=new RoomAssist()){
+                run(true,true,route,scene,false,1,false,service);
+                service.report();
+            }
+            return;
+        }
         if(args.length>1&&args[1].equals("slow")){
             run(true,true,route,scene,false,3,false);
             run(true,true,route,scene,false,3,true);

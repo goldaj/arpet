@@ -13,7 +13,7 @@ public final class DelayedAssistTest {
     private static final int STEP=33;
     private static final int SAMPLE=4;
     private static final int ANALYSIS=66;
-    private enum Case { CLEAN, OFFSET, DROP, BRIEF }
+    private enum Case { CLEAN, OFFSET, DROP, BRIEF, SMALL, MEDIUM, NOISY, SOFT }
     private record Pose(Vec2 point,double height){
         double error(LivePoseFusion.Pose p){
             return Math.hypot(point.distance(p.horizontal()),height-p.height());
@@ -23,7 +23,7 @@ public final class DelayedAssistTest {
         var c=RoomReplay.at(t,0);
         return new Pose(c.pos(),c.height());
     }
-    private static final class Solver implements AutoCloseable {
+    static final class Solver implements AutoCloseable {
         private final Process task;
         Solver()throws IOException{
             String python=System.getProperty("os.name").startsWith("Windows")?"python":"python3";
@@ -51,6 +51,10 @@ public final class DelayedAssistTest {
         double dy=.003*Math.sin(t*18.3);
         double x=.002*Math.sin(t*11.8);
         if(n>=0){
+            if(scenario==Case.SMALL&&n<28){dy+=.025;x-=.008;}
+            if(scenario==Case.MEDIUM&&n<28){dy+=.05;x-=.017;}
+            if(scenario==Case.NOISY){dy+=.011*Math.cos(t*25.8);x+=.013*Math.sin(t*35.2);}
+            if(scenario==Case.SOFT&&n<28){dy+=.10*(1-Math.cos(2*Math.PI*n/28))*.5;x-=.020;}
             if(scenario==Case.OFFSET&&n<28){dy+=.102;x-=.034;}
             if(scenario==Case.DROP&&n<8)return at((from-1)*STEP*.001);
             if(scenario==Case.BRIEF&&n<4){dy+=.12;x+=.07;}
@@ -60,7 +64,8 @@ public final class DelayedAssistTest {
     private static double confidence(int i,Case scenario){
         int n=i-(i>=132?132:60);
         if(n>=0){
-            if(scenario==Case.OFFSET&&n<8||scenario==Case.BRIEF&&n<4)return .25;
+            boolean low=scenario==Case.OFFSET||scenario==Case.SMALL||scenario==Case.MEDIUM||scenario==Case.SOFT;
+            if(low&&n<8||scenario==Case.BRIEF&&n<4)return .25;
             if(scenario==Case.DROP&&n<8)return 0;
         }
         return .92;

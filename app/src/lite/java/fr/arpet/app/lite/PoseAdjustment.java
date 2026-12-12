@@ -45,10 +45,11 @@ final class PoseAdjustment {
         // Newer local samples can already have corrected the displacement.
         // Fade older advice, and limit how much it can change an endpoint.
         double gain=result.trust()*Math.min(1,1.30-age*2.35e-9);
-        // A millimetric residual on this time scale can be sensor noise.
-        // Only display advice larger than the uncertainty of the fit.
-        if(len<Math.max(.009,1.3*result.residual()))gain=0;
-        else gain=Math.min(gain,.115/len);
+        // A borderline result must not produce an abrupt step on screen.
+        // Allow for uncertainty in transport beyond the first 190 ms.
+        double noise=Math.max(.009,1.8*result.residual())+Math.max(0,age*1e-9-.19)*.055;
+        if(len<=noise)gain=0;
+        else gain=Math.min(gain*Math.min(1,(len-noise)/Math.max(noise,.016)),.115/len);
         wanted=result.shift().times(gain);targetHeight=result.height()*gain;
         // A neutral answer starts the fade. Keep the last meaningful
         // reference for the part of its offset still visible on screen.

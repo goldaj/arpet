@@ -51,6 +51,12 @@ public final class RemotePoseTest {
         fix.render(local,now-33*MS);
         test(fix.accept(req,now,now+90*MS),"rejected dated result");
         var moved=fix.render(local,now);
+        var noise=new PoseAdjustment();
+        noise.reset(e);
+        var marginal=new PoseWindow.Reply(e,n,time,new Vec2(.025,0),-.009,.61,.016,1000,30*MS,local,new Vec2(0,0),0);
+        noise.render(local,time);
+        test(noise.accept(marginal,time+80*MS,time+159*MS)&&noise.decision().equals("neutral"),"sensor noise");
+        test(noise.render(local,time+80*MS).equals(local),"marginal response moved camera");
         double offset=moved.horizontal().x()-4;
         test(offset>0&&offset<.03&&moved.height()<1.14,"wrong correction");
         test(!fix.accept(req,now,now+90*MS),"duplicate");
