@@ -396,6 +396,18 @@ class Mode:
             if d.get("qualified") and not d.get("confirmed"):
                 self.states["candidates sans confirmation"] += 1
         elif name == "lite.analysis":
+            if finite(d.get("rapidGapM")):
+                self.states["comparaisons avec le suivi rapide"] += 1
+                self.add("Écart entre suivis XZ (cm)", d["rapidGapM"], 100)
+                self.add("Écart entre suivis Y (cm)", d.get("rapidRiseGapM"), 100)
+                self.add("Seuil de désaccord (cm)", d.get("rapidLimitM"), 100)
+                if d.get("rapidConflict"):
+                    if d.get("accepted"):
+                        self.states["retours confirmés malgré désaccord"] += 1
+                    elif d.get("rapidReference"):
+                        self.states["retours en attente de confirmation"] += 1
+                    else:
+                        self.states["raccords locaux contradictoires"] += 1
             if d.get("directBase"):
                 self.states["relais par vision rapide"] += 1
             if finite(d.get("floorPitchM")) and d["floorPitchM"] > 0:

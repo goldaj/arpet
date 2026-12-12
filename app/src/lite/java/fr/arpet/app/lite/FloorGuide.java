@@ -15,7 +15,7 @@ final class FloorGuide {
     private int seeds,run;
     private long start=-1,last=-1,previousTime=-1;
     private double width,measured,rate,previousError,turn;
-    private double origin=Double.NaN,priorPhase=Double.NaN;
+    private double origin=Double.NaN;
     record Reading(double height,double delta,Vec2 shift,double phaseError,int streak,double angle,
                    double pitch,double gain){
         AnchoredPose.Pose apply(AnchoredPose.Pose p){
@@ -24,7 +24,7 @@ final class FloorGuide {
     }
     void reset(){width=0;normal=null;turn=0;seeds=0;origin=Double.NaN;interrupt();}
     void interrupt(){
-        last=start=previousTime=-1;seeds=run=0;rate=0;previousError=0;priorPhase=Double.NaN;
+        last=start=previousTime=-1;seeds=run=0;rate=0;previousError=0;
     }
     double spacing(){return width;}
     double yaw(){return turn;}
@@ -109,7 +109,7 @@ final class FloorGuide {
         double error=h-base.height();
         if(!continuous){
             if(p.joints()<6||p.strength()<3.35)return null;
-            run=0;priorPhase=Double.NaN;rate=0;
+            run=0;rate=0;
         }
         if(continuous)rate=clip(.46*rate+.54*delta/Math.max(.055,dt),1.45);
         last=time;measured=h;run++;
@@ -128,19 +128,18 @@ final class FloorGuide {
         if(!consistent)gain*=.49;
         if(Math.abs(error)<.035)gain*=.6;
         double max=absolute?.014:consistent?Math.min(.13,.027+.56*dt):.036;
-        double dh=clip(gain*Math.copySign(Math.max(0,Math.abs(error)-.008),error),max);
+        // A broad fit can still jitter by a fraction of a seam. Let the
+        // fit residual widen the height dead band before preserving contact.
+        double dead=Math.min(.032,.009+p.error()*.27);
+        double dh=clip(gain*Math.copySign(Math.max(0,Math.abs(error)-dead),error),max);
         // Preserve the projection of the floor patch that gave the fit.
         // Unknown tangential displacement stays unknown.
         Vec2 dx=contact==null?ZERO:contact.times(-dh);
         if(dx.length()>.075)dx=dx.unit().times(.075);
         double phase=dot(normal,base.horizontal().plus(dx))+sign*p.phase()*h-origin;
         phase-=Math.rint(phase/width)*width;
-        // A phase is only a fractional position inside one period. Require
-        // two nearby residuals in sequence and never jump a whole interval.
-        if(!absolute&&reliable&&run>=3&&Math.abs(phase)<.245*width
-                &&Math.abs(phase-priorPhase)<.155*width&&Math.abs(angle)<.035)
-            dx=dx.minus(normal.times(clip(phase*.45,.011)));
-        priorPhase=phase;
+        // Phase repeats along a floor. A fraction of a seam is useful in
+        // the trace, but cannot independently locate the lens in the room.
         return new Reading(h,dh,dx,phase,run,angle,width,gain);
     }
 }

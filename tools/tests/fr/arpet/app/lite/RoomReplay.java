@@ -32,7 +32,7 @@ public final class RoomReplay {
         double bend=smooth((t-1.6)/1.52)-smooth((t-4.2)/1.58);
         double h=H-.73*bend;
         double angle=.098*Math.sin(1.34*t)*bend+.72*(smooth((t-6.1)/2.35)-smooth((t-9.08)/2.6));
-        if(route==1)angle=2*Math.PI*smooth((t-1.2)/15.);
+        if(route==1||route==3)angle=(route==3?-1:1)*2*Math.PI*smooth((t-1.2)/15.);
         if(route==2)angle=0;
         double r=D-.65*bend;
         Vec2 p=new Vec2(Math.sin(angle)*r,Math.cos(angle)*r-D);
@@ -46,19 +46,25 @@ public final class RoomReplay {
         LiteGeometry.viewFromBasis(basis,ZERO,H,basis);
         Random noise=new Random(519+i);
         byte[] grey=new byte[W*B];
-        double a=Math.cos(scene==1?1.13:.30),b=Math.sin(scene==1?1.13:.30);
+        // Change seam direction, width, contrast and the presence of seams.
+        // Scene 8 is a continuous texture. The distant part is a moving
+        // background that violates the planar model in every scene.
+        double grainAngle=switch(scene){case 1,4->1.13;case 5,8->-.45;case 6,9->.07;case 7->2.28;default->.30;};
+        double a=Math.cos(grainAngle),b=Math.sin(grainAngle);
+        double pitch=scene>=7?.177:scene==6?.107:.138;
         for(int y=0;y<B;y++)for(int x=0;x<W;x++){
             double nx=(2*(x+.5)/W-1)*CROP.tanX(),ny=(2*(y+.5)/B-1)*CROP.tanY();
             double q=truth[6]-truth[4]*nx-truth[5]*ny;
             double px=c.pos().x()+c.height()*(truth[0]*nx+truth[1]*ny-truth[2])/q;
             double pz=c.pos().z()+c.height()*(truth[8]*nx+truth[9]*ny-truth[10])/q;
             double u=px*a-pz*b,v=px*b+pz*a;
-            double d=(v+.019)/.138,gap=Math.abs(d-Math.rint(d))*.138;
+            double d=(v+.019)/pitch,gap=Math.abs(d-Math.rint(d))*pitch;
             double row=Math.floor(d);
             double j=(u+.427*row)/1.17,side=Math.abs(j-Math.rint(j))*1.17;
             double edge=Math.exp(-Math.min(gap*gap,side*side)/.000092);
             double texture=.115*grain(u*7,v*42)+.074*grain(u*13,v*68)+.047*grain(u*54,v*42);
-            double shade=143+13*Math.cos(t*1.4)+9*Math.sin(row*13.9)-43*edge+texture*(scene==2?.25:1);
+            double shade=143+13*Math.cos(t*1.4)+9*Math.sin(row*13.9)-43*edge+texture*(scene==2||scene==4||scene==5||scene==9?.25:1);
+            if(scene==8)shade=138+texture+10*Math.sin(px*23+pz*3)+5*Math.sin(16*pz);
             if(q<.31||pz<-3.04)shade=88+25*Math.sin((x+i*.20)*.074)+16*Math.cos(.53*y);
             if(scene==3&&x<18+12*Math.sin(2.2*t)&&y>40)shade=94+noise.nextDouble()*81;
             if(scene==3&&(i==72||i==73||i==74))shade=138;
@@ -66,7 +72,7 @@ public final class RoomReplay {
         }
         return new GroundFlow.Frame(W,B,grey,basis,CROP,H,stamp(i),ZERO);
     }
-    record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern){}
+    record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern,double peakPx,int conflicts){}
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace)throws Exception{
         return run(rapid,grid,route,scene,trace,1,false);
     }
@@ -79,8 +85,10 @@ public final class RoomReplay {
         var loop=new TrackingLoop();loop.reset(H);
         var align=new DirectFloor();
         var error=new ArrayList<Double>();
+        double peakPx=0;
+        int conflicts=0;
         double worst=0,height=0,total=0,maxSize=0;
-        int n=route==1?541:369,solved=0,quick=0,pattern=0;
+        int n=route==1||route==3?541:369,solved=0,quick=0,pattern=0;
         var p=new LivePoseFusion.Pose(ZERO,H);
         DirectFloor.Delta delta=null;
         long directAt=-1;
@@ -106,6 +114,7 @@ public final class RoomReplay {
                         Thread.sleep(1);
                     }
                     if(loop.accepted)solved++;
+                    if(loop.rapidCheck!=null&&loop.rapidCheck.conflict()&&!loop.accepted)conflicts++;
                     if(loop.spacing!=null)pattern++;
                     if(grid)loop.pollScene(now);
                 }
@@ -139,6 +148,7 @@ public final class RoomReplay {
                 double ry=(x*view[1]+z*view[9]-p.height()*view[5])/s;
                 double px=Math.hypot(lx-rx,ly-ry)*2176/(2*CROP.tanY());
                 error.add(px);
+                peakPx=Math.max(peakPx,px);
                 maxSize=Math.max(maxSize,Math.abs((d-.24*truth[6])/(s-.24*view[6])-1));
                 if(trace&&i%10==0)System.out.printf(Locale.US,"%d t%.1f ref(%.2f %.2f %.2f) got(%.2f %.2f %.2f) d%.2f px%.0f period%.3f dy%.3f q%b %s%n",
                     i,t,c.pos().x(),c.height(),c.pos().z(),p.horizontal().x(),p.height(),p.horizontal().z(),
@@ -146,9 +156,9 @@ public final class RoomReplay {
             }
         }finally{loop.worker.stop();if(grid)loop.scene.stop();}
         Collections.sort(error);
-        var result=new Stats(worst,Math.sqrt(total/error.size()),height,error.get(error.size()*95/100),maxSize,solved,quick,pattern);
-        System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d%n",
-            route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern);
+        var result=new Stats(worst,Math.sqrt(total/error.size()),height,error.get(error.size()*95/100),maxSize,solved,quick,pattern,peakPx,conflicts);
+        System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d peakFoot %.0fpx conflicts %d%n",
+            route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern,peakPx,conflicts);
         return result;
     }
     public static void main(String[] args)throws Exception{

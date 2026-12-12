@@ -54,7 +54,7 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
         return fit==null?null:new Match(key,fit,false);
     }
 
-    private static LocalGroundAnchor.Fit guided(Key key,GroundFlow.Frame frame,LivePoseFusion.Pose guide){
+    static LocalGroundAnchor.Fit guided(Key key,GroundFlow.Frame frame,LivePoseFusion.Pose guide){
         if(guide==null)return null;
         var origin=key.pose();
         Vec2 guess=guide.horizontal().minus(origin.horizontal()).times(frame.heightMetres()/origin.height());

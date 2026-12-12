@@ -10,6 +10,23 @@ final class RapidTrack {
     private static final long MS=1_000_000L;
     private static final long LIMIT=1650*MS,LEAD=68*MS;
     record Estimate(LivePoseFusion.Pose pose,long origin,long end,int links,double quality){}
+    /** A local comparison has no authority to close a loop. A repeated
+     * motif can give a very consistent match one or more periods away.
+     * Only a recent chain through the exact exposure can contradict it.
+     * Independently confirmed returns have their own acceptance rules. */
+    record Comparison(double horizontal,double vertical,double tolerance,boolean reference,boolean conflict){}
+    static Comparison compare(Estimate chain,AnchoredPose.Pose candidate,long time,boolean reference){
+        if(chain==null||candidate==null||chain.links()<2||chain.end()!=time||chain.origin()>=time||
+                time-chain.origin()>(reference?1050:465)*MS||chain.quality()<.88)return null;
+        double horizontal=candidate.horizontal().distance(chain.pose().horizontal());
+        double vertical=Math.abs(candidate.height()-chain.pose().height());
+        double tolerance=.086+.070*(time-chain.origin())*1e-9;
+        // A protected view can legitimately see drift accumulated over
+        // a long path. Only large horizontal jumps need corroboration.
+        if(reference)tolerance*=1.55;
+        boolean conflict=horizontal>tolerance||(!reference&&vertical>tolerance);
+        return new Comparison(horizontal,vertical,tolerance,reference,conflict);
+    }
     private final ArrayDeque<DirectFloor.Delta> recent=new ArrayDeque<>(64);
     private LivePoseFusion.Pose base;
     private long anchor=-1;

@@ -62,6 +62,24 @@ public final class RapidTrackTest {
         for(int i=1;i<=16;i++)rapid.add(stamp(i),new DirectFloor.Delta(stamp(i-1),stamp(i),new Vec2(.01,0),1,400,9,.91,.30,.05));
         rapid.anchor(stamp(10),new LivePoseFusion.Pose(new Vec2(.14,0),1.));
         if(Math.abs(rapid.estimate(stamp(16),false).pose().horizontal().x()-.20)>1e-6)throw new AssertionError("Correction en retard");
+        var exact=rapid.estimate(stamp(16),false);
+        var wrong=new AnchoredPose.Pose(new Vec2(.61,0),1.);
+        var normal=new AnchoredPose.Pose(new Vec2(.18,0),1.);
+        var check=RapidTrack.compare(exact,wrong,stamp(16),false);
+        if(check==null||!check.conflict()||Math.abs(check.horizontal()-.41)>.0001||
+                RapidTrack.compare(exact,normal,stamp(16),false).conflict())throw new AssertionError("Décalage sur motif répété");
+        var loose=new AnchoredPose.Pose(new Vec2(.325,0),1.);
+        if(!RapidTrack.compare(exact,loose,stamp(16),false).conflict()||
+                RapidTrack.compare(exact,loose,stamp(16),true).conflict()||
+                !RapidTrack.compare(exact,wrong,stamp(16),true).conflict())
+            throw new AssertionError("Marge de retour sur référence");
+        var weak=new RapidTrack.Estimate(frame,stamp(10),stamp(16),5,.72);
+        var late=new RapidTrack.Estimate(frame,stamp(1),stamp(16),15,.97);
+        var single=new RapidTrack.Estimate(frame,stamp(15),stamp(16),1,.97);
+        for(var e:new RapidTrack.Estimate[]{weak,late,single,null})
+            if(RapidTrack.compare(e,wrong,stamp(16),false)!=null)throw new AssertionError("Veto sans chaîne vérifiée");
+        if(RapidTrack.compare(rapid.estimate(stamp(17),true),wrong,stamp(17),false)!=null)
+            throw new AssertionError("Veto d’une extrapolation");
         rapid.add(stamp(17),null);
         if(rapid.estimate(stamp(17),true)!=null||rapid.estimate(stamp(29),true)!=null)throw new AssertionError("Rejet ignoré");
         rapid.reset();

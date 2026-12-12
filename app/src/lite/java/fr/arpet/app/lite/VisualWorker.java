@@ -66,7 +66,7 @@ final class VisualWorker {
             MatchTrace.start();
             try{
                 long start=System.nanoTime();
-                AnchorTrack.Observation observation=proposal.observe(frame,window,()->System.nanoTime()-start);
+                AnchorTrack.Observation observation=proposal.observe(frame,window,()->System.nanoTime()-start,guide);
                 boolean valid=observation!=null&&observation.fit()!=null;
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
                 // Root and active references always precede the local window.
@@ -123,7 +123,9 @@ final class VisualWorker {
         anchor=m.proposal();
         previous=m.next();
         previousPose=poses.observationPose();
+        if(m.anchor().seed())anchor.place(m.anchor().referenceId(),previousPose);
         if(m.renewalId()>=0){
+            anchor.place(m.renewalId(),previousPose);
             poses.addReference(m.renewalId(),previousPose);
             poses.retainReferences(anchor.ids());
         }

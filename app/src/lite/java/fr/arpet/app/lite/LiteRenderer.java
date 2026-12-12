@@ -609,6 +609,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "delta",result==null?null:result.translation(),"scale",result==null?null:result.heightRatio());
         }
         var grid=tracking.spacing;
+        var check=tracking.rapidCheck;
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
             "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
@@ -636,6 +637,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "floorDeltaM",grid==null?null:grid.delta(),"floorShiftM",grid==null?null:grid.shift(),
             "floorPhaseErrorM",grid==null?null:grid.phaseError(),"floorRun",grid==null?null:grid.streak(),
             "floorGain",grid==null?null:grid.gain(),"floorAngleDeg",grid==null?null:Math.toDegrees(grid.angle()),
+            "rapidGapM",check==null?null:check.horizontal(),"rapidRiseGapM",check==null?null:check.vertical(),
+            "rapidLimitM",check==null?null:check.tolerance(),"rapidConflict",check!=null&&check.conflict(),
+            "rapidReference",check!=null&&check.reference(),
             "directBase",tracking.usedDirect,"horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,"edgeConfirmed",tracking.edgeConfirmed,
             "oldAgreement",tracking.oldAgreement,"oldChecks",tracking.oldChecks,
             "oldAngleDeg",tracking.oldAngle,"oldGain",tracking.oldGain,

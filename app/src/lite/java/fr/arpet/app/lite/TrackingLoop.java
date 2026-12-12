@@ -13,6 +13,8 @@ final class TrackingLoop {
     final DirectWorker direct=new DirectWorker();
     final RapidTrack rapid=new RapidTrack();
     boolean usedDirect;
+    RapidTrack.Comparison rapidCheck;
+    private boolean protectedConflict;
     final SceneWorker scene=new SceneWorker();
     final OldViewCheck oldView=new OldViewCheck();
     boolean oldAgreement,sceneUsed,edgeConfirmed;
@@ -53,7 +55,7 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        sampledPose=null;usedDirect=false;spacing=null;floorUse="none";
+        sampledPose=null;usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
@@ -150,8 +152,9 @@ final class TrackingLoop {
                     ||heightPrediction.displacement()<=0||heightPrediction.speed()<0)){
                 rise=null;bridge.reset();heightPrediction=null;
             }
+            var incremental=rapid.estimate(time,false);
             boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
-                solved->observeProtected(m,solved,now));
+                solved->observeProtected(m,solved,now,incremental));
             AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
             if(registered){
                 relative=false;
@@ -168,15 +171,17 @@ final class TrackingLoop {
                 }
             }else if(m.local()!=null&&window!=null){
                 // A carried prediction must never relax optical acceptance.
-                var local=observeLocal(m,now,rise==null?heightPrediction:null);
+                var local=observeLocal(m,now,rise==null?heightPrediction:null,incremental);
                 accepted=local!=null;
                 if(accepted){
                     base=local;relative=true;
                     if(revisited){selected=m.revisited();vertical.reset();}
                     else vertical.commit(window.image().time(),window.pose().height(),time,base.height());
                     cause=revisited?"vue retrouvée":m.local().fromSaved()?"référence locale":"paire locale";
-                }else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
-            }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
+                }else if(rapidCheck!=null&&rapidCheck.conflict())cause="désaccord de trajectoire";
+                else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
+            }else if(protectedConflict)cause="retour à confirmer";
+            else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
             if(rise!=null&&(accepted||registered)){rise=null;bridge.reset();}
             if(accepted){
                 if(registered||revisited){returns.clear();oldView.clear();}
@@ -187,7 +192,6 @@ final class TrackingLoop {
                 fusion.bridgeHeight(heightPrediction.height());
                 base=new AnchoredPose.Pose(base.horizontal(),heightPrediction.height());
             }
-            var incremental=rapid.estimate(time,false);
             if(!accepted&&!registered&&incremental!=null&&incremental.links()>=2&&incremental.quality()>=.77){
                 // A missing full registration can still have contemporaneous,
                 // independently aligned pairs. Never promote these as keys.
@@ -270,7 +274,7 @@ final class TrackingLoop {
         return selected;
     }
 
-    private boolean observeProtected(VisualWorker.Measurement m,AnchoredPose.Pose solved,long now){
+    private boolean observeProtected(VisualWorker.Measurement m,AnchoredPose.Pose solved,long now,RapidTrack.Estimate incremental){
         long time=m.next().time();
         var fit=m.anchor().fit();
         Vec2 raw=m.next().steps();
@@ -281,6 +285,9 @@ final class TrackingLoop {
         oldChecks=oldView.count();oldAngle=oldView.angleDeg();oldGain=oldView.gain();
         // A return is a correction to the local path. Never extrapolate it
         // as a physical velocity or turn the jump into an obstacle.
+        rapidCheck=RapidTrack.compare(incremental,solved,time,true);
+        protectedConflict=rapidCheck!=null&&rapidCheck.conflict()&&!agreed&&!oldAgreement;
+        if(protectedConflict)return false;
         boolean strong=LocalWindow.strong(fit)&&shift.length()>.24&&relative
             &&m.trace()!=null&&time-m.trace().referenceTime()>800_000_000L;
         if((agreed||strong||oldAgreement)&&fusion.relocate(solved,raw,time,now,fit.inliers())){
@@ -296,7 +303,8 @@ final class TrackingLoop {
         return new AnchoredPose.Pose(origin.horizontal().plus(delta),origin.height()*fit.heightRatio());
     }
 
-    private AnchoredPose.Pose observeLocal(VisualWorker.Measurement m,long now,HeightBridge.Estimate estimate){
+    private AnchoredPose.Pose observeLocal(VisualWorker.Measurement m,long now,HeightBridge.Estimate estimate,
+                                            RapidTrack.Estimate incremental){
         long time=m.next().time();
         var key=m.local().key();
         var source=key.reference().frame();
@@ -338,6 +346,8 @@ final class TrackingLoop {
             }
             if(LocalWindow.strong(restored))memory.update(probe,target,time);
         }
+        rapidCheck=RapidTrack.compare(incremental,local,time,false);
+        if(rapidCheck!=null&&rapidCheck.conflict())return null;
         Vec2 confirmed=null;
         if(!m.local().fromSaved()&&source.time()==window.image().time()&&fit.residual()<=.021){
             Vec2 second=local.horizontal().minus(window.pose().horizontal());

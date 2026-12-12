@@ -47,6 +47,10 @@ public final class FloorSpacingTest {
         check(guide.spacing()==0,"Motif ponctuel");
         for(int i=8;i<17;i++)guide.observe(pattern(.09,0),pos,time(i),true,false,null);
         check(Math.abs(guide.spacing()-.135)<1e-8,"Échelle locale");
+        var shifted=new AnchoredPose.Pose(new Vec2(.018,0),1.5);
+        var r=guide.observe(pattern(.09,0),shifted,time(16)+60*MS,true,false,new Vec2(0,1.1));
+        if(r==null||Math.abs(r.phaseError()-.018)>.0001||r.shift().length()>.0001)
+            throw new AssertionError("La phase seule déplace la caméra");
         check(guide.observe(pattern(.18,0),pos,time(17),true,false,null)==null,"Pas double");
         check(guide.observe(pattern(.045,0),pos,time(18),true,false,null)==null,"Demi-pas");
         check(guide.observe(pattern(.09,1),pos,time(19),true,false,null)==null,"Mur voisin");

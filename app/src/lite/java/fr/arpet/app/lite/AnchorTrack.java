@@ -14,6 +14,7 @@ final class AnchorTrack {
     private static final long EXTRA_BUDGET_NS=60_000_000L;
     private static final class Key {
         final long id;final LocalGroundAnchor.Reference reference;
+        LocalWindow.Key placed;
         Vec2 translation=new Vec2(0,0);double scale=1;
         Key(long id,LocalGroundAnchor.Reference reference){this.id=id;this.reference=reference;}
     }
@@ -32,6 +33,7 @@ final class AnchorTrack {
         result.adoptSearchProgress(this);
         for(Key k:keys){
             Key other=new Key(k.id,k.reference);
+            other.placed=k.placed;
             other.translation=k.translation;
             other.scale=k.scale;
             result.keys.add(other);
@@ -50,6 +52,14 @@ final class AnchorTrack {
         return observe(frame,null,()->0);
     }
     Observation observe(GroundFlow.Frame frame,LocalWindow nearby,LongSupplier elapsedNs){
+        return observe(frame,nearby,elapsedNs,null);
+    }
+    void place(long id,AnchoredPose.Pose pose){
+        // Only an accepted seed or renewal receives its original pose.
+        // Never move it when the search prior changes on later frames.
+        for(Key key:keys)if(key.id==id&&key.placed==null)key.placed=new LocalWindow.Key(key.reference,pose);
+    }
+    Observation observe(GroundFlow.Frame frame,LocalWindow nearby,LongSupplier elapsedNs,LivePoseFusion.Pose guide){
         deferred=false;
         if(active==null){
             Key key=make(frame);if(key==null)return null;
@@ -60,11 +70,11 @@ final class AnchorTrack {
         boolean triedRoot=root!=active&&(lastRootAttempt<0||frame.time()-lastRootAttempt>700_000_000L);
         if(triedRoot){
             lastRootAttempt=frame.time();
-            Observation rootFit=tryFit(root,frame);
+            Observation rootFit=tryFit(root,frame,guide);
             if(rootFit!=null)return rootFit;
         }
         Key first=active;
-        Observation match=tryFit(first,frame);
+        Observation match=tryFit(first,frame,guide);
         if(match!=null)return match;
         // One alternative per frame, cycling through all compatible retained views.
         // The root can also be found between periodic attempts after an active miss.
@@ -84,13 +94,16 @@ final class AnchorTrack {
                 }
                 retryAlternative=false;
             }
-            match=tryFit(other,frame);if(match!=null)return match;
+            match=tryFit(other,frame,guide);if(match!=null)return match;
             break; // bounded fallback work per image
         }
         return new Observation(first.id,false,null,false);
     }
-    private Observation tryFit(Key k,GroundFlow.Frame frame){
-        LocalGroundAnchor.Fit fit=LocalGroundAnchor.estimate(k.reference,frame,k.translation,k.scale);
+    private Observation tryFit(Key k,GroundFlow.Frame frame,LivePoseFusion.Pose guide){
+        // Short-baseline tracking supplies a starting point only. The
+        // narrow search still requires strong reciprocal patch matches.
+        var fit=k.placed==null?null:LocalWindow.guided(k.placed,frame,guide);
+        if(fit==null)fit=LocalGroundAnchor.estimate(k.reference,frame,k.translation,k.scale);
         if(fit==null)return null;
         k.translation=fit.translation();k.scale=fit.heightRatio();active=k;
         boolean renew=fit.translation().length()>.23||Math.abs(fit.heightRatio()-1)>.11

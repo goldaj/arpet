@@ -204,6 +204,12 @@ final class DirectFloor {
                 double scale=level>1?25+norm*1.8:mask>=0?6+norm*.38:10+norm*.58;
                 double weight=1/(1+residual*residual/scale);
                 weight*=weight*(mask>=0?25/(25+norm):64/(64+norm));
+                // A distant wall may also correlate very well between two
+                // exposures. Its motion does not follow a horizontal plane.
+                // Prefer steep rays by incidence, independently of roll or
+                // screen position. Retain some support on shallow views.
+                double incidence=q/Math.sqrt(1+nx*nx+ny*ny);
+                weight*=Math.max(.020,Math.min(1,(incidence-.52)*4));
                 double kx=ix*fx*q/d,ky=iy*fy*q/d,kz=kx*u+ky*v;
                 if(check){
                     double variance=8+norm;

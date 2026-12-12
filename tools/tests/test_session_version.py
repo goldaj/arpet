@@ -89,6 +89,20 @@ class SessionVersionTest(unittest.TestCase):
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 
+    def test_rapid_disagreement(self):
+        text = self.report(self.first+member(
+            event(2, "lite.analysis", {"rapidGapM": .41, "rapidRiseGapM": .009,
+                                        "rapidLimitM": .10, "rapidConflict": True}),
+            event(3, "lite.analysis", {"rapidGapM": .02, "rapidConflict": False}),
+            event(4, "lite.analysis", {"rapidGapM": None, "rapidConflict": False}),
+            event(5, "lite.analysis", {"rapidGapM": .42, "rapidConflict": True, "rapidReference": True}),
+            event(6, "lite.analysis", {"rapidGapM": .24, "rapidConflict": True, "accepted": True}),
+            event(7, "session.end", {})))
+        for label in ("retours confirmés malgré désaccord ×1", "retours en attente de confirmation ×1",
+                      "comparaisons avec le suivi rapide ×4", "raccords locaux contradictoires ×1",
+                      "Écart entre suivis XZ", "Écart entre suivis Y", "Seuil de désaccord"):
+            self.assertIn(label, text)
+
     def test_floor_proposal_is_not_a_correction(self):
         pattern = {"floorHeightM": 1.65, "floorDeltaM": -.05, "floorShiftM": [.008, .015]}
         text = self.report(self.first+member(
