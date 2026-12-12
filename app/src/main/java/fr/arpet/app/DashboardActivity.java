@@ -18,6 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.google.ar.core.ArCoreApk;
 import fr.arpet.app.lite.LiteActivity;
+import fr.arpet.app.lite.ServerCheck;
 import fr.arpet.app.simulation.SimulationActivity;
 import fr.arpet.core.Bond;
 import static fr.arpet.app.Ui.*;
@@ -30,6 +31,7 @@ public final class DashboardActivity extends Activity {
     private View earned,remaining;
     private WelcomeScene meadow;
     private SceneSettings prefs;
+    private final ServerCheck serverCheck=new ServerCheck();
     private boolean foreground,launching;
     private int checks,generation;
     private Runnable pendingCheck;
@@ -164,7 +166,28 @@ public final class DashboardActivity extends Activity {
         calibration.addView(label(this,"La détection des pas est facultative.",13,MUTED));
         if(remote!=null){
             remote.removeAllViews();
-            prefs.assistControl(remote,true,value->{});
+            var actions=row(this);remote.addView(actions);
+            var test=button(this,"Tester",FOREST,FAINT,14);
+            test.setContentDescription("Vérifier la liaison au VPS avec une trajectoire de test");
+            Runnable showState=()->test.setEnabled(prefs.assisted());
+            var feedback=label(this,"",13,FOREST);
+            feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            feedback.setVisibility(View.GONE);
+            var toggle=prefs.assistControl(actions,true,value->{
+                serverCheck.close();showState.run();feedback.setVisibility(View.GONE);
+            });
+            toggle.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            gap(actions,16);
+            actions.addView(test,new LinearLayout.LayoutParams(dp(85),dp(42)));
+            showState.run();
+            test.setOnClickListener(v->{
+                if(!foreground||!prefs.assisted())return;
+                test.setEnabled(false);feedback.setText(R.string.pose_checking);
+                feedback.setVisibility(View.VISIBLE);
+                serverCheck.start(message->{feedback.setText(message);showState.run();});
+            });
+            gap(remote,4);
+            remote.addView(feedback,fill());
             remote.addView(label(this,"AR Lite peut envoyer les mesures de mouvement au serveur privé via Tailscale. Les images restent ici. Le suivi local fonctionne hors ligne.",13,MUTED));
         }
     }
@@ -267,5 +290,5 @@ public final class DashboardActivity extends Activity {
         super.onResume();foreground=true;launching=false;
         refreshProfile();settings();meadow.animatePage(true);checkAgain();
     }
-    @Override protected void onPause(){foreground=false;meadow.animatePage(false);cancelCheck();super.onPause();}
+    @Override protected void onPause(){foreground=false;serverCheck.close();meadow.animatePage(false);cancelCheck();super.onPause();}
 }
