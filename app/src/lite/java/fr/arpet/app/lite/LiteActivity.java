@@ -70,7 +70,7 @@ public final class LiteActivity extends Activity {
         surface=new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);surface.setEGLConfigChooser(8,8,8,8,16,0);
         surface.setPreserveEGLContextOnPause(true);
-        renderer=new LiteRenderer(poseSource,t->runOnUiThread(()->textureReady(t)),
+        renderer=new LiteRenderer(poseSource,camera.exposures,t->runOnUiThread(()->textureReady(t)),
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));

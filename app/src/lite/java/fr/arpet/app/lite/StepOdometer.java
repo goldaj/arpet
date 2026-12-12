@@ -23,17 +23,21 @@ final class StepOdometer {
 
     synchronized void reset(){start=target=new Vec2(0,0);started=0;lastStep=-1;steps=0;distance=0;history.clear();}
     synchronized void stride(double value){if(Double.isFinite(value))stride=Math.max(.35,Math.min(1.05,value));}
-    synchronized boolean accept(long eventTime,long receivedTime,Vec2 heading){
-        if(eventTime<0||receivedTime<eventTime||receivedTime-eventTime>MAX_DELAY_NS||
-            (steps>0&&receivedTime-started<BLEND_NS)||
-            (lastStep>=0&&(eventTime<=lastStep||eventTime-lastStep<MIN_STEP_NS))||
-            heading==null||heading.length()<.5)return false;
+    boolean accept(long eventTime,long receivedTime,Vec2 heading){
+        return "ok".equals(recordStep(eventTime,receivedTime,heading));
+    }
+    synchronized String recordStep(long eventTime,long receivedTime,Vec2 heading){
+        if(eventTime<0||receivedTime<eventTime)return "clock";
+        if(receivedTime-eventTime>MAX_DELAY_NS)return "stale";
+        if(lastStep>=0&&eventTime-lastStep<MIN_STEP_NS)return "duplicate";
+        if(steps>0&&receivedTime-started<BLEND_NS)return "blending";
+        if(heading==null||heading.length()<.5)return "orientation";
         start=position(receivedTime);
         target=start.plus(heading.unit().times(stride));
         started=receivedTime;lastStep=eventTime;steps++;distance+=stride;
         history.addLast(new Segment(started,start,target));
         while(history.size()>1&&(history.size()>40||receivedTime-history.peekFirst().time()>5_000_000_000L))history.removeFirst();
-        return true;
+        return "ok";
     }
     synchronized Vec2 position(long now){
         if(history.isEmpty())return target;

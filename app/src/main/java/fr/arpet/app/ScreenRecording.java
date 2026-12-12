@@ -86,9 +86,11 @@ public final class ScreenRecording extends Fragment {
     }
     private void refresh(){
         boolean recording=ScreenRecordingService.recording();
+        boolean preparing=ScreenRecordingService.preparing();
         boolean busy=starting||ScreenRecordingService.busy()||requesting();
-        String label=recording?"Arrêter l’enregistrement":busy?"Vidéo en préparation…":"Enregistrer l’écran sans son";
-        button.setEnabled(!busy);
+        String label=recording?"Arrêter l’enregistrement":preparing?"Annuler la préparation vidéo":
+            ScreenRecordingService.busy()?"Finalisation de la vidéo…":busy?"Vidéo en préparation…":"Enregistrer l’écran sans son";
+        button.setEnabled(preparing||!busy);
         button.setContentDescription(label);
         button.setTooltipText(label);
         if(button instanceof Button action){
@@ -99,18 +101,22 @@ public final class ScreenRecording extends Fragment {
             ImageButton action=(ImageButton)button;
             GradientDrawable circle=new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(recording?0xFFBC2433:0xE6273139);
+            circle.setColor(recording?0xFFBC2433:preparing?0xFF825100:0xE6273139);
             circle.setStroke(dp(1),0xBBFFFFFF);
             action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF),circle,null));
             GradientDrawable icon=new GradientDrawable();
-            icon.setShape(recording?GradientDrawable.RECTANGLE:GradientDrawable.OVAL);
-            icon.setColor(recording?Color.WHITE:busy?0xFFBBBBBB:0xFFFF6368);
+            icon.setShape(recording||preparing?GradientDrawable.RECTANGLE:GradientDrawable.OVAL);
+            icon.setColor(recording||preparing?Color.WHITE:busy?0xFFBBBBBB:0xFFFF6368);
             icon.setSize(dp(18),dp(18));
             action.setImageDrawable(icon);
         }
     }
 
     private void toggle(){
+        if(ScreenRecordingService.preparing()){
+            ScreenRecordingService.stopRecording("cancelled");
+            return;
+        }
         if(ScreenRecordingService.recording()){
             ScreenRecordingService.stopRecording("button");
             return;

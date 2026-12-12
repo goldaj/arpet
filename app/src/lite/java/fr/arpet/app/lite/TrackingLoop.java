@@ -6,6 +6,7 @@ import fr.arpet.core.Vec2;
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
     final LivePoseFusion fusion=new LivePoseFusion();
+    final VerticalMotion vertical=new VerticalMotion();
     final ObstacleMemory obstacles=new ObstacleMemory();
     final VisualWorker worker=new VisualWorker();
     final WalkingCentre centre=new WalkingCentre();
@@ -14,15 +15,28 @@ final class TrackingLoop {
     TrackingStats stats=new TrackingStats();
     private LivePoseFusion.Pose atCapture;
     private long capture=-1;
-    private GroundFlow.Frame lastImage;
-    private AnchoredPose.Pose lastPose;
-    boolean relative,accepted;
-    private void clearPair(){atCapture=null;capture=-1;lastImage=null;lastPose=null;relative=accepted=false;}
+    private LocalWindow window;
+    private final LocalMemory memory=new LocalMemory();
+    int memorySize;
+    boolean revisited;
+    Vec2 correction;
+    double heightCorrection;
+    boolean relative,accepted,localSaved;
+    long localKeyTime=-1;
+    LocalGroundAnchor.Fit relativeFit;
+    private void clearResult(){
+        accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
+        correction=null;heightCorrection=0;
+    }
+    private void clearPair(){
+        atCapture=null;capture=-1;window=null;relative=false;clearResult();
+        memory.interrupt();memorySize=memory.size();vertical.reset();
+    }
     long referenceId=-1;
     private String cause="initialisation";
 
     void reset(double height){
-        worker.clear();references.reset();centre.reset();fusion.reset(height);
+        worker.clear();references.reset();centre.reset();fusion.reset(height);memory.clear();
         referenceId=-1;restart("nouvelle session");
     }
     void restart(String reason){
@@ -35,26 +49,29 @@ final class TrackingLoop {
     }
     void calibrate(double height){
         interrupt("hauteur modifiée");references.reset();worker.clear();referenceId=-1;
-        fusion.calibrate(height);
+        fusion.calibrate(height);memory.clear();memorySize=0;
     }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         atCapture=current;capture=frame.time();
-        worker.offer(frame,lastImage);
+        worker.offer(frame,window,memory.suggest(frame,window));
     }
     VisualWorker.Measurement poll(long now){
         VisualWorker.Measurement m=worker.poll();
         if(m==null)return null;
         long time=m.next().time();
         if(atCapture==null||time!=capture)return null;
-        accepted=false;
+        clearResult();
+        VisualWorker.Measurement selected=m;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
-            boolean registered=worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
+            boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
                 solved->fusion.observe(solved,m.next().steps(),time,now,m.anchor().fit().inliers(),
                     m.anchor().fit().residual()));
             AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
             if(registered){
                 relative=false;
+                window=null;
+                vertical.reset();
                 base=references.observationPose();
                 referenceId=m.anchor().referenceId();
                 if(m.anchor().seed()){
@@ -63,26 +80,70 @@ final class TrackingLoop {
                     accepted=true;cause="visuel";
                     worker.observeObstacles(m,obstacles);
                 }
-            }else if(m.relative()!=null&&lastPose!=null){
-                var fit=m.relative();
-                double scale=lastPose.height()/m.next().heightMetres();
-                Vec2 delta=fit.translation().times(scale);
-                var local=new AnchoredPose.Pose(lastPose.horizontal().plus(delta),lastPose.height()*fit.heightRatio());
-                double dt=(time-lastImage.time())*1e-9;
-                // Even a well-correlated repeated pattern must not cause a jump.
-                accepted=delta.length()<=.045+2.25*dt&&Math.abs(local.height()-lastPose.height())<=.035+1.15*dt
-                    &&fusion.observe(local,m.next().steps(),time,now,fit.inliers(),fit.residual());
+            }else if(m.local()!=null&&window!=null){
+                var local=observeLocal(m,now);
+                accepted=local!=null;
                 if(accepted){
-                    base=local;relative=true;cause="paire locale";
-                }else cause="paire écartée";
+                    base=local;relative=true;
+                    if(revisited){selected=m.revisited();vertical.reset();}
+                    else vertical.commit(window.image().time(),window.pose().height(),time,base.height());
+                    cause=revisited?"vue retrouvée":m.local().fromSaved()?"référence locale":"paire locale";
+                }else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
             }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
-            // Keep at most one transient pair, based on the pose of that image,
-            // never on the position of the companion or the next display time.
-            lastImage=m.next();lastPose=base;
-        }else{lastImage=null;lastPose=null;cause="analyse tardive";}
+            var measured=accepted&&LocalWindow.strong(relativeFit)?selected.local():null;
+            LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
+            localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
+            // A candidate return may reveal that the provisional local pose
+            // has drifted. Do not store a conflicting copy during confirmation.
+            if(measured!=null&&m.probe()==null)memory.remember(measured);
+            window=advanced;
+        }else{window=null;vertical.reset();cause="analyse tardive";}
+        if(!accepted||m.probe()==null||m.probe().fit()==null||revisited)memory.update(null,null,time);
+        memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
         capture=-1;atCapture=null;
-        return m;
+        return selected;
+    }
+
+    private static AnchoredPose.Pose fromKey(LocalWindow.Key key,LocalGroundAnchor.Fit fit){
+        var origin=key.pose();
+        Vec2 delta=fit.translation().times(origin.height()/key.reference().frame().heightMetres());
+        return new AnchoredPose.Pose(origin.horizontal().plus(delta),origin.height()*fit.heightRatio());
+    }
+
+    private AnchoredPose.Pose observeLocal(VisualWorker.Measurement m,long now){
+        long time=m.next().time();
+        var key=m.local().key();
+        var source=key.reference().frame();
+        if(m.local().fromSaved())localKeyTime=source.time();
+        var scaled=RelativeScale.mobileFit(m.relative(),source,m.next(),key.pose().height(),m.trace());
+        var fit=vertical.constrain(scaled,source,m.next(),key.pose().height(),
+            window.image().time(),window.pose().height(),m.trace());
+        relativeFit=fit;
+        var local=fromKey(key,fit);
+        double dt=(time-window.image().time())*1e-9;
+        // Fit relative to the measured key. Gate motion against the
+        // immediately preceding image, not the age of that key.
+        if(local.horizontal().distance(window.pose().horizontal())>.045+2.25*dt
+                ||Math.abs(local.height()-window.pose().height())>.035+1.15*dt)return null;
+        var probe=m.probe();
+        if(probe!=null&&probe.fit()!=null&&LocalWindow.strong(fit)){
+            var original=probe.key().reference().frame();
+            var restored=RelativeScale.mobileFit(probe.fit(),original,m.next(),probe.key().pose().height(),probe.trace());
+            var target=fromKey(probe.key(),restored);
+            if(LocalWindow.strong(restored)&&memory.confirms(probe,target,local,window,time)
+                    &&worker.acceptRevisit(m,target,solved->fusion.observeRevisit(solved,m.next().steps(),
+                        time,now,restored.inliers(),restored.residual()))){
+                revisited=true;localKeyTime=original.time();relativeFit=restored;
+                correction=target.horizontal().minus(local.horizontal());
+                heightCorrection=target.height()-local.height();
+                obstacles.clear();
+                return target;
+            }
+            if(LocalWindow.strong(restored))memory.update(probe,target,time);
+        }
+        return worker.acceptLocal(m,local,fit,solved->fusion.observe(solved,m.next().steps(),
+            time,now,fit.inliers(),fit.residual()),obstacles)?local:null;
     }
     String cause(){return cause;}
     Vec2 owner(LivePoseFusion.Pose camera,int steps,long now){

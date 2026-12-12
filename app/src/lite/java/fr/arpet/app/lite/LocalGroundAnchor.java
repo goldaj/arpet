@@ -14,8 +14,14 @@ final class LocalGroundAnchor {
     static final int GRID_SIZE=GRID_X*GRID_Y;
     record Feature(int x,int y,Vec2 ground){}
     record Reference(GroundFlow.Frame frame,List<Feature> features,boolean enhanced){}
-    record Pair(Vec2 oldPoint,Vec2 newPoint){}
-    record Fit(Vec2 translation,double heightRatio,int inliers,int matches,double residual){}
+    record Pair(Vec2 oldPoint,Vec2 newPoint,double cost,int oldX,int oldY){
+        Pair(Vec2 oldPoint,Vec2 newPoint){this(oldPoint,newPoint,0,-1,-1);}
+    }
+    record Fit(Vec2 translation,double heightRatio,int inliers,int matches,double residual,List<Pair> pairs){
+        Fit(Vec2 translation,double heightRatio,int inliers,int matches,double residual){
+            this(translation,heightRatio,inliers,matches,residual,java.util.Collections.emptyList());
+        }
+    }
     private LocalGroundAnchor(){}
 
     static Reference reference(GroundFlow.Frame frame){
@@ -87,6 +93,56 @@ final class LocalGroundAnchor {
         return guess==null?null:search(reference,frame,guess,scalePrior,5);
     }
 
+    /** A revisit is deliberately narrower than normal tracking. Check one
+     * small neighbourhood around the original camera, without a coarse sweep.
+     * Additional samples away from the fitted corners must also agree. */
+    static Fit revisit(Reference reference,GroundFlow.Frame frame){
+        GroundFlow.Frame old=reference.frame();
+        if(!GroundFlow.compatible(old,frame)||FloorContrast.periodic(frame))return null;
+        if(reference.enhanced())frame=FloorContrast.enhance(frame);
+        Fit fit=search(reference,frame,ZERO,1,5);
+        if(fit==null||fit.inliers()<14||fit.inliers()<.84*fit.matches()||fit.residual()>.012
+                ||fit.translation().length()>.16||Math.abs(1-fit.heightRatio())>.15)return null;
+        // A change of viewing angle can put old features outside the current
+        // crop. Require agreement over the reprojectable part, plus a minimum
+        // absolute count and support across both image axes. A small repeated
+        // patch must not validate the rest of the room.
+        int visible=0;
+        for(var f:reference.features()){
+            var p=reproject(fit,frame,f.ground());
+            if(p!=null)visible++;
+        }
+        if(fit.inliers()<.58*visible)return null;
+        int x0=old.width(),x1=0,y0=old.height(),y1=0;
+        for(var pair:fit.pairs()){
+            if(pair.oldPoint().distance(fit.translation().plus(pair.newPoint().times(fit.heightRatio())))>.043)continue;
+            x0=Math.min(x0,pair.oldX());x1=Math.max(x1,pair.oldX());
+            y0=Math.min(y0,pair.oldY());y1=Math.max(y1,pair.oldY());
+        }
+        if(x1-x0<.45*old.width()||y1-y0<.24*old.height())return null;
+        int checked=0,consistent=0;
+        for(int y=12;y<old.height()-5;y+=24)for(int x=11;x<old.width()-5;x+=21){
+            if(Thread.currentThread().isInterrupted())return null;
+            Vec2 point=GroundFlow.ground(old,x,y);
+            if(point==null||GroundFlow.texture(old,x,y)<12||GroundFlow.cost(old,x,y,old,x,y)>.01)continue;
+            GroundFlow.Pixel p=reproject(fit,frame,point);
+            if(p==null)continue;
+            checked++;
+            double best=2;
+            int cx=(int)Math.round(p.x()),cy=(int)Math.round(p.y());
+            for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
+                best=Math.min(best,GroundFlow.cost(old,x,y,frame,cx+i,cy+j));
+            if(best<.27)consistent++;
+        }
+        return consistent>=8&&consistent>=checked*.60?fit:null;
+    }
+
+    private static GroundFlow.Pixel reproject(Fit fit,GroundFlow.Frame frame,Vec2 point){
+        GroundFlow.Pixel p=GroundFlow.project(frame,point.minus(fit.translation()).times(1/fit.heightRatio()));
+        return p==null||p.x()<3||p.x()>=frame.width()-4||p.y()<3||p.y()>=frame.height()-4
+            ||GroundFlow.ground(frame,p.x(),p.y())==null?null:p;
+    }
+
     private static Vec2 coarse(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scale){
         GroundFlow.Frame old=reference.frame();
         double step=old.heightMetres()*.017,top=0;
@@ -125,8 +181,8 @@ final class LocalGroundAnchor {
         for(Feature f:reference.features()){
             if(Thread.currentThread().isInterrupted())return null;
             PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior,radius);
-            double x,y;
-            if(warped!=null){x=warped.x();y=warped.y();}
+            double x,y,cost;
+            if(warped!=null){x=warped.x();y=warped.y();cost=warped.cost();}
             else{
                 if(radius<SEARCH)continue;
                 // Keep a second window around the rotation-only prediction to
@@ -141,11 +197,11 @@ final class LocalGroundAnchor {
                     continue;
                 }
                 GroundFlow.Pixel precise=GroundFlow.subpixel(old,f.x(),f.y(),frame,m);
-                x=precise.x();y=precise.y();
+                x=precise.x();y=precise.y();cost=m.cost();
             }
             Vec2 next=GroundFlow.ground(frame,x,y);
             if(trace!=null)trace.hit(f,x,y,next==null?-1:pairs.size());
-            if(next!=null)pairs.add(new Pair(f.ground(),next));
+            if(next!=null)pairs.add(new Pair(f.ground(),next,cost,f.x(),f.y()));
         }
         Fit fit=fit(pairs,trace);
         if(fit!=null&&fit.translation().length()>.65)fit=null;
@@ -213,7 +269,7 @@ final class LocalGroundAnchor {
         // small numerical residual in an essentially exact unchanged frame.
         if(translation.length()<.0015)translation=ZERO;
         if(Math.abs(scale-1)<.0015)scale=1;
-        return new Fit(translation,scale,n,pairs.size(),err);
+        return new Fit(translation,scale,n,pairs.size(),err,java.util.Collections.unmodifiableList(pairs));
     }
     private static double dot(Vec2 a,Vec2 b){return a.x()*b.x()+a.z()*b.z();}
 }

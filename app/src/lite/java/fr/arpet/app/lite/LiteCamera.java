@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Size;
+import android.util.Range;
 import android.util.SizeF;
 import android.view.Surface;
 import java.util.Collections;
@@ -29,6 +30,7 @@ final class LiteCamera {
         void optics(LiteGeometry.Optics optics);
         void error(String message);
     }
+    final ExposureHistory exposures=new ExposureHistory();
     private final Context context;
     private final CameraManager manager;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -111,6 +113,44 @@ final class LiteCamera {
             },handler);
         }catch(CameraAccessException|RuntimeException e){fail("Impossible d'ouvrir la caméra arrière",listener);}
     }
+    /** A floor is usually much farther away than the autofocus macro range.
+     * Only request a physical focus distance if this camera reports calibrated
+     * units. Keep the unmodified preview request as a driver fallback. */
+    private static CaptureRequest floorRequest(CameraCharacteristics c,CaptureRequest.Builder builder,
+                                               CaptureRequest fallback){
+        try{
+            var keys=c.getAvailableCaptureRequestKeys();
+            var calibration=c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
+            var closest=c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            boolean measured=calibration!=null&&(calibration==CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED||
+                calibration==CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE);
+            Float focus=null;
+            if(measured&&closest!=null&&closest>0&&keys.contains(CaptureRequest.LENS_FOCUS_DISTANCE)&&
+                contains(c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES),CaptureRequest.CONTROL_AF_MODE_OFF)){
+                focus=Math.min(.65f,closest);
+                builder.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_OFF);
+                builder.set(CaptureRequest.LENS_FOCUS_DISTANCE,focus);
+            }
+            // Avoid long exposures while walking. Prefer a variable range if
+            // offered, and leave AE in charge of brightness and sensitivity.
+            Range<Integer> selected=null;
+            var ranges=c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+            if(ranges!=null&&keys.contains(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE)){
+                for(var range:ranges){
+                    if(range.getUpper()!=30||range.getLower()<20)continue;
+                    if(selected==null||Math.abs(range.getLower()-24)<Math.abs(selected.getLower()-24))
+                        selected=range;
+                }
+                if(selected!=null)builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,selected);
+            }
+            SessionLog.event("lite.cameraPolicy","calibration",calibration,"focusDioptres",focus,
+                "fpsMin",selected==null?null:selected.getLower(),"fpsMax",selected==null?null:selected.getUpper());
+            return focus==null&&selected==null?fallback:builder.build();
+        }catch(RuntimeException error){
+            SessionLog.event("lite.cameraFallback","stage","request","error",error.getClass().getSimpleName());
+            return fallback;
+        }
+    }
     private void configure(Choice choice,int token,Listener listener){
         try{
             CaptureRequest.Builder request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
@@ -126,21 +166,37 @@ final class LiteCamera {
                 if(contains(modes,CaptureRequest.SCALER_ROTATE_AND_CROP_NONE))
                     request.set(CaptureRequest.SCALER_ROTATE_AND_CROP,CaptureRequest.SCALER_ROTATE_AND_CROP_NONE);
             }
+            CaptureRequest fallback=request.build();
+            CaptureRequest floor=floorRequest(choice.characteristics(),request,fallback);
             device.createCaptureSession(Collections.singletonList(surface),new CameraCaptureSession.StateCallback(){
                 @Override public void onConfigured(CameraCaptureSession s){
                     if(token!=generation||!running){s.close();return;}
                     session=s;
-                    try{s.setRepeatingRequest(request.build(),new CameraCaptureSession.CaptureCallback(){
+                    var callback=new CameraCaptureSession.CaptureCallback(){
+                        private int consecutiveFailures;
+                        private boolean auto=floor==fallback;
+                        void fallback(String reason){
+                            if(auto||token!=generation||currentSessionEnded())return;
+                            auto=true;consecutiveFailures=0;
+                            SessionLog.event("lite.cameraFallback","stage",reason);
+                            try{s.setRepeatingRequest(fallback,this,handler);}
+                            catch(CameraAccessException|RuntimeException e){fail("Aperçu caméra indisponible",listener);}
+                        }
+                        private boolean currentSessionEnded(){return session!=s||!running;}
                         @Override public void onCaptureFailed(CameraCaptureSession current,CaptureRequest request,
                                 android.hardware.camera2.CaptureFailure failure){
-                            if(token==generation&&current==session&&running)
-                                SessionLog.event("lite.captureFailure","number",failure.getFrameNumber(),"reason",failure.getReason());
+                            if(token!=generation||current!=session||!running)return;
+                            if(++consecutiveFailures>=4)fallback("frames");
+                            SessionLog.event("lite.captureFailure","number",failure.getFrameNumber(),"reason",failure.getReason());
                         }
                         private float lastFocal;
                         private Rect lastCrop;
                         @Override public void onCaptureCompleted(CameraCaptureSession current,CaptureRequest r,
                                                                  TotalCaptureResult result){
                             if(token!=generation||current!=session||!running)return;
+                            consecutiveFailures=0;
+                            exposures.add(result.get(CaptureResult.SENSOR_TIMESTAMP),result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+                                result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW));
                             Float focal=result.get(CaptureResult.LENS_FOCAL_LENGTH);
                             Rect crop=result.get(CaptureResult.SCALER_CROP_REGION);
                             SessionLog.event("lite.capture","number",result.getFrameNumber(),
@@ -150,7 +206,7 @@ final class LiteCamera {
                                 "durationNs",result.get(CaptureResult.SENSOR_FRAME_DURATION),
                                 "rollingSkewNs",result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW),
                                 "iso",result.get(CaptureResult.SENSOR_SENSITIVITY),
-                                "af",result.get(CaptureResult.CONTROL_AF_STATE),"ae",result.get(CaptureResult.CONTROL_AE_STATE),
+                                "afMode",result.get(CaptureResult.CONTROL_AF_MODE),"af",result.get(CaptureResult.CONTROL_AF_STATE),"ae",result.get(CaptureResult.CONTROL_AE_STATE),
                                 "focusDioptres",result.get(CaptureResult.LENS_FOCUS_DISTANCE),
                                 "stabilization",result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE),
                                 "opticalStabilization",result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE));
@@ -161,8 +217,12 @@ final class LiteCamera {
                             listener.optics(optics(c,choice.size(),c.get(CameraCharacteristics.SENSOR_ORIENTATION),
                                 focal,crop,true));
                         }
-                    },handler);}
-                    catch(CameraAccessException|RuntimeException e){fail("Aperçu caméra indisponible",listener);}
+                    };
+                    try{s.setRepeatingRequest(floor,callback,handler);}
+                    catch(CameraAccessException|RuntimeException e){
+                        if(floor!=fallback)callback.fallback("submit");
+                        else fail("Aperçu caméra indisponible",listener);
+                    }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s){
                     s.close();if(token==generation)fail("Configuration caméra refusée",listener);
@@ -173,7 +233,7 @@ final class LiteCamera {
     private static boolean contains(int[] values,int target){if(values!=null)for(int v:values)if(v==target)return true;return false;}
     private void fail(String message,Listener listener){SessionLog.event("lite.cameraError","reason",message);stop();listener.optics(null);listener.error(message);}
     void stop(){
-        generation++;running=false;
+        generation++;running=false;exposures.clear();
         if(session!=null){session.close();session=null;}
         if(device!=null){device.close();device=null;}
         if(surface!=null){surface.release();surface=null;}

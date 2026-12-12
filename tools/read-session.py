@@ -2,10 +2,12 @@
 """Résume localement un journal AR Pet sans afficher de positions ni d’identifiants.
 
 python tools/read-session.py journal.jsonl.gz
-python tools/read-session.py journal.jsonl.gz --video 1 --at 12.5 --window 1
+python tools/read-session.py journal.jsonl.gz --at 12.5 --window 1
 python tools/read-session.py journal.jsonl.gz --at 12.5 --svg reperes.svg
 
-Les temps vidéo sont des repères du journal, pas les horodatages du fichier MP4.
+Par défaut, le premier enregistrement confirmé sert d’origine. Si le journal
+est incomplet, une prise au résultat inconnu peut servir de repli.
+Les numéros de --video incluent les échecs. Les temps proviennent du journal.
 Les déplacements sont ceux du rendu. Ils ne mesurent pas la dérive physique.
 """
 import argparse
@@ -224,14 +226,36 @@ class Mode:
             if not d.get("recent"):
                 self.states["images périmées"] += 1
             self.add("Âge image (ms)", d.get("ageNs"), 1e-6)
+            if d.get("distinct"):
+                self.add("Milieu exposition (ms)", d.get("midpointShiftNs"), 1e-6)
+        elif name == "lite.capture":
+            self.add("Exposition (ms)", d.get("exposureNs"), 1e-6)
+            self.add("Mise au point (unité caméra)", d.get("focusDioptres"))
         elif name == "lite.optics":
             self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
         elif name == "lite.pose":
             self.states["poses alignées" if d.get("aligned") else "poses de repli"] += 1
             if finite(d.get("sensorNs")) and finite(d.get("captureNs")):
                 self.add("Écart capteur/image (ms)", abs(d["sensorNs"]-d["captureNs"]), 1e-6)
+        elif name == "lite.revisitProbe":
+            self.states["vues comparées"] += 1
+            if d.get("qualified") and not d.get("confirmed"):
+                self.states["candidates sans confirmation"] += 1
         elif name == "lite.analysis":
             self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
+            if d.get("revisited"):
+                self.states["retours confirmés"] += 1
+                delta = d.get("correction")
+                if isinstance(delta, list) and len(delta) == 2 and all(map(finite, delta)):
+                    self.add("Recalage au retour (cm)", math.hypot(*delta), 100)
+            if d.get("localSaved"):
+                self.states["références locales retenues"] += 1
+            if d.get("localKeyNs", -1) != -1 and d.get("accepted"):
+                self.states["références locales réutilisées"] += 1
+            self.add("Vues en mémoire", d.get("memorySize"))
+            self.add("Résidu après correction (cm)", d.get("filteredResidualM"), 100)
+            if finite(d.get("inertialCorrectionM")) and d["inertialCorrectionM"]:
+                self.add("Correction verticale IMU (cm)", abs(d["inertialCorrectionM"]), 100)
             self.add("Points cohérents", d.get("inliers"))
             self.add("Résidu visuel (cm)", d.get("residualM"), 100)
             for key, label in (("latencyNs", "Latence"), ("searchNs", "Recherche"), ("flowNs", "Flux optique")):
@@ -240,6 +264,9 @@ class Mode:
             self.add("Lecture GL (ms)", d.get("durationNs"), 1e-6)
         elif name == "lite.step":
             self.states["pas acceptés" if d.get("accepted") else "pas ignorés"] += 1
+            self.add("Retard du pas annoncé (ms)", d.get("delayNs"), 1e-6)
+            if d.get("accepted") and d.get("trigger") == "live_pulse":
+                self.states["impulsions corroborées"] += 1
 
     def report(self, origin):
         print(f"\n{self.mode.upper()} · {counts(self.events)}")
@@ -261,9 +288,19 @@ class Mode:
                   f" {top:9.3f}   {clock(t-origin)}")
 
 
+def video_origin(videos):
+    # Les numéros restent liés à video.start, même si la finalisation a échoué.
+    for saved in (True, None):
+        for i, video in enumerate(videos, 1):
+            if video.get("saved") is saved:
+                return i
+    return 0
+
+
 def analyse(args, parser):
     warnings = Counter()
     videos = []
+    interrupted = Counter()
     modes = {name: Mode(name) for name in ("lite", "ar", "simulation")}
     seq = gaps = dropped = count = 0
     start = end = start_ns = None
@@ -305,18 +342,25 @@ def analyse(args, parser):
         name, d = row["event"], row["data"]
         if name == "session.start":
             start_ns = d.get("startNs")
+        elif name == "video.cancel" or (name == "video.stop" and d.get("startMs") == -1):
+            reason = d.get("reason")
+            interrupted[reason if reason in ("consent_denied", "storage_denied", "focus_lost", "content_hidden",
+                                              "cancelled", "notification", "background", "system") else "autre"] += 1
         elif name == "video.start":
             videos.append({"start": d.get("startMs", row["elapsedMs"])/1000, "cuts": 0, "id": d.get("file")})
         elif name in ("video.detached", "video.stop", "video.result") and videos:
             # La finalisation asynchrone peut arriver après le début du clip suivant.
-            video = next((v for v in reversed(videos) if not d.get("file") or v["id"] == d["file"]), None)
+            video = next((v for v in reversed(videos) if v["id"] == d.get("file")), None)
             if video is not None:
                 if name == "video.detached":
                     video["cuts"] += 1
                 elif name == "video.stop":
                     video["stop"] = d.get("stopMs", row["elapsedMs"])/1000
+                    if d.get("reason") in ("content_hidden", "focus_lost", "button", "background", "notification",
+                                          "system", "encoder", "recorder_limit", "multi_window", "destroyed"):
+                        video["reason"] = d["reason"]
                 else:
-                    video["saved"] = d.get("saved")
+                    video["saved"] = False if d.get("bytes") == 0 else d.get("saved")
         elif name == "session.end":
             complete = True
         if args.at is None:
@@ -329,11 +373,14 @@ def analyse(args, parser):
           f"trous de seq {gaps} · dropped {dropped} (compteurs non cumulables)")
     if warnings:
         print("Lecture partielle ou anomalies ·", counts(warnings))
+    if interrupted:
+        print("Avant démarrage vidéo ·", counts(interrupted))
     for i, video in enumerate(videos, 1):
         stop = f"{video['stop']:.3f} s" if "stop" in video else "fin inconnue"
-        saved = "sauvegarde inconnue" if "saved" not in video else "enregistrée" if video["saved"] else "échec"
-        print(f"Vidéo {i} · {video['start']:.3f} s à {stop} · {saved} · {video['cuts']} coupure(s)")
-    selected = args.video if args.video is not None else int(bool(videos))
+        saved = "sauvegarde inconnue" if video.get("saved") is None else "enregistrée" if video["saved"] else "échec"
+        reason = " · "+video["reason"] if "reason" in video else ""
+        print(f"Vidéo {i} · {video['start']:.3f} s à {stop} · {saved} · {video['cuts']} coupure(s){reason}")
+    selected = args.video if args.video is not None else video_origin(videos)
     if not 0 <= selected <= len(videos):
         parser.error("Vidéo absente du journal.")
     origin = videos[selected-1]["start"] if selected else 0
@@ -374,7 +421,7 @@ if __name__ == "__main__":
             output.reconfigure(encoding="utf-8")
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("path", metavar="JOURNAL.jsonl.gz")
-    cli.add_argument("--video", type=int, help="origine des temps, première vidéo par défaut, 0 pour la session")
+    cli.add_argument("--video", type=int, help="numéro de prise, échecs compris, ou 0 pour la session")
     cli.add_argument("--at", type=float, help="instant en secondes depuis l’origine choisie")
     cli.add_argument("--window", type=float, default=1, help="secondes de chaque côté de --at (1 par défaut)")
     cli.add_argument("--svg", type=Path, metavar="CHEMIN.svg",

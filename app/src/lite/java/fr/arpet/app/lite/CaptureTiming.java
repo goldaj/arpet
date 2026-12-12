@@ -11,6 +11,9 @@ final class CaptureTiming {
     void reset(){ previous = mapped = -1; offset = Long.MAX_VALUE; stamp = 0; }
 
     long capture(long producer, long received, boolean realtime) {
+        return capture(producer,received,realtime,0);
+    }
+    long capture(long producer,long received,boolean realtime,long midpointOffset){
         if (producer <= 0 || received <= 0) return -1;
         if (producer == stamp) return mapped;
         if (producer < stamp) return -1;
@@ -25,8 +28,13 @@ final class CaptureTiming {
         // young again. A larger clock mismatch remains a hard rejection.
         if (realtime && estimate > received && estimate - received <= 33_000_000L)
             estimate = received;
-        if (estimate <= previous || estimate > received || received - estimate > MAX_IMAGE_AGE)
+        if (estimate > received || received - estimate > MAX_IMAGE_AGE)
             return mapped = -1;
+        // Keep the rejection above based on raw producer age. A long exposure
+        // must never turn a stale preview into a fresh placement opportunity.
+        if(realtime&&midpointOffset>0&&midpointOffset<=125_000_000L)
+            estimate+=Math.min(midpointOffset,received-estimate);
+        if(estimate<=previous)return mapped=-1;
         previous = estimate;
         return mapped = estimate;
     }

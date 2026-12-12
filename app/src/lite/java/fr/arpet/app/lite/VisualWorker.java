@@ -14,8 +14,15 @@ import java.util.function.Predicate;
 final class VisualWorker {
     record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,
                        AnchorTrack.Observation anchor,long generation,AnchorTrack proposal,
-                       long renewalId,AnchoredPose.Pose oldPose,LocalGroundAnchor.Fit relative,
-                       long searchNs,long flowNs,MatchTrace trace){}
+                       long renewalId,AnchoredPose.Pose oldPose,LocalWindow.Match local,
+                       long searchNs,long flowNs,MatchTrace trace,LocalMemory.Probe probe){
+        LocalGroundAnchor.Fit relative(){return local==null?null:local.fit();}
+        Measurement revisited(){
+            // A confirmed correction is not a physical obstacle baseline.
+            return new Measurement(old,next,GroundFlow.Result.none(0),anchor,generation,proposal,renewalId,
+                oldPose,new LocalWindow.Match(probe.key(),probe.fit(),true),searchNs,flowNs,probe.trace(),probe);
+        }
+    }
     private ExecutorService executor;
     private Future<Measurement> pending;
     private Measurement offered,committed;
@@ -44,8 +51,8 @@ final class VisualWorker {
         if(executor!=null){executor.shutdownNow();executor=null;}
     }
     synchronized boolean canCapture(){return running&&pending==null;}
-    synchronized void offer(GroundFlow.Frame frame){offer(frame,null);}
-    synchronized void offer(GroundFlow.Frame frame,GroundFlow.Frame recent){
+    synchronized void offer(GroundFlow.Frame frame){offer(frame,null,null);}
+    synchronized void offer(GroundFlow.Frame frame,LocalWindow window,LocalWindow.Key candidate){
         if(!canCapture())return;
         offered=committed=null;
         GroundFlow.Frame old=previous;
@@ -59,22 +66,32 @@ final class VisualWorker {
                 AnchorTrack.Observation observation=proposal.observe(frame);
                 boolean valid=observation!=null&&observation.fit()!=null;
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
-                // The camera may have turned away from every protected reference.
-                // A *separate* consecutive pair still measures relative translation.
-                // It can never become an origin or contribute obstacle evidence.
-                LocalGroundAnchor.Fit relative=null;
-                if(!valid&&observation!=null&&!observation.seed()&&recent!=null&&
-                        frame.time()-recent.time()>=40_000_000L&&frame.time()-recent.time()<=500_000_000L&&
-                        GroundFlow.compatible(recent,frame)&&!Thread.currentThread().isInterrupted()){
-                    relative=LocalGroundAnchor.estimate(LocalGroundAnchor.reference(recent),frame,new Vec2(0,0),1);
+                // A protected reference always has priority over the local window.
+                LocalWindow.Match local=!valid&&observation!=null&&!observation.seed()&&window!=null
+                    ?window.search(frame):null;
+                MatchTrace trace=MatchTrace.finish();
+                LocalMemory.Probe probe=null;
+                if(candidate!=null&&local!=null&&LocalWindow.strong(local.fit())
+                        &&System.nanoTime()-start<80_000_000L&&!Thread.currentThread().isInterrupted()){
+                    MatchTrace.start();
+                    var fit=LocalGroundAnchor.revisit(candidate.reference(),frame);
+                    var extra=MatchTrace.finish();
+                    probe=new LocalMemory.Probe(candidate,fit,extra);
                 }
                 long searched=System.nanoTime();
-                // Pose registration takes priority. Skip the second matching pass
-                // when no corresponding pair can be used for obstacle estimation.
-                GroundFlow.Result flow=old==null||!valid||searched-start>100_000_000L||Thread.currentThread().isInterrupted()
-                    ?GroundFlow.Result.none(0):GroundFlow.estimate(old,frame,false);
-                return new Measurement(old,frame,flow,observation,token,proposal,renewal,oldPose,relative,
-                    searched-start,System.nanoTime()-searched,MatchTrace.finish());
+                // Relative observations reuse existing rays and never launch a
+                // second image search. Preserve the actual ray endpoints in logs.
+                GroundFlow.Result flow=GroundFlow.Result.none(0);
+                boolean fromKey=local!=null&&window.useKeyRays(local,frame.time());
+                if(searched-start<=100_000_000L&&!Thread.currentThread().isInterrupted()){
+                    if(local!=null)flow=window.flow(local,fromKey);
+                    else if(old!=null&&valid)flow=GroundFlow.estimate(old,frame,false);
+                }
+                var previousImage=local==null?old:fromKey?local.key().reference().frame():window.image();
+                var initial=local==null?oldPose:fromKey?local.key().pose():window.pose();
+                return new Measurement(previousImage,frame,flow,observation,token,proposal,
+                    renewal,initial,local,
+                    searched-start,System.nanoTime()-searched,trace,probe);
             }finally{MatchTrace.clear();}
         });
     }
@@ -116,24 +133,50 @@ final class VisualWorker {
     synchronized void observeObstacles(Measurement m,ObstacleMemory memory){
         if(m==null||m!=committed||m.generation()!=generation)return;
         committed=null;
+        evidence(m,previousPose,memory);
+    }
+
+    /** A local solution is consumed once, just like a protected one. Never
+     * mutate the protected images, pose table or obstacle pair history here. */
+    synchronized boolean acceptLocal(Measurement m,AnchoredPose.Pose pose,LocalGroundAnchor.Fit corrected,
+                                     Predicate<AnchoredPose.Pose> validate,ObstacleMemory memory){
+        if(m==null||m!=offered||m.generation()!=generation||m.local()==null)return false;
+        offered=null;
+        if(!validate.test(pose))return false;
+        if(LocalWindow.strong(m.relative())&&LocalWindow.strong(corrected))evidence(m,pose,memory);
+        return true;
+    }
+
+    synchronized boolean acceptRevisit(Measurement m,AnchoredPose.Pose pose,Predicate<AnchoredPose.Pose> validate){
+        if(m==null||m!=offered||m.generation()!=generation||m.probe()==null||!validate.test(pose))return false;
+        offered=null;
+        return true;
+    }
+
+    private static void evidence(Measurement m,AnchoredPose.Pose current,ObstacleMemory memory){
         if(m.oldPose()==null||m.old()==null){memory.clear();return;}
         long elapsed=m.next().time()-m.old().time();
-        Vec2 baseline=previousPose.horizontal().minus(m.oldPose().horizontal());
-        double h0=m.oldPose().height(),h1=previousPose.height();
+        Vec2 baseline=current.horizontal().minus(m.oldPose().horizontal());
+        double h0=m.oldPose().height(),h1=current.height();
         if(elapsed>550_000_000L||baseline.length()>.65||Math.abs(h1-h0)>.20){
             memory.clear();return;
         }
         GroundFlow.Result flow=m.result();
         if(!flow.reliable()||flow.inliers()<8||flow.residual()>.055)return;
+        boolean local=m.local()!=null;
+        if(local&&(elapsed<40_000_000L||baseline.length()<.075||
+                baseline.length()>.45||Math.abs(h1-h0)>.12||flow.residual()>.022))return;
         List<ObstacleInference.Observation> evidence=new ArrayList<>();
         int floor=0;
         for(GroundFlow.Candidate ray:flow.rays()){
             Vec2 a=ray.oldRay(m.old().heightMetres()),b=ray.newRay(m.next().heightMetres());
-            if(a.times(h0).minus(b.times(h1)).distance(baseline)<.05)floor++;
+            double error=a.times(h0).minus(b.times(h1)).distance(baseline);
+            if(error<.05)floor++;
+            if(local&&error<=.043)continue;
             ObstacleInference.Observation point=ObstacleInference.calibrated(baseline,a,b,h0,h1,ray.cost());
             if(point!=null)evidence.add(point);
         }
         if(floor<8||floor<flow.matches()*.65){memory.clear();return;}
-        memory.observe(previousPose.horizontal(),evidence,m.next().time());
+        memory.observe(current.horizontal(),evidence,m.next().time());
     }
 }

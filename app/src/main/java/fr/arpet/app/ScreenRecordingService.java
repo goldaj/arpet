@@ -33,11 +33,18 @@ public final class ScreenRecordingService extends Service {
 
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final Runnable timeout=()->finish("focus_lost");
+    // Keep an unstarted recorder ready while Android switches back from its
+    // picker. Never feed an active recorder outside the visible foreground.
+    private static final long FOCUS_TIMEOUT_MS=2000, INITIAL_CONTENT_TIMEOUT_MS=5000;
+    private static final long INITIAL_CALLBACK_MS=500;
+    private String waitingFor="";
+    private final Runnable timeout=()->{if(!waitingFor.isEmpty())finish(waitingFor);};
+    private final Runnable encode=this::startEncoder;
     private MediaProjection projection;
     private VirtualDisplay display;
     private ScreenVideo video;
-    private boolean started,ending,detached,contentVisible=true;
+    private boolean started,ending,detached,windowFocused=true,contentVisible=true,contentReported,startPending;
+    private int preparedDpi;
     private long startMs=-1;
 
     private final MediaProjection.Callback callback=new MediaProjection.Callback(){
@@ -45,8 +52,9 @@ public final class ScreenRecordingService extends Service {
         @Override public void onCapturedContentVisibilityChanged(boolean visible){
             // Android 14+ can project a single task. Do not record a task
             // hidden behind the selected AR Pet screen.
+            contentReported=true;
             contentVisible=visible;
-            setVisible(ScreenRecording.foreground());
+            updateVisibility("projection");
         }
     };
 
@@ -62,9 +70,15 @@ public final class ScreenRecordingService extends Service {
             .putExtra("dpi",activity.getResources().getConfiguration().densityDpi));
     }
     static boolean recording(){return current!=null&&current.started&&!current.ending;}
+    static boolean preparing(){return current!=null&&!current.started&&!current.ending;}
     static boolean busy(){return current!=null&&!recording();}
     static void stopRecording(String reason){if(current!=null)current.finish(reason);}
-    static void visibility(boolean visible){if(current!=null)current.setVisible(visible);}
+    static void visibility(boolean visible){
+        if(current!=null){
+            current.windowFocused=visible;
+            current.updateVisibility("window");
+        }
+    }
 
     private Notification notification(){
         NotificationManager manager=getSystemService(NotificationManager.class);
@@ -126,39 +140,67 @@ public final class ScreenRecordingService extends Service {
                     what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED)
                     main.post(()->finish("recorder_limit"));
             });
-            main.post(()->start(dpi));
+            main.post(()->{preparedDpi=dpi;updateVisibility("prepared");});
         }catch(IOException|RuntimeException error){main.post(()->fail("prepare",error));}
     }
-    private void start(int dpi){
-        if(ending)return;
-        if(!ScreenRecording.foreground()){finish("background");return;}
+    private void startEncoder(){
+        startPending=false;
+        if(ending||started||display==null)return;
+        if(!windowFocused||!ScreenRecording.foreground()||!contentVisible||detached){
+            updateVisibility("preflight");return;
+        }
         try{
-            display=projection.createVirtualDisplay("AR Pet",video.width,video.height,dpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,video.surface(),null,main);
-            if(display==null)throw new IllegalStateException();
             video.start();
             startMs=SessionLog.elapsedMs();started=true;
             SessionLog.event("video.start","file",video.name,"startMs",startMs,
                 "width",video.width,"height",video.height,"fpsTarget",ScreenVideo.FPS,
-                "bitrate",ScreenVideo.BITRATE,"audio",false);
+                "bitrate",ScreenVideo.BITRATE,"audio",false,"contentReported",contentReported);
             ScreenRecording.serviceChanged();
         }catch(RuntimeException error){fail("start",error);}
     }
 
-    private void setVisible(boolean visible){
+    private void updateVisibility(String source){
         if(ending)return;
-        visible=visible&&contentVisible;
-        main.removeCallbacks(timeout);
+        boolean foreground=windowFocused&&ScreenRecording.foreground();
+        String wait=!foreground?"focus_lost":!contentVisible?"content_hidden":"";
+        SessionLog.event("video.visibility","source",source,"foreground",foreground,
+            "contentReported",contentReported,"contentVisible",contentReported?contentVisible:null,
+            "started",started,"waitingFor",wait);
+        if(!wait.equals(waitingFor)){
+            waitingFor=wait;
+            main.removeCallbacks(timeout);
+            if(!wait.isEmpty())main.postDelayed(timeout,
+                foreground&&!started?INITIAL_CONTENT_TIMEOUT_MS:FOCUS_TIMEOUT_MS);
+        }
+        if(!wait.isEmpty()&&startPending){
+            main.removeCallbacks(encode);
+            startPending=false;
+        }
         try{
-            // Stop receiving pixels immediately, including when switching between
-            // AR Pet activities. Reuse the same display only after focus returns.
-            if(started&&(visible&&detached||!visible&&!detached)){
-                display.setSurface(visible?video.surface():null);
-                detached=!visible;
-                SessionLog.event(visible?"video.attached":"video.detached","file",video.name);
+            if(display==null&&foreground&&preparedDpi>0){
+                display=projection.createVirtualDisplay("AR Pet",video.width,video.height,preparedDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,video.surface(),null,main);
+                if(display==null)throw new IllegalStateException();
             }
-            // Covers overlays that remove focus without ever stopping the activity.
-            if(!visible)main.postDelayed(timeout,2000);
+            if(display==null)return;
+            // MediaRecorder discards all frames before start(). Keep the virtual
+            // display awake only in the foreground so a hidden task can report
+            // becoming visible. A null surface acts like turning the display off.
+            boolean attach=foreground&&(!started||contentVisible);
+            if(attach==detached){
+                display.setSurface(attach?video.surface():null);
+                detached=!attach;
+                SessionLog.event(attach?"video.attached":"video.detached","file",video.name,
+                    "started",started,"reason",wait);
+            }
+            if(!started&&!startPending&&wait.isEmpty()){
+                // Allow initial visibility changes during Android 14+ task selection.
+                // Permit devices with no callback, never override an explicit false.
+                if(Build.VERSION.SDK_INT>=34){
+                    startPending=true;
+                    main.postDelayed(encode,INITIAL_CALLBACK_MS);
+                }else startEncoder();
+            }
         }catch(RuntimeException error){fail("visibility",error);}
     }
 
@@ -176,6 +218,7 @@ public final class ScreenRecordingService extends Service {
         ending=true;
         long stopMs=SessionLog.elapsedMs();
         main.removeCallbacks(timeout);
+        main.removeCallbacks(encode);
         ScreenRecording.serviceChanged();
         if(display!=null)try{display.release();}catch(RuntimeException error){error("display_release",error);}
         if(projection!=null){
@@ -195,16 +238,20 @@ public final class ScreenRecordingService extends Service {
             result.accept(new Object[]{"file",video==null?"":video.name,"saved",bytes>0,
                 "bytes",bytes,"finalizeError",failure});
             long saved=bytes;
-            main.post(()->complete(saved));
+            main.post(()->complete(saved,reason));
         });
         io.shutdown();
     }
-    private void complete(long bytes){
+    private void complete(long bytes,String reason){
         String name=video==null?"":video.name;
         if(current!=this)return;
         if(ScreenRecording.foreground()){
-            String message=bytes>0?"Vidéo enregistrée dans "+ScreenVideo.DIRECTORY+"/"+name:
-                "Vidéo non enregistrée. Vérifie l’espace libre ou réessaie une prise plus longue.";
+            String message=bytes>0?"Vidéo enregistrée dans "+ScreenVideo.DIRECTORY+"/"+name:switch(reason){
+                case "content_hidden" -> "Aucune vidéo. Réessaie en sélectionnant AR Pet et garde la fenêtre visible.";
+                case "focus_lost" -> "Aucune vidéo. Garde AR Pet au premier plan pendant la capture.";
+                case "cancelled","notification" -> "Enregistrement annulé.";
+                default -> "Vidéo non enregistrée. Vérifie l’espace libre ou réessaie une prise plus longue.";
+            };
             Toast.makeText(this,message,Toast.LENGTH_LONG).show();
         }
         stopForeground(STOP_FOREGROUND_REMOVE);

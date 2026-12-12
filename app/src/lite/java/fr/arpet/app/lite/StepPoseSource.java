@@ -21,12 +21,12 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
         final String label;Source(String label){this.label=label;}
     }
     private final Context context;
+    private VerticalMotion vertical;
+    void vertical(VerticalMotion check){vertical=check;}
     private final SensorManager sensors;
     private final OrientationPoseSource orientation;
     private final StepOdometer odometer=new StepOdometer();
-    private final StepPulseDetector fallback=new StepPulseDetector();
-    private final MotionEvidence motion=new MotionEvidence();
-    private final HardwareStepGate gate=new HardwareStepGate();
+    private final StepConfirmation confirmation=new StepConfirmation(odometer,this::headingAt,this::resolved);
     private Sensor motionSensor;
     private volatile int ignoredSteps;
     private Sensor selected;
@@ -51,7 +51,8 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     /** Called after permission changes. Preserve accumulated steps, do not double count sources. */
     void refreshStepSensor(){
         if(!active||sensors==null)return;
-        sensors.unregisterListener(this);selected=null;motionSensor=null;source=Source.NONE;fallback.reset();motion.reset();gate.reset();
+        confirmation.reset(SystemClock.elapsedRealtimeNanos());
+        sensors.unregisterListener(this);selected=null;motionSensor=null;source=Source.NONE;
         if(hardwareAllowed()&&register(Sensor.TYPE_STEP_DETECTOR)){
             source=Source.HARDWARE;
             Sensor accel=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -75,7 +76,9 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     }
     @Override public void stop(){
         active=false;if(sensors!=null)sensors.unregisterListener(this);
-        selected=null;motionSensor=null;source=Source.NONE;orientation.stop();fallback.reset();motion.reset();gate.reset();
+        confirmation.reset(SystemClock.elapsedRealtimeNanos());
+        if(vertical!=null)vertical.clearSamples();
+        selected=null;motionSensor=null;source=Source.NONE;orientation.stop();
     }
     @Override public void onSensorChanged(SensorEvent event){
         if(!active)return;
@@ -83,27 +86,32 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
         if(event.sensor==motionSensor&&event.values.length>=3){
             double x=event.values[0],y=event.values[1],z=event.values[2];
             double magnitude=Math.sqrt(x*x+y*y+z*z);
-            motion.observe(event.timestamp,magnitude);
+            var basis=orientation.at(event.timestamp);
+            double up=Double.NaN;
+            if(basis!=null&&vertical!=null){
+                float[] r=basis.deviceToEnu();
+                up=x*r[6]+y*r[7]+z*r[8];
+                vertical.sample(event.timestamp,up);
+            }
             SessionLog.event("lite.accel","sensorNs",event.timestamp,"accuracy",event.accuracy,
-                "xyz",event.values,"magnitude",magnitude,"source",source);
-            if(source==Source.ACCELEROMETER&&event.sensor==selected)
-                for(long timestamp:fallback.accept(event.timestamp,magnitude))addStep(timestamp,now);
+                "xyz",event.values,"magnitude",magnitude,"verticalMs2",up,"source",source,"receivedNs",now);
+            confirmation.acceleration(event.timestamp,now,magnitude,source==Source.HARDWARE);
             return;
         }
         if(event.sensor==selected&&source==Source.HARDWARE&&event.values.length>0&&event.values[0]>0){
-            var evidence=motion.at(event.timestamp);
-            if(gate.accept(event.timestamp,evidence))addStep(event.timestamp,now);
-            else{ignoredSteps++;SessionLog.event("lite.step","sensorNs",event.timestamp,"source",source,
-                "accepted",false,"reason","gate","motion",evidence);}
+            confirmation.hardware(event.timestamp,now);
         }
     }
-    private void addStep(long eventTime,long now){
+    private Vec2 headingAt(long eventTime){
         Estimate at=orientation.at(eventTime);
-        Vec2 heading=at==null?null:StepOdometer.heading(at.deviceToEnu());
-        boolean accepted=at!=null&&odometer.accept(eventTime,now,heading);
-        if(!accepted)ignoredSteps++;
-        SessionLog.event("lite.step","sensorNs",eventTime,"delayNs",now-eventTime,"heading",heading,
-            "accepted",accepted,"source",source,"reason",accepted?"ok":at==null?"orientation":"odometer");
+        return at==null?null:StepOdometer.heading(at.deviceToEnu());
+    }
+    private void resolved(StepConfirmation.Decision step){
+        if(!step.accepted())ignoredSteps++;
+        SessionLog.event("lite.step","source",source,"sensorNs",step.sensor(),"receivedNs",step.received(),
+            "delayNs",step.received()-step.sensor(),"effectiveNs",step.effective(),"resolvedNs",step.resolved(),
+            "motion",step.motion(),"trigger",step.trigger(),"heading",step.heading(),
+            "accepted",step.accepted(),"reason",step.reason());
     }
     @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
     @Override public Estimate sample(long now){

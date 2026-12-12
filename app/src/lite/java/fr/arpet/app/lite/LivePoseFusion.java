@@ -18,6 +18,7 @@ final class LivePoseFusion {
     private double height=1.25, targetHeight=1.25, verticalVelocity;
     private long lastUpdate=-1,lastCapture=-1;
     private int inliers;
+    private long smoothingUntil=-1;
     void reset(double h){
         position=target=rawLast=ZERO;
         lastUpdate=-1;
@@ -26,7 +27,7 @@ final class LivePoseFusion {
     void loseVision(){
         target=position;targetHeight=height;lastCapture=-1;inliers=0;
         velocity=ZERO;verticalVelocity=0;visual=rawAtFix=null;tentative=null;predictionWeight=0;
-        strideDirection=null;directionTime=-1;
+        strideDirection=null;directionTime=-1;smoothingUntil=-1;
     }
     /** Do not apply a queued pre-pause motion to the first frame of a new stream. */
     void restartStream(){loseVision();lastUpdate=-1;}
@@ -79,6 +80,21 @@ final class LivePoseFusion {
         inliers=points;lastCapture=capture;
         return true;
     }
+    /** A loop closure has already passed independent image consistency checks.
+     * It corrects accumulated error rather than providing a walking velocity. */
+    boolean observeRevisit(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual){
+        if(fix==null||fix.horizontal()==null||rawAtCapture==null||points<12||
+            !Double.isFinite(residual)||residual<0||residual>.015||capture<=lastCapture||capture>now||
+            now-capture>MAX_LATENCY||!Double.isFinite(fix.height())||fix.height()<.40||fix.height()>2.40||
+            Math.abs(height-fix.height())>.35||fix.horizontal().distance(position)>.70)return false;
+        smoothingUntil=now+400_000_000L;
+        rawAtFix=rawAtCapture;tentative=null;
+        visual=target=fix.horizontal();targetHeight=fix.height();
+        strideDirection=null;directionTime=-1;
+        velocity=ZERO;verticalVelocity=predictionWeight=0;
+        inliers=points;lastCapture=capture;
+        return true;
+    }
     private static Vec2 limit(Vec2 d,double radius){
         double n=d.length();
         return n>radius?d.times(radius/n):d;
@@ -124,8 +140,9 @@ final class LivePoseFusion {
             }
             desired=target;y=targetHeight;
         }
-        double a=1-Math.exp(-dt*(trusted?28:17));
-        position=position.plus(limit(desired.minus(position).times(a),dt*(trusted?2.45:1.75)));
+        boolean closing=trusted&&now<smoothingUntil;
+        double a=1-Math.exp(-dt*(closing?10:trusted?28:17));
+        position=position.plus(limit(desired.minus(position).times(a),dt*(closing?1.35:trusted?2.45:1.75)));
         double dh=(y-height)*a;
         height=Math.max(.4,Math.min(2.4,height+Math.copySign(Math.min(Math.abs(dh),dt*1.1),dh)));
         return at(raw);
