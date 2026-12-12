@@ -17,6 +17,7 @@ local.properties
 
 # Captures et mesures locales du POC
 ARPet-*.mp4
+ARPet-*.zip
 *.jsonl.gz
 ARPet-*.svg
 __pycache__/

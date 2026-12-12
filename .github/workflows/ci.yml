@@ -62,7 +62,7 @@ jobs:
           fi
           unzip -Z1 dist/arpet-unified.apk > /tmp/apk-entries.txt
           grep -i 'arcore_sdk' /tmp/apk-entries.txt
-          sha256sum dist/arpet-unified.apk
+          python3 -B tools/check-package.py dist/arpet-unified.apk --tools "$build_tools"
       - uses: actions/upload-artifact@v4
         with:
           name: arpet-unified
