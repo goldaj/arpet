@@ -22,7 +22,8 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     }
     private final Context context;
     private VerticalMotion vertical;
-    void vertical(VerticalMotion check){vertical=check;}
+    private HorizontalMotion horizontal;
+    void motion(VerticalMotion v,HorizontalMotion h){vertical=v;horizontal=h;}
     private final SensorManager sensors;
     private final OrientationPoseSource orientation;
     private final StepOdometer odometer=new StepOdometer();
@@ -78,6 +79,7 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
         active=false;if(sensors!=null)sensors.unregisterListener(this);
         confirmation.reset(SystemClock.elapsedRealtimeNanos());
         if(vertical!=null)vertical.clearSamples();
+        if(horizontal!=null)horizontal.clearSamples();
         selected=null;motionSensor=null;source=Source.NONE;orientation.stop();
     }
     @Override public void onSensorChanged(SensorEvent event){
@@ -87,14 +89,17 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
             double x=event.values[0],y=event.values[1],z=event.values[2];
             double magnitude=Math.sqrt(x*x+y*y+z*z);
             var basis=orientation.at(event.timestamp);
-            double up=Double.NaN;
+            double up=Double.NaN,east=Double.NaN,south=Double.NaN;
             if(basis!=null&&vertical!=null){
                 float[] r=basis.deviceToEnu();
                 up=x*r[6]+y*r[7]+z*r[8];
                 vertical.sample(event.timestamp,up);
+                east=x*r[0]+y*r[1]+z*r[2];
+                south=-(x*r[3]+y*r[4]+z*r[5]);
+                horizontal.sample(event.timestamp,east,south);
             }
             SessionLog.event("lite.accel","sensorNs",event.timestamp,"accuracy",event.accuracy,
-                "xyz",event.values,"magnitude",magnitude,"verticalMs2",up,"source",source,"receivedNs",now);
+                "xyz",event.values,"magnitude",magnitude,"verticalMs2",up,"eastMs2",east,"southMs2",south,"source",source,"receivedNs",now);
             confirmation.acceleration(event.timestamp,now,magnitude,source==Source.HARDWARE);
             return;
         }

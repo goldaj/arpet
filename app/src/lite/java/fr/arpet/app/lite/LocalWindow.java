@@ -8,7 +8,7 @@ import java.util.Collections;
  * The protected world and its references are never modified by this fallback.
  * All records are snapshots passed from the GL thread to the visual worker. */
 record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long lastSeen,
-                   Match previous,boolean trusted,long continuousSince) {
+                   Match previous,boolean trusted,long continuousSince,GroundFlow.Frame backup,AnchoredPose.Pose backupPose) {
     private static final long MAX_GAP=500_000_000L;
     private static final Vec2 ZERO=new Vec2(0,0);
     record Key(LocalGroundAnchor.Reference reference,AnchoredPose.Pose pose){}
@@ -29,6 +29,13 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
             Vec2 prior=pose.horizontal().minus(origin.horizontal()).times(next.heightMetres()/origin.height());
             var fit=LocalGroundAnchor.estimate(saved.reference(),next,prior,pose.height()/origin.height());
             if(fit!=null)return new Match(saved,fit,true);
+        }
+        if(backup!=null&&next.time()-backup.time()<=370_000_000L
+                &&(saved==null||backup.time()!=saved.reference().frame().time())
+                &&GroundFlow.compatible(backup,next)){
+            var ref=LocalGroundAnchor.reference(backup);
+            var fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
+            if(strong(fit))return new Match(new Key(ref,backupPose),fit,true);
         }
         if(!GroundFlow.compatible(image,next)||Thread.currentThread().isInterrupted())return null;
         var ref=LocalGroundAnchor.reference(image);
@@ -54,7 +61,11 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
             }
         }
         long start=trusted&&before!=null&&before.trusted()?before.continuousSince():image.time();
-        return new LocalWindow(image,pose,key,lastSeen,trusted?accepted:null,trusted,start);
+        return new LocalWindow(image,pose,key,lastSeen,trusted?accepted:null,trusted,start,null,null);
+    }
+
+    LocalWindow withBackup(LocalWindow last){
+        return new LocalWindow(image,pose,saved,lastSeen,previous,trusted,continuousSince,last.image(),last.pose());
     }
 
     /** A slow hand rarely covers 7.5 cm in one exposure interval. An older

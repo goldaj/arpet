@@ -70,7 +70,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
 
     LiteRenderer(LitePoseSource poseSource,ExposureHistory exposures,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
-        if(poseSource instanceof StepPoseSource steps)steps.vertical(tracking.vertical);
+        if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion);
         this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
     void optics(LiteGeometry.Optics optics){
@@ -321,14 +321,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             suspended=false;
             var measurement=tracking.poll(now);
             if(measurement!=null){
-                if(tracking.revisited){lastRevisit=now;revisits++;lastReport=0;}
+                if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
                 if(tracking.bridging)lastLift=now;
                 logMeasurement(measurement,now);
                 if(guides!=null)guides.track(measurement,stream,tracking.accepted);
             }
             tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
             if(tracking.fusion.fresh(now))rechecking=false;
-            var camera=tracking.fusion.update(pose.owner(),aligned?time:now,now);
+            var camera=tracking.fusion.updateImage(pose.owner(),time,now);
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
             if(aligned&&opticsReady)analyse(pose,crop,camera,time,SystemClock.elapsedRealtimeNanos(),stamp);
             tracking.obstacles.expire(now);
@@ -338,12 +338,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             displayed=aligned&&opticsReady?new PlacementView(view.clone(),crop,lens,camera.height(),time,stream):null;
             Vec2 hit=LiteGeometry.groundHit(view,lens,camera.height());
             var motion=poseSource.motionStatus();
+            var advance=tracking.fusion.projection;
             SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
                 "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
                 "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),
                 "target",tracking.fusion.target(),"targetHeightM",tracking.fusion.targetHeight(),
                 "velocity",tracking.fusion.velocity(),"prediction",tracking.fusion.predictionWeight(),
+                "horizontalLeadS",advance==null?null:advance.seconds(),
+                "horizontalLeadM",advance==null?null:advance.displacement(),
+                "imuAdjustmentM",advance==null?null:advance.correction(),
                 "view",view,"projection",projection);
             if(!world.placed()&&displayed==null){
                 status("En attente d’une image synchronisée avec le téléphone");return;
@@ -434,6 +438,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "filteredRatio",tracking.relativeFit==null?null:tracking.relativeFit.heightRatio(),
             "filteredDelta",tracking.relativeFit==null?null:tracking.relativeFit.translation(),
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
+            "recoveredDelta",tracking.recoveredDelta,"protectedReturn",tracking.protectedReturn,
+            "returnMatches",tracking.returns.count(),"continued",tracking.accepted&&tracking.fusion.continued,
+            "horizontalConfidence",tracking.fusion.motion.confidence(),
             "relative",m.relative()!=null,"accepted",tracking.accepted,"cause",tracking.cause(),
             "tentative",tracking.fusion.tentative(),"delta",fit==null?null:fit.translation(),
             "scale",fit==null?null:fit.heightRatio(),"matches",fit==null?null:fit.matches(),

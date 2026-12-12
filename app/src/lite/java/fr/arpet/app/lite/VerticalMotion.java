@@ -12,7 +12,6 @@ final class VerticalMotion {
     private final double[] up=new double[CAPACITY];
     private int index,count;
     private double gravity=9.80665;
-    record Integral(double dv,double distance,double gravity,double peak){}
     private long start=-1,end=-1;
     private double velocity;
     double observed=Double.NaN,expected=Double.NaN,correction;
@@ -44,29 +43,8 @@ final class VerticalMotion {
     }
     /** Integrate a bounded, already sampled interval in sensor time.
      * Each segment contributes its exact first moment for linear acceleration. */
-    synchronized Integral integral(long from,long to){
-        if(from<=0||to-from<35*MS||to-from>1050*MS||count<3)return null;
-        long previous=-1;
-        double a=0,velocity=0,distance=0,peak=0;
-        for(int i=0;i<count;i++){
-            int k=(index+CAPACITY-count+i)%CAPACITY;
-            long time=times[k];double b=up[k]-gravity;
-            if(previous>0&&time>from){
-                if(time-previous>55*MS)return null;
-                long left=Math.max(from,previous),right=Math.min(to,time);
-                double l=a+(b-a)*((double)(left-previous)/(time-previous));
-                double r=a+(b-a)*((double)(right-previous)/(time-previous));
-                peak=Math.max(peak,Math.max(Math.abs(l),Math.abs(r)));
-                if(peak>7)return null;
-                double dt=(right-left)*1e-9;
-                distance+=velocity*dt+(2*l+r)*dt*dt/6;
-                velocity+=(l+r)*dt*.5;
-                if(time>=to)return new Integral(velocity,distance,gravity,peak);
-            }
-            if(i==0&&time>from)return null;
-            previous=time;a=b;
-        }
-        return null;
+    synchronized AxisIntegral integral(long from,long to){
+        return AxisIntegral.between(times,up,index,count,gravity,from,to);
     }
     void commit(long t0,double h0,long t1,double h1){
         if(t1-t0<40*MS||t1-t0>360*MS){reset();return;}

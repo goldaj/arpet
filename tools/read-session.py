@@ -238,6 +238,11 @@ class Mode:
             self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
         elif name == "lite.pose":
             self.states["poses alignées" if d.get("aligned") else "poses de repli"] += 1
+            if vector(d.get("horizontalLeadM"), 2):
+                self.add("Anticipation XZ (cm)", math.hypot(*d["horizontalLeadM"]), 100)
+                self.add("Horizon XZ (ms)", d.get("horizontalLeadS"), 1000)
+            if vector(d.get("imuAdjustmentM"), 2):
+                self.add("Correction inertielle XZ (cm)", math.hypot(*d["imuAdjustmentM"]), 100)
             if finite(d.get("sensorNs")) and finite(d.get("captureNs")):
                 self.add("Écart capteur/image (ms)", abs(d["sensorNs"]-d["captureNs"]), 1e-6)
         elif name == "lite.revisitProbe":
@@ -253,7 +258,14 @@ class Mode:
                 self.add("Référence de gravité (m/s²)", d.get("gravityMs2"))
             if d.get("inertialSupport") and d.get("accepted"):
                 self.states["variations confirmées par inertie"] += 1
-            if d.get("revisited"):
+            if vector(d.get("recoveredDelta"), 2):
+                self.states["paires recomposées"] += 1
+                self.add("Base récupérée XZ (cm)", math.hypot(*d["recoveredDelta"]), 100)
+            if d.get("continued"):
+                self.states["mouvements corroborés"] += 1
+            if d.get("protectedReturn"):
+                self.states["retours sur référence protégée"] += 1
+            if d.get("revisited") or d.get("protectedReturn"):
                 self.states["retours confirmés"] += 1
                 delta = d.get("correction")
                 if isinstance(delta, list) and len(delta) == 2 and all(map(finite, delta)):
