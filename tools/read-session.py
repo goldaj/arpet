@@ -170,6 +170,11 @@ class Mode:
                 self.states[key] += 1
         if lite:
             self.states["libre" if d.get("free") else "fixe"] += 1
+            self.add("Carte, appuis confirmés", d.get("mapPosts"))
+            self.add("Carte, candidats", d.get("mapPending"))
+            self.add("Carte, contrôles bloquants", d.get("mapBlockedChecks"))
+            if d.get("mapActive") and d.get("mapPosts"):
+                self.states["rendus libres avec carte"] += 1
             if d.get("visual") is False:
                 self.states["vision désactivée"] += 1
             lost = d.get("active") and d.get("visual") and (not d.get("fresh") or d.get("suspended"))
@@ -245,6 +250,10 @@ class Mode:
             self.add("Mise au point (unité caméra)", d.get("focusDioptres"))
         elif name == "lite.optics":
             self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
+        elif name == "lite.construction":
+            self.add("Carte, appuis ajoutés", d.get("mapAdded"))
+            self.add("Carte, appuis contredits", d.get("mapRemoved"))
+            self.add("Carte, appuis expirés", d.get("mapExpired"))
         elif name == "lite.edges.preview":
             self.add("Âge des premiers traits (ms)", d.get("latencyNs"), 1e-6)
         elif name == "lite.edges.error":
@@ -257,6 +266,8 @@ class Mode:
                                ("reused", "Pistes retrouvées"), ("vertical", "Verticales 3D"),
                                ("horizontal", "Horizontales 3D"), ("oblique", "Obliques 3D")):
                 self.add(label, d.get(key))
+            self.add("Alternatives de contour", d.get("alternatives"))
+            self.add("Lignes diversifiées", d.get("promoted"))
             kinds = d.get("class")
             if isinstance(kinds, list):
                 count = sum(k in (1, 2, 3) for k in kinds)
@@ -266,7 +277,7 @@ class Mode:
             if d.get("chainReset"):
                 self.states["ruptures de pistes"] += 1
             if d.get("supportUsed"):
-                self.states["bases aidées par arêtes"] += 1
+                self.states["aides des arêtes appliquées"] += 1
             if d.get("supportMatches"):
                 self.states["aides proposées"] += 1
                 self.add("Lignes d’appui", d["supportMatches"])
@@ -275,6 +286,10 @@ class Mode:
             if finite(d.get("skipped")) and d["skipped"] > 0:
                 self.states["détections sautées"] += d["skipped"]
         elif name == "lite.pose":
+            if d.get("fallbackLimited"):
+                self.states["poses en repli freiné"] += 1
+            if d.get("fallbackTravelM"):
+                self.add("Parcours en repli (cm)", d["fallbackTravelM"], 100)
             self.states["poses alignées" if d.get("aligned") else "poses de repli"] += 1
             if vector(d.get("horizontalLeadM"), 2):
                 self.add("Anticipation XZ (cm)", math.hypot(*d["horizontalLeadM"]), 100)
@@ -301,6 +316,8 @@ class Mode:
                 self.add("Base récupérée XZ (cm)", math.hypot(*d["recoveredDelta"]), 100)
             if d.get("continued"):
                 self.states["mouvements corroborés"] += 1
+            if d.get("edgeConfirmed"):
+                self.states["poses confirmées par arêtes"] += 1
             if d.get("oldAgreement"):
                 self.states["accords angulaires"] += 1
             if d.get("oldChecks"):

@@ -10,14 +10,22 @@ import java.util.List;
  * A line is an image observation only. It carries no range or object identity. */
 final class SceneEdges {
     record Segment(double x0,double y0,double x1,double y1,double strength){}
-    private static final int LIMIT=36;
+    /** Alternatives are the distinct reserve candidates examined beyond the
+     * initial 36. Promoted counts those actually included in the output. */
+    record Detection(List<Segment> segments,int alternatives,int promoted){}
+    private static final Detection EMPTY=new Detection(Collections.emptyList(),0,0);
+    private static final int LIMIT=36,KEEP=24;
     private static final ThreadLocal<Workspace> WORK=new ThreadLocal<>();
 
     private SceneEdges(){}
 
     static List<Segment> detect(GroundFlow.Frame frame){
+        return detectDetailed(frame).segments();
+    }
+
+    static Detection detectDetailed(GroundFlow.Frame frame){
         if(frame==null||frame.width()<8||frame.height()<8||Thread.currentThread().isInterrupted())
-            return Collections.emptyList();
+            return EMPTY;
         int w=frame.width(),h=frame.height();
         Workspace work=WORK.get();
         if(work==null||work.width!=w||work.height!=h){
@@ -34,6 +42,10 @@ final class SceneEdges {
         final short[] smooth,gx,gy;
         final int[] energy,next;
         final int[] bins=new int[256];
+        // A reserve by location and direction, rather than a second global
+        // top-N list that the same set of parallel slats could also fill.
+        final Segment[] reserve=new Segment[6*6*4],pool=new Segment[LIMIT+reserve.length];
+        final double[] crowding=new double[pool.length];
         int count,first,last;
         double su,sv,suu,suv,svv,total;
 
@@ -43,20 +55,83 @@ final class SceneEdges {
             energy=new int[w*h];next=new int[w*h];
         }
 
-        List<Segment> detect(byte[] image){
+        Detection detect(byte[] image){
             int noise=filter(image);
-            if(Thread.currentThread().isInterrupted())return Collections.emptyList();
+            if(Thread.currentThread().isInterrupted())return EMPTY;
             peaks(noise);
+            Arrays.fill(reserve,null);
             List<Segment> lines=new ArrayList<>(LIMIT+1);
             for(int i=bins.length-1;i>=0;i--){
-                if(Thread.currentThread().isInterrupted())return Collections.emptyList();
+                if(Thread.currentThread().isInterrupted())return EMPTY;
                 for(int p=bins[i];p!=0;p=next[p]){
                     if(gx[p]==0&&gy[p]==0)continue;
                     Segment line=trace(p);
-                    if(line!=null)insert(lines,line);
+                    if(line==null)continue;
+                    Segment extra=insert(lines,line);
+                    if(extra!=null&&extra.strength>=.07)offer(extra);
                 }
             }
-            return Collections.unmodifiableList(lines);
+            return select(lines);
+        }
+
+        void offer(Segment s){
+            int x=(int)((s.x0+s.x1)*3/width),y=(int)((s.y0+s.y1)*3/height);
+            int angle=(int)Math.round(Math.atan2(s.y1-s.y0,s.x1-s.x0)*(4/Math.PI))&3;
+            int bin=4*(6*y+x)+angle;
+            if(reserve[bin]==null||s.strength>reserve[bin].strength)reserve[bin]=s;
+        }
+
+        /** Keep the strongest two thirds. For the remaining places, lower
+         * the priority of directions and neighbourhoods already well covered.
+         * Neither the strength nor the order used downstream is redefined. */
+        Detection select(List<Segment> lines){
+            var result=Collections.unmodifiableList(lines);
+            if(lines.size()<LIMIT)return new Detection(result,0,0);
+            int n=LIMIT;
+            for(int i=0;i<LIMIT;i++)pool[i]=lines.get(i);
+            double floor=.35*pool[LIMIT-1].strength;
+            candidate: for(var s:reserve){
+                if(s==null||s.strength<floor)continue;
+                // This edge may have left the top 36 before a stronger
+                // version of the same contour arrived. Keep only the latter.
+                for(int i=0;i<LIMIT;i++)if(duplicate(pool[i],s))continue candidate;
+                pool[n++]=s;
+            }
+            if(n==LIMIT)return new Detection(result,0,0);
+            boolean parallel=true;
+            for(int i=1;i<n&&parallel;i++)parallel=sinSquared(pool[0],pool[i])<.045;
+            if(parallel)return new Detection(result,n-LIMIT,0);
+            Arrays.fill(crowding,KEEP,n,1);
+            int promoted=0;
+            for(int i=0;i<LIMIT;i++){
+                int best=i;
+                if(i>=KEEP){
+                    double score=-1;
+                    for(int j=KEEP;j<n;j++){
+                        var c=pool[j];
+                        if(c!=null&&c.strength>score*crowding[j]){
+                            best=j;score=c.strength/crowding[j];
+                        }
+                    }
+                    if(best>=LIMIT)promoted++;
+                    lines.set(i,pool[best]);
+                }
+                Segment chosen=pool[best];pool[best]=null;
+                for(int j=KEEP;j<n;j++){
+                    var c=pool[j];
+                    if(c==null)continue;
+                    // Continuous overlap in direction (within ~22 degrees)
+                    // and proximity (within one third of the frame).
+                    double same=Math.max(0,1-7*sinSquared(chosen,c));
+                    if(best>=LIMIT&&j>=LIMIT&&same>0&&duplicate(chosen,c)){pool[j]=null;continue;}
+                    double dx=(chosen.x0+chosen.x1-c.x0-c.x1)*1.5/width;
+                    double dy=(chosen.y0+chosen.y1-c.y0-c.y1)*1.5/height;
+                    double near=Math.max(0,1-dx*dx-dy*dy);
+                    crowding[j]+=.11*same+.15*near*(1+same);
+                }
+            }
+            lines.sort((a,b)->Double.compare(b.strength,a.strength));
+            return new Detection(result,n-LIMIT,promoted);
         }
 
         /** The median absolute mixed difference mostly ignores long borders
@@ -190,20 +265,26 @@ final class SceneEdges {
         return Math.hypot(x1-x0,y1-y0)<15?a:new Segment(x0,y0,x1,y1,a.strength);
     }
 
-    private static void insert(List<Segment> lines,Segment line){
+    private static double sinSquared(Segment a,Segment b){
+        double x=a.x1-a.x0,y=a.y1-a.y0,u=b.x1-b.x0,v=b.y1-b.y0;
+        double cross=x*v-y*u;
+        return cross*cross/((x*x+y*y)*(u*u+v*v));
+    }
+
+    private static Segment insert(List<Segment> lines,Segment line){
         int i=0;
         while(i<lines.size()&&lines.get(i).strength>=line.strength){
             if(duplicate(lines.get(i),line)){
                 lines.set(i,centre(lines.get(i),line));
-                return;
+                return null;
             }
             i++;
         }
-        if(i==LIMIT)return;
+        if(i==LIMIT)return line;
         for(int j=lines.size()-1;j>=i;j--){
             if(duplicate(line,lines.get(j)))line=centre(line,lines.remove(j));
         }
         lines.add(i,line);
-        if(lines.size()>LIMIT)lines.remove(LIMIT);
+        return lines.size()>LIMIT?lines.remove(LIMIT):null;
     }
 }

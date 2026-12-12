@@ -35,13 +35,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private volatile LiteCameraTexture preview;
     private PetRenderer creature;
     private LiteGuides guides;
+    volatile LiteMapView.State plan;
     private boolean showGuides;
     private long guidesNs,lastRevisit=-1;
     private int revisits;
     private long lastLift=-1;
     private int guideMode;
     void guides(boolean value,int mode){
-        guideMode=mode;showGuides=value;lastReport=0;
+        guideMode=mode;showGuides=value;lastReport=0;plan=null;
         SessionLog.event("lite.guides","enabled",value,"mode",mode);
     }
     private VisualFrameReader reader;
@@ -258,6 +259,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "state",pet.state(),"pet",pet.position(),"headingRad",pet.heading(),"moving",pet.moving(),
                 "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
+                "mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
+                "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
                 "obstacles",tracking.obstacles.confirmed(),"pending",tracking.obstacles.pending());
             SessionLog.endFrame();
         }
@@ -271,7 +274,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode!=LiteGuides.CALCULATIONS);
+            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode<=LiteGuides.ALL);
             // updateTexImage may block. The acquisition clock must be read
             // after it, otherwise a perfectly valid frame can look future-dated.
             now=SystemClock.elapsedRealtimeNanos();
@@ -325,7 +328,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 suspendTracking("Orientation indisponible · aperçu caméra uniquement");return;
             }
             suspended=false;
-            var scene=tracking.scene.poll();
+            var scene=tracking.pollScene(now);
             if(scene!=null&&guides!=null)guides.scene(scene,stream);
             var edges=tracking.scene.preview();
             if(edges!=null&&guides!=null)guides.preview(edges,stream);
@@ -353,6 +356,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
                 "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),
+                "fallbackTravelM",tracking.fusion.fallbackTravelM(),"fallbackLimited",tracking.fusion.fallbackLimited(),
                 "target",tracking.fusion.target(),"targetHeightM",tracking.fusion.targetHeight(),
                 "velocity",tracking.fusion.velocity(),"prediction",tracking.fusion.predictionWeight(),
                 "horizontalLeadS",advance==null?null:advance.seconds(),
@@ -372,7 +376,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)*1e-9);lastFrame=now;
             Vec2 owner=tracking.owner(camera,motion.steps(),now);
             lastOwner=owner;
-            PetController.Snapshot s=world.step(dt,owner,hit,true,tracking.obstacles);
+            PetController.Snapshot s=world.step(dt,owner,hit,true,world.movementEnabled()?tracking.room:tracking.obstacles);
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
             double radius=PetTuning.DIAMETER*.5;
@@ -411,7 +415,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
         if(guides==null)return;
         long start=SystemClock.elapsedRealtimeNanos();
-        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);}
+        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);plan=guides.plan;}
         catch(RuntimeException failure){
             SessionLog.event("lite.guides.error","error",failure.getClass().getSimpleName());guides=null;
         }finally{guidesNs=SystemClock.elapsedRealtimeNanos()-start;}
@@ -456,7 +460,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
             "recoveredDelta",tracking.recoveredDelta,"protectedReturn",tracking.protectedReturn,
             "returnMatches",tracking.returns.count(),"continued",tracking.accepted&&tracking.fusion.continued,
-            "horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,
+            "horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,"edgeConfirmed",tracking.edgeConfirmed,
             "oldAgreement",tracking.oldAgreement,"oldChecks",tracking.oldChecks,
             "oldAngleDeg",tracking.oldAngle,"oldGain",tracking.oldGain,
             "relative",m.relative()!=null,"accepted",tracking.accepted,"cause",tracking.cause(),
@@ -491,7 +495,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
             Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
         if(showGuides&&guideMode!=LiteGuides.CALCULATIONS&&guides!=null&&visualEnabled)
-            line+="\n"+guides.report(now,stream);
+            line+=guideMode==LiteGuides.MAP?"\nCarte · "+tracking.room.confirmed()+" en mémoire · "+tracking.room.pending()+" à vérifier":
+                "\n"+guides.report(now,stream)+" · carte "+tracking.room.confirmed();
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
                 "\nAncre Δ %.1f cm · cap Δ %.1f° · vue Δ %.0f cm · %.0f°",

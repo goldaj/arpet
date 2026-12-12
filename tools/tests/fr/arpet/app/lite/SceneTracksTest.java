@@ -177,6 +177,31 @@ public final class SceneTracksTest {
         check(c.observe(tracks,c.image(VERTICAL)).views() == 1, "Piste après perte");
     }
 
+    private static void slowMotion() {
+        var tracks = new SceneTracks();
+        var expired = new SceneTracks();
+        var stopped = new SceneTracks();
+        for (int i = 0; i < 24; i++) {
+            // 1,5 cm par image. Même à vitesse constante, aucune fenêtre
+            // de six vues consécutives n'atteint les 9,5 cm nécessaires.
+            var v = front(i, -.18 + .015*i);
+            var line = v.observe(tracks, v.image(VERTICAL));
+            check(line.views() == Math.min(i+1, 12), "Historique non borné");
+            if (i < 7) check(line.xyz() == null, "Base trop courte");
+            if (i >= 10) check(line.xyz() != null && endpointError(line.xyz(),VERTICAL) < .001,
+                "Perte d'une arête à faible vitesse");
+            // À 480 ms entre deux acquisitions, une ancienne image peut
+            // rester dans les douze dernières tout en dépassant deux secondes.
+            var a = front(i*3, -.18 + .015*i);
+            var old = a.observe(expired, a.image(VERTICAL));
+            check(old.views() <= 5 && old.xyz() == null, "Observation périmée");
+            var b = front(i, -.18 + .015*Math.min(10,i));
+            var pause = b.observe(stopped,b.image(VERTICAL));
+            if (i == 10) check(pause.xyz() != null, "Absence de profondeur en marche");
+            if (i >= 21) check(pause.xyz() == null, "Ancienne profondeur sur des plans répétés");
+        }
+    }
+
     private static void detector() {
         var tracks = new SceneTracks();
         int hits = 0;
@@ -192,7 +217,7 @@ public final class SceneTracksTest {
             }
             var edges = SceneEdges.detect(frame);
             for (Line line : tracks.update(frame, v.pose(), edges)) {
-                check(line.views() <= 6, "Historique non borné");
+                check(line.views() <= 12, "Historique non borné");
                 if (line.xyz() == null) continue;
                 hits++;
                 double[] p = line.xyz();
@@ -256,6 +281,7 @@ public final class SceneTracksTest {
         unreliable();
         partial();
         emptyAndInvalid();
+        slowMotion();
         detector();
         combined();
         parallelSupports();

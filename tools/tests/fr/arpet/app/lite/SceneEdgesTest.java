@@ -10,7 +10,11 @@ public final class SceneEdgesTest {
 
     private static List<SceneEdges.Segment> detect(byte[] grey){
         // Deliberately omit the orientation, intrinsics and ground estimate.
-        return SceneEdges.detect(new GroundFlow.Frame(W,H,grey,null,null,Double.NaN,0,null));
+        return SceneEdges.detect(frame(grey));
+    }
+
+    private static GroundFlow.Frame frame(byte[] grey){
+        return new GroundFlow.Frame(W,H,grey,null,null,Double.NaN,0,null);
     }
 
     private static void check(boolean ok,String message){
@@ -123,8 +127,61 @@ public final class SceneEdgesTest {
         }
     }
 
-    private static void benchmark(){
-        byte[] image=scene(4);
+    /** A high-contrast screen of slats, straight, tilted or split in two.
+     * The two small rectangles and the oblique edge on its right are weaker
+     * than every slat. Variant zero contains only a single repeated pattern. */
+    private static byte[] slats(int seed,int variant){
+        Random random=new Random(seed);
+        byte[] image=new byte[W*H];
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int light=99;
+            if(variant==0||x<82){
+                int rise=variant>=2?x/8:0;
+                light=48+((y+rise)/4%2)*104;
+                if(variant==3&&x>=34&&x<43)light=95;
+            }else{
+                if(x>92&&x<112&&y>10&&y<52)light=117;
+                if(x>=103&&x<117&&y>64&&y<108)light=84;
+                if(y>118+(x-82)*1.25)light=123;
+            }
+            image[y*W+x]=(byte)(light+(seed==0?0:random.nextInt(7)-3));
+        }
+        return image;
+    }
+
+    private static void diversity(){
+        for(int variant=0;variant<4;variant++)for(int seed=0;seed<12;seed++){
+            byte[] image=slats(seed,variant);
+            var result=SceneEdges.detectDetailed(frame(image));
+            var lines=result.segments();
+            verify(lines);
+            check(lines.size()==36&&result.alternatives()>=result.promoted(),"Invalid reserve");
+            check(detect(image).equals(lines),"Inconsistent selections between both APIs");
+            if(variant==0){
+                check(result.promoted()==0&&lines.get(35).strength()>.72,"Weakened a single pattern");
+                continue;
+            }
+            check(result.promoted()>=5&&result.promoted()<=12,"Missing other contours");
+            for(int i=0;i<24;i++){
+                var line=lines.get(i);
+                check(Math.max(line.x0(),line.x1())<84&&line.strength()>.48,"Lost a dominant slat");
+            }
+            expect(lines,92.5,11,0,40);
+            expect(lines,111.5,11,0,40);
+            expect(lines,102.5,64,0,43);
+            expect(lines,116.5,64,0,43);
+            expect(lines,82,118,42,52.5);
+        }
+        // Rotation of the same pixels changes the dominant direction. The
+        // benefit must not rely on a built-in preference for vertical edges.
+        byte[] image=slats(2,2),rotated=new byte[image.length];
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)rotated[x*H+H-1-y]=image[y*W+x];
+        var lines=SceneEdges.detect(new GroundFlow.Frame(H,W,rotated,null,null,Double.NaN,0,null));
+        expect(lines,H-1-11,92.5,-40,0);
+        expect(lines,H-1-64,116.5,-43,0);
+    }
+
+    private static void benchmark(String name,byte[] image){
         long[] times=new long[300];
         int total=0,corners=0;
         var clock=java.lang.management.ManagementFactory.getThreadMXBean();
@@ -139,14 +196,17 @@ public final class SceneEdgesTest {
         }
         cpu=clock.getCurrentThreadCpuTime()-cpu;
         Arrays.sort(times);
-        System.out.printf("128x192 JVM median %.3f ms, p95 %.3f ms, CPU %.3f ms/frame (%d segments, %d corners)%n",
+        System.out.printf("%s 128x192 JVM median %.3f ms, p95 %.3f ms, CPU %.3f ms/frame (%d segments, %d corners)%n",name,
             times[times.length/2]*1e-6,times[times.length*95/100]*1e-6,cpu*1e-6/times.length,
             total/(times.length+120),corners/(times.length+120));
     }
 
     public static void main(String[] args){
-        room();angles();rejects();stripes();
+        room();angles();rejects();stripes();diversity();
         System.out.println("Lite image segments passed");
-        if(args.length>0&&args[0].equals("--measure"))benchmark();
+        if(args.length>0&&args[0].equals("--measure")){
+            benchmark("room",scene(4));
+            benchmark("slats",slats(2,3));
+        }
     }
 }

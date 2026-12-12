@@ -10,7 +10,8 @@ import fr.arpet.core.Vec2;
  * keyed by the analysis image, not by the render that first receives them. */
 final class LiteGuides {
     private static final int CYAN=0xE05DDCFF,RED=0xF5FF6356,GREEN=0xFF42FD96;
-    static final int EDGES=0,ALL=1,CALCULATIONS=2;
+    static final int EDGES=0,ALL=1,CALCULATIONS=2,MAP=3;
+    LiteMapView.State plan;
     private final SceneOverlay scene=new SceneOverlay();
     void preview(SceneWorker.Preview p,int stream){scene.preview(p,stream);}
     void scene(SceneWorker.Result result,int current){scene.store(result,current);}
@@ -23,7 +24,7 @@ final class LiteGuides {
     private float[] flow;
     private float w,h;
     private boolean accepted;
-    void clear(){trace=null;flow=null;scene.clear();}
+    void clear(){plan=null;trace=null;flow=null;scene.clear();}
     void track(VisualWorker.Measurement m,int stream,boolean accepted){
         var next=m.next();
         w=next.width();h=next.height();time=next.time();
@@ -64,7 +65,7 @@ final class LiteGuides {
               long now,int currentStream,boolean vision){
         g.begin(visible,width,height);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        g.recordOnly(mode==EDGES);
+        g.recordOnly(mode==EDGES||mode==MAP);
         // Flat local metric grid at 25 cm intervals. Assumption, not a detected plane.
         Vec2 p=pet.position()!=null?pet.position():hit;
         if(p!=null){
@@ -90,6 +91,7 @@ final class LiteGuides {
             pairs("rejected",RED,trace.rejected(),4,true);
             pairs("fit",accepted?GREEN:RED,trace.accepted(),4,true);
         }
+        g.recordOnly(mode==EDGES);
         float[] obstacles=tracking.obstacles.measurements(now);
         for(int i=0;i<obstacles.length;i+=5){
             float x=obstacles[i],z=obstacles[i+1],y=obstacles[i+2];
@@ -99,11 +101,25 @@ final class LiteGuides {
             g.ring(confirmed?"obstacle.clearance":"obstacle.candidate",color,vp,x,0,z,
                 confirmed?(float)ObstacleMemory.clearance():.045f);
         }
-        g.recordOnly(mode==CALCULATIONS);
+        var map=tracking.room;
+        float[] posts=map.measurements(now);
+        for(int i=0;i<posts.length;i+=5){
+            float x=posts[i],z=posts[i+1];
+            if(posts[i+3]<2)continue;
+            g.world("map.upright",0xFFFFBBEA,vp,x,0,z,x,posts[i+2],z);
+            g.ring("map.footprint",0xFFF86FBD,vp,x,0,z,(float)RoomMap.RADIUS);
+        }
+        if(!visible||mode!=MAP)plan=null;
+        else if(plan==null||now-plan.time()>=95_000_000L)
+            plan=LiteMapView.sample(now,tracking.fusion.at(owner).horizontal(),pet.position(),view,
+                posts,obstacles,vision&&tracking.fusion.fresh(now));
+        g.recordOnly(mode==CALCULATIONS||mode==MAP);
         long edgeTime=vision?scene.draw(g,view,projection,vp,now,currentStream):-1;
         g.recordOnly(false);
         g.pet(vp,pet,owner);
         SessionLog.event("lite.construction","captureNs",fresh?time:null,"stream",currentStream,
+            "mapXZHeightHitsAge",posts,"mapRadiusM",RoomMap.RADIUS,
+            "mapAdded",map.added(),"mapRemoved",map.contradicted(),"mapExpired",map.expired(),
             "edgeNs",edgeTime,"previewNs",scene.previewTime(),"mode",mode,"obstaclesXZHeightHitsAge",obstacles,"clearanceM",ObstacleMemory.clearance(),"gridM",.25);
         g.end();
     }

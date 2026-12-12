@@ -13,8 +13,9 @@ import fr.arpet.app.lite.SceneTriangulation.Observation;
 final class SceneTracks {
     record Line(int index, int id, int views, double parallaxDeg, double residualPx, double[] xyz) {}
 
-    private static final int LIMIT = 36, HISTORY = 6;
+    private static final int LIMIT = 36, HISTORY = 12;
     private static final long MAX_GAP = 500_000_000L;
+    private static final long MAX_AGE = 2_000_000_000L;
     private static final class Track {
         final int id;
         final Observation[] views = new Observation[HISTORY];
@@ -23,9 +24,13 @@ final class SceneTracks {
         Track(int id) { this.id = id; }
 
         Line append(int index, Observation view) {
-            if (count == HISTORY) {
-                System.arraycopy(views, 1, views, 0, HISTORY - 1);
-                count--;
+            int expired = count == HISTORY ? 1 : 0;
+            while (expired < count && view.camera().time()-views[expired].camera().time() > MAX_AGE)
+                expired++;
+            if (expired != 0) {
+                System.arraycopy(views, expired, views, 0, count - expired);
+                java.util.Arrays.fill(views, count - expired, count, null);
+                count -= expired;
             }
             views[count++] = view;
             fit = SceneTriangulation.solve(views, count);

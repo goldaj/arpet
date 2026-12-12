@@ -13,12 +13,14 @@ final class LivePoseFusion {
     HorizontalMotion.Prediction projection;
     private long paidThrough=-1,lastFrame=-1;
     private Vec2 paidRaw;
-    boolean continued;
+    boolean continued,edgeConfirmed;
     private Vec2 position=ZERO, target=ZERO, rawLast=ZERO, visual, velocity=ZERO;
     private Vec2 strideDirection, rawAtFix;
     private AnchoredPose.Pose tentative;
     private long tentativeAt;
     private double predictionWeight;
+    private double fallbackTravel;
+    private boolean fallbackLimited;
     private long directionTime=-1;
     private double height=1.25, targetHeight=1.25, verticalVelocity;
     private long lastUpdate=-1,lastCapture=-1;
@@ -36,7 +38,8 @@ final class LivePoseFusion {
         calibrate(h);
     }
     void loseVision(){
-        motion.reset();projection=null;lastFrame=-1;paidRaw=null;paidThrough=-1;continued=false;
+        fallbackTravel=0;fallbackLimited=false;
+        motion.reset();projection=null;lastFrame=-1;paidRaw=null;paidThrough=-1;continued=edgeConfirmed=false;
         bridgedHeight=Double.NaN;
         target=position;targetHeight=height;lastCapture=-1;inliers=0;
         velocity=ZERO;verticalVelocity=0;visual=rawAtFix=null;tentative=null;predictionWeight=0;
@@ -53,12 +56,18 @@ final class LivePoseFusion {
     }
     boolean observe(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual,
                     boolean heightSupported){
+        return observe(fix,rawAtCapture,capture,now,points,residual,heightSupported,null);
+    }
+    boolean observe(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual,
+                    boolean heightSupported,SceneSupport.Estimate hint){
+        edgeConfirmed=false;
         if(fix==null||fix.horizontal()==null||rawAtCapture==null||capture<=lastCapture||capture>now||
             now-capture>MAX_LATENCY||points<8||!Double.isFinite(fix.height())||
             fix.height()<.40||fix.height()>2.40)return false;
         // A sparse or noisy floor fit may belong to a moving foreground object.
         // Confirm large corrections on another image before adopting the reference.
         boolean weak=points<=10||residual>.015;
+        boolean edges=false;
         Vec2 expected=visual!=null&&capture-lastCapture<=FRESH_NS?visual:position;
         continued=false;
         if(weak&&(fix.horizontal().distance(expected)>.045||!heightSupported&&Math.abs(fix.height()-height)>.035)){
@@ -73,7 +82,9 @@ final class LivePoseFusion {
                 &&residual<=.021&&Math.abs(fix.height()-targetHeight)<.045
                 &&prediction.displacement().length()>.026
                 &&fix.horizontal().distance(expected.plus(prediction.displacement()))<.019+.30*prediction.displacement().length();
-            if(!coherent&&!continued){tentative=fix;tentativeAt=capture;return false;}
+            edges=!coherent&&!continued&&visual!=null&&
+                SceneSupport.confirms(hint,fix,visual,targetHeight,capture-lastCapture,points,residual);
+            if(!coherent&&!continued&&!edges){tentative=fix;tentativeAt=capture;return false;}
         }
         tentative=null;
         long gap=capture-lastCapture;
@@ -103,6 +114,7 @@ final class LivePoseFusion {
         // Vertical extrapolation remains independent of the floor motion.
         predictionWeight=weak?0:Math.min(1,(points-10)/4.);
         rawAtFix=paidRaw!=null&&capture<paidThrough?paidRaw:rawAtCapture;
+        edgeConfirmed=edges;
         visual=target=fix.horizontal();targetHeight=fix.height();bridgedHeight=Double.NaN;
         inliers=points;lastCapture=capture;
         return true;
@@ -213,7 +225,22 @@ final class LivePoseFusion {
         boolean closing=trusted&&now<smoothingUntil;
         double a=1-Math.exp(-dt*(closing?10:trusted?28:17));
         double horizontal=trusted&&!closing&&projection!=null?1-Math.exp(-dt*57):a;
-        position=position.plus(limit(desired.minus(position).times(horizontal),dt*(closing?1.35:trusted?2.45:1.75)));
+        Vec2 advance=limit(desired.minus(position).times(horizontal),dt*(closing?1.35:trusted?2.45:1.75));
+        if(trusted||expiring)fallbackTravel=0;
+        fallbackLimited=false;
+        if(!trusted&&visual!=null&&lastCapture>=0){
+            // A stride arrives in several increments. Bounding the pending
+            // target alone cannot bound the distance already shown on screen.
+            // A delayed visual measurement may still contradict this direction.
+            double elapsed=Math.max(0,(imageAge-FRESH_NS)*1e-9);
+            double speed=.50+1.25*Math.min(1,Math.max(0,elapsed-.50)/.50);
+            double allowed=dt*speed;
+            if(elapsed<=.50)allowed=Math.min(allowed,Math.max(0,.50*elapsed-fallbackTravel));
+            fallbackLimited=advance.length()>allowed;
+            advance=limit(advance,allowed);
+            fallbackTravel+=advance.length();
+        }
+        position=position.plus(advance);
         if(Double.isFinite(bridgedHeight))y=bridgedHeight;
         double dh=(y-height)*a;
         height=Math.max(.4,Math.min(2.4,height+Math.copySign(Math.min(Math.abs(dh),dt*1.1),dh)));
@@ -225,6 +252,8 @@ final class LivePoseFusion {
     Vec2 velocity(){return velocity;}
     double targetHeight(){return targetHeight;}
     double predictionWeight(){return predictionWeight;}
+    double fallbackTravelM(){return fallbackTravel;}
+    boolean fallbackLimited(){return fallbackLimited;}
     boolean tentative(){return tentative!=null;}
     int inliers(){return inliers;}
     long ageMillis(long now){return lastCapture<0?-1:(now-lastCapture)/1_000_000L;}

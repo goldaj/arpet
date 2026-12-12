@@ -13,6 +13,23 @@ final class SceneSupport {
     private record Row(int index,double x,double z,double distance,double cost){}
     private SceneSupport(){}
 
+    /** Ask an independent XZ solve to confirm the direction AND length of
+     * an uncertain floor measurement. Never substitute a line position for
+     * the floor pose, nor infer height from a horizontal solve. */
+    static boolean confirms(Estimate estimate,AnchoredPose.Pose candidate,Vec2 last,double height,
+                            long gap,int inliers,double residual){
+        if(estimate==null||candidate==null||last==null||gap<45_000_000L||gap>270_000_000L
+                ||inliers<9||!(residual>=0&&residual<=.025)||estimate.matches()<4
+                ||!(estimate.beforePx()>=.8&&estimate.afterPx()>=0&&estimate.afterPx()<.55
+                    &&estimate.afterPx()<=.38*estimate.beforePx())
+                ||!(Math.abs(candidate.height()-height)<.035))return false;
+        Vec2 a=candidate.horizontal().minus(last),b=estimate.position().minus(last);
+        double length=a.length();
+        return length>.045&&length<.02+1.25*gap*1e-9&&b.length()>.04
+            &&a.distance(b)<=Math.min(.035,.015+.16*length)
+            &&a.x()*b.x()+a.z()*b.z()>.92*length*b.length();
+    }
+
     static Estimate solve(GroundFlow.Frame f,LivePoseFusion.Pose p,List<SceneEdges.Segment> segments,
                           List<SceneTracks.Line> map){
         if(p==null||map.size()<4||segments.size()<4||!GroundFlow.validCrop(f.crop()))return null;

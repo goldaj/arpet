@@ -29,6 +29,7 @@ public final class LiteActivity extends Activity {
     private static final int CAMERA_REQUEST=63, STEP_REQUEST=64;
     private GLSurfaceView surface;
     private LiteRenderer renderer;
+    private LiteMapView plan;
     private StepPoseSource poseSource;
     private LiteCamera camera;
     private SurfaceTexture texture;
@@ -37,6 +38,7 @@ public final class LiteActivity extends Activity {
         @Override public void run(){
             if(!showGuides||!foreground||destroyed)return;
             long tenths=SessionLog.elapsedMs()/100;
+            if(guideMode==LiteGuides.MAP)plan.update(renderer.plan);
             title.setText((tenths/10)+"."+tenths%10+" s");
             ui.postDelayed(this,100);
         }
@@ -75,6 +77,10 @@ public final class LiteActivity extends Activity {
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        plan=new LiteMapView(this);
+        int diameter=Math.min(dp(132),getResources().getDisplayMetrics().widthPixels/3);
+        var mapLayout=new FrameLayout.LayoutParams(diameter,diameter,Gravity.START|Gravity.CENTER_VERTICAL);
+        mapLayout.setMarginStart(dp(10));root.addView(plan,mapLayout);
         surface.setContentDescription("Vue caméra. En mode fixe, toucher le sol pour placer le compagnon.");
         surface.setOnTouchListener((v,event)->{
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
@@ -110,7 +116,7 @@ public final class LiteActivity extends Activity {
         LinearLayout filters=new LinearLayout(this);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(filters);
-        Button[] layers={headerAction(filters,"Contours"),headerAction(filters,"Tout"),headerAction(filters,"Calculs")};
+        Button[] layers={headerAction(filters,"Contours"),headerAction(filters,"Tout"),headerAction(filters,"Calculs"),headerAction(filters,"Carte")};
         filters.setVisibility(View.GONE);
         TextView key=label("",11);
         key.setVisibility(View.GONE);top.addView(key);
@@ -120,6 +126,8 @@ public final class LiteActivity extends Activity {
             button.getLayoutParams().height=dp(40);
             button.setOnClickListener(v->{
                 guideMode=choice;
+                plan.update(null);
+                plan.setVisibility(choice==LiteGuides.MAP?View.VISIBLE:View.GONE);
                 selectLayer(layers,key);
                 surface.queueEvent(()->renderer.guides(true,choice));
             });
@@ -127,17 +135,20 @@ public final class LiteActivity extends Activity {
         selectLayer(layers,key);
         traces.setOnClickListener(v->{
             showGuides=!showGuides;boolean enabled=showGuides;
+            plan.update(null);
+            plan.setVisibility(enabled&&guideMode==LiteGuides.MAP?View.VISIBLE:View.GONE);
             ui.removeCallbacks(clock);
             if(enabled)clock.run();else title.setText("Lite");
             traces.setText(enabled?"Masquer":"Tracés");
             key.setVisibility(enabled?View.VISIBLE:View.GONE);
+            status.requestLayout();
             filters.setVisibility(enabled?View.VISIBLE:View.GONE);
             int choice=guideMode;
             surface.queueEvent(()->renderer.guides(enabled,choice));
         });
         ScrollView messages=new ScrollView(this){
             @Override protected void onMeasure(int w,int h){
-                int max=getResources().getDisplayMetrics().heightPixels/3;
+                int max=getResources().getDisplayMetrics().heightPixels/(showGuides?5:3);
                 if(MeasureSpec.getMode(h)!=MeasureSpec.UNSPECIFIED)max=Math.min(max,MeasureSpec.getSize(h));
                 super.onMeasure(w,MeasureSpec.makeMeasureSpec(max,MeasureSpec.AT_MOST));
             }
@@ -154,7 +165,7 @@ public final class LiteActivity extends Activity {
         root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);bottom.setClickable(true);
-        heightLabel=label("Hauteur de départ · 1,25 m",13);bottom.addView(heightLabel);
+        heightLabel=label("Hauteur initiale · 1,25 m · modifier efface la carte",12);bottom.addView(heightLabel);
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(controls);
         SeekBar height=new SeekBar(this);height.setMax(24);height.setProgress(12);
         controls.addView(height,new LinearLayout.LayoutParams(0,dp(44),1));
@@ -163,7 +174,7 @@ public final class LiteActivity extends Activity {
             private boolean dragging;
             @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
                 if(user&&!dragging){double adjusted=.65+.05*progress;surface.queueEvent(()->renderer.cameraHeight(adjusted));}
-                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur de départ · %.2f m",metres));
+                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur initiale · %.2f m · modifier efface la carte",metres));
             }
             @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
             @Override public void onStopTrackingTouch(SeekBar s){dragging=false;double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}
@@ -241,8 +252,10 @@ public final class LiteActivity extends Activity {
             "<font color='#E0B0FF'>oblique</font>";
         String calc="<font color='#52FBA0'>● suivi</font> · <font color='#FF8580'>× rejet</font> · "+
             "<font color='#74DDFF'>+ calcul</font> · <font color='#FFCE52'>○ appui</font> · "+
-            "<font color='#FF8CDC'>obstacle</font>";
-        key.setText(android.text.Html.fromHtml(guideMode==LiteGuides.ALL?edges+"<br>"+calc:
+            "<font color='#FF8CDC'>obstacles et carte</font>";
+        String map="<font color='#72EADC'>▲ toi</font> · <font color='#FFCF5A'>● compagnon</font> · "+
+            "<font color='#FF84C7'>● obstacle</font> · 1 m par cercle";
+        key.setText(android.text.Html.fromHtml(guideMode==LiteGuides.MAP?map:guideMode==LiteGuides.ALL?edges+"<br>"+calc:
             guideMode==LiteGuides.EDGES?edges:calc,android.text.Html.FROM_HTML_MODE_COMPACT));
     }
     private Button headerAction(LinearLayout row,String name){

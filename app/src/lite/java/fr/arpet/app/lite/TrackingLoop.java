@@ -7,7 +7,7 @@ import fr.arpet.core.Vec2;
 final class TrackingLoop {
     final SceneWorker scene=new SceneWorker();
     final OldViewCheck oldView=new OldViewCheck();
-    boolean oldAgreement,sceneUsed;
+    boolean oldAgreement,sceneUsed,edgeConfirmed;
     double oldAngle,oldGain;
     int oldChecks;
     final ProtectedReturn returns=new ProtectedReturn();
@@ -19,6 +19,7 @@ final class TrackingLoop {
     boolean bridging;
     boolean inertialSupport;
     final ObstacleMemory obstacles=new ObstacleMemory();
+    final RoomMap room=new RoomMap(obstacles);
     final VisualWorker worker=new VisualWorker();
     final WalkingCentre centre=new WalkingCentre();
     final AnchoredPose references=new AnchoredPose();
@@ -38,13 +39,13 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        oldAgreement=sceneUsed=false;oldAngle=oldGain=0;oldChecks=0;
+        oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
         atCapture=null;capture=-1;window=measuredWindow=null;relative=false;clearResult();
-        scene.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
+        scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
     }
     long referenceId=-1;
     private String cause="initialisation";
@@ -70,6 +71,18 @@ final class TrackingLoop {
         atCapture=current;capture=frame.time();
         scene.offer(frame,current);
         worker.offer(frame,window,memory.suggest(frame,window));
+    }
+    SceneWorker.Result pollScene(long now){
+        var result=scene.poll();
+        if(result!=null){
+            // A late image breaks the short triangulation sequence. Only a
+            // change of world or a lasting outage invalidates retained posts.
+            if(result.reset()&&result.measured())room.clear();
+            else if(result.measured()&&now>=result.frame().time()&&now-result.frame().time()<=450_000_000L)
+                room.observe(result.frame().time(),result.pose(),result.lines());
+        }
+        room.expire(now);
+        return result;
     }
     VisualWorker.Measurement poll(long now){
         VisualWorker.Measurement m=worker.poll();
@@ -108,7 +121,7 @@ final class TrackingLoop {
             }else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
             if(accepted){
                 if(registered||revisited){returns.clear();oldView.clear();}
-                if(revisited||protectedReturn)bridge.reset();
+                if(revisited||protectedReturn){bridge.reset();room.clear();}
                 bridge.observe(time,base.height());
             }else if(registered)bridge.reset();
             else if(heightPrediction!=null){
@@ -223,8 +236,12 @@ final class TrackingLoop {
             confirmed=fusion.confirmedBase(source.time(),time,second);
             if(confirmed!=null)local=new AnchoredPose.Pose(confirmed.plus(second),local.height());
         }
+        var detection=scene.peek(time);
+        var hint=detection!=null&&fusion.fresh(now)&&!inertialSupport&&confirmed==null
+            &&Math.abs(atCapture.height()-local.height())<.035?detection.hint():null;
         if(!worker.acceptLocal(m,local,fit,solved->fusion.observe(solved,m.next().steps(),
-            time,now,fit.inliers(),fit.residual(),inertialSupport),obstacles))return null;
+            time,now,fit.inliers(),fit.residual(),inertialSupport,hint),obstacles))return null;
+        sceneUsed=edgeConfirmed=fusion.edgeConfirmed;
         if(confirmed!=null)recoveredDelta=confirmed.minus(window.pose().horizontal());
         return local;
     }

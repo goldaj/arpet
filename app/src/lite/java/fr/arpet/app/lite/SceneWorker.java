@@ -9,10 +9,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * completion in flight. No waiting on a worker from the GL thread. */
 final class SceneWorker {
     record Detection(long time,List<SceneEdges.Segment> segments,List<SceneJunctions.Corner> corners,
-                     SceneSupport.Estimate hint,long costNs){}
+                     SceneSupport.Estimate hint,long costNs,int alternatives,int promoted){}
     record Preview(GroundFlow.Frame frame,Detection detection){}
     record Result(GroundFlow.Frame frame,Detection detection,List<SceneTracks.Line> lines,
-                  long solveNs,boolean measured,boolean used,boolean reset,int skipped){}
+                  long solveNs,boolean measured,boolean used,boolean reset,int skipped,AnchoredPose.Pose pose){}
     private static final class State {
         final SceneTracks tracks=new SceneTracks();
         final AtomicReference<Preview> preview=new AtomicReference<>();
@@ -53,12 +53,13 @@ final class SceneWorker {
         captured=frame.time();
         pending=executor.submit(()->{
             long start=System.nanoTime();
-            var segments=SceneEdges.detect(frame);
+            var found=SceneEdges.detectDetailed(frame);
+            var segments=found.segments();
             var corners=SceneJunctions.find(segments);
             long gap=frame.time()-s.last;
             var hint=gap>0&&gap<=310_000_000L?
                 SceneSupport.solve(frame,prior,segments,s.landmarks):null;
-            var detection=new Detection(frame.time(),segments,corners,hint,System.nanoTime()-start);
+            var detection=new Detection(frame.time(),segments,corners,hint,System.nanoTime()-start,found.alternatives(),found.promoted());
             if(!Thread.currentThread().isInterrupted())s.preview.set(new Preview(frame,detection));
             return detection;
         });
@@ -90,11 +91,11 @@ final class SceneWorker {
                     lines=s.tracks.update(frame,pose,d.segments());
                     s.landmarks=lines;s.last=frame.time();
                 }
-                s.ready.set(new Result(frame,d,lines,System.nanoTime()-start,pose!=null,used,reset,lost));
+                s.ready.set(new Result(frame,d,lines,System.nanoTime()-start,pose!=null,used,reset,lost,pose));
             }catch(InterruptedException ex){Thread.currentThread().interrupt();}
             catch(ExecutionException|RuntimeException ex){
                 s.tracks.clear();s.last=-1;s.landmarks=Collections.emptyList();
-                s.ready.set(new Result(frame,null,Collections.emptyList(),0,false,false,true,lost));
+                s.ready.set(new Result(frame,null,Collections.emptyList(),0,false,false,true,lost,null));
             }
         });
     }

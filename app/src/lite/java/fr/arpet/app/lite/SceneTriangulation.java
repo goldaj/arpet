@@ -15,7 +15,7 @@ final class SceneTriangulation {
         V unit() { return times(1 / norm()); }
     }
 
-    record Camera(V centre, V right, V up, V forward, double cx, double cy, double fx, double fy) {
+    record Camera(long time, V centre, V right, V up, V forward, double cx, double cy, double fx, double fy) {
         static Camera from(GroundFlow.Frame frame, AnchoredPose.Pose pose) {
             if (frame == null || pose == null || pose.horizontal() == null || !Double.isFinite(pose.height())
                     || !GroundFlow.validCrop(frame.crop()) || frame.width() <= 0 || frame.height() <= 0)
@@ -27,7 +27,7 @@ final class SceneTriangulation {
             // La translation de la matrice source est celle du prélèvement.
             // Seule la pose résolue de cette image donne son centre dans la scène.
             V c = new V(pose.horizontal().x(), pose.height(), pose.horizontal().z());
-            return new Camera(c, x, y, z.times(-1), (frame.width()-1)*.5, (frame.height()-1)*.5,
+            return new Camera(frame.time(), c, x, y, z.times(-1), (frame.width()-1)*.5, (frame.height()-1)*.5,
                 frame.width() / (2 * frame.crop().tanX()), frame.height() / (2 * frame.crop().tanY()));
         }
 
@@ -123,17 +123,28 @@ final class SceneTriangulation {
         if (count < 3) return null;
         Observation first = null, second = null;
         double best = 0;
-        for (int i = 0; i < count; i++) for (int j = 0; j < i; j++) {
-            Observation a = views[i], b = views[j];
-            double cos = a.normal.dot(b.normal);
-            double sin = Math.sqrt(Math.max(0, 1-cos*cos));
-            if (sin < .0524 || sin <= best || sin*Math.min(a.length,b.length) < 2.2) continue;
-            V baseline = b.camera.centre.minus(a.camera.centre);
-            if (baseline.norm() < .095 || Math.min(Math.abs(a.normal.dot(baseline)),
-                    Math.abs(b.normal.dot(baseline))) < .068) continue;
-            best = sin;
-            first = a;
-            second = b;
+        // À faible vitesse, les six dernières observations peuvent toutes
+        // provenir du même côté de la pièce avec une base trop courte. Élargir
+        // seulement en l'absence de paire utilisable, jamais pour contourner
+        // une incohérence à la reprojection. Chaque paire est examinée au plus une fois.
+        int start = Math.max(0, count-6);
+        for (int j = count-2; j >= 0; j--) {
+            if (j < start) {
+                if (first != null) break;
+                start = 0;
+            }
+            for (int i = j+1; i < count; i++) {
+                Observation a = views[i], b = views[j];
+                double cos = a.normal.dot(b.normal);
+                double sin = Math.sqrt(Math.max(0, 1-cos*cos));
+                if (sin < .0524 || sin <= best || sin*Math.min(a.length,b.length) < 2.2) continue;
+                V baseline = b.camera.centre.minus(a.camera.centre);
+                if (baseline.norm() < .095 || Math.min(Math.abs(a.normal.dot(baseline)),
+                        Math.abs(b.normal.dot(baseline))) < .068) continue;
+                best = sin;
+                first = a;
+                second = b;
+            }
         }
         if (first == null) return null;
         V anchor = first.camera.centre;
@@ -144,7 +155,7 @@ final class SceneTriangulation {
         // Dans la base (x,y,z), ajuster séparément l'origine (u,v,0) et la
         // direction (du,dv,1). Même matrice normale 2×2 pour les deux systèmes.
         double xx = 0, xy = 0, yy = 0, xp = 0, yp = 0, xd = 0, yd = 0;
-        for (int i = 0; i < count; i++) {
+        for (int i = start; i < count; i++) {
             Observation view = views[i];
             V rel = view.camera.centre.minus(anchor);
             // Un troisième centre déplacé le long de la droite peut encore
@@ -165,7 +176,7 @@ final class SceneTriangulation {
         Axis line = new Axis(origin, direction);
         double low = Double.NEGATIVE_INFINITY, high = Double.POSITIVE_INFINITY;
         double shortest = Double.POSITIVE_INFINITY, sum = 0;
-        for (int i = 0; i < count; i++) {
+        for (int i = start; i < count; i++) {
             Observation view = views[i];
             double error = line.error(view);
             if (!(error <= 2.5)) return null;
@@ -177,7 +188,7 @@ final class SceneTriangulation {
             high = Math.min(high, Math.max(a,b));
             shortest = Math.min(shortest, Math.abs(b-a));
         }
-        double rms = Math.sqrt(sum/count);
+        double rms = Math.sqrt(sum/(count-start));
         if (rms > 1.6 || high-low < Math.max(.075, .40*shortest)) return null;
         V a = origin.plus(direction.times(low)), b = origin.plus(direction.times(high));
         return new Fit(line, Math.toDegrees(Math.asin(Math.min(1, best))), rms,

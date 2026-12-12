@@ -88,6 +88,7 @@ final class SceneOverlay {
         SessionLog.event("lite.edges","captureNs",time,"stream",current,
             "latencyNs",SystemClock.elapsedRealtimeNanos()-time,"width",frame.width(),"height",frame.height(),"detectNs",d.costNs(),"triangulationNs",result.solveNs(),
             "measured",result.measured(),"chainReset",result.reset(),"skipped",result.skipped(),
+            "alternatives",d.alternatives(),"promoted",d.promoted(),
             "segments",n,"corners",corners.length/4,"tees",tees,"reused",reused,
             "vertical",vertical,"horizontal",horizontal,"oblique",oblique,
             "xyxyStrength",lines,"cornerXYIJ",corners,"trackIdViewsAngleRms",tracks,
