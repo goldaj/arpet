@@ -49,7 +49,7 @@ public final class CompanionTest {
                     safe.starY()<1516&&safe.hitStar(safe.starX(),safe.starY(),48),"Carte sur étoile");
             }
             check(PetTouch.pickStar(spot,moved,400000000,3,spot.starX(),spot.starY(),0,0,48)==spot,"Étoile déjà dessinée");
-            check(spot.current(420000000,3)&&!spot.current(420000000,4)&&!spot.current(900000000,3),
+            check(spot.actionable(420000000,3)&&!spot.actionable(420000000,4)&&!spot.actionable(900000000,3),
                 "Commande de jeu après un rendu lent");
             check(PetTouch.pickStar(spot,moved,400000000,4,spot.starX(),spot.starY(),0,0,48)==null,"Flux périmé");
             check(PetTouch.pickStar(spot,null,900000000,3,spot.starX(),spot.starY(),0,0,48)==null,"Étoile trop ancienne");

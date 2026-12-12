@@ -63,7 +63,7 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
         return ready&&Math.hypot(x-starX,y-starY)<=Math.max(minimum,starRadius*1.38);
     }
     private boolean selectable(long now,int stream){
-        return playing&&ready&&current(now,stream);
+        return playing&&ready&&actionable(now,stream);
     }
     static PetTouch pickStar(PetTouch pressed,PetTouch current,long now,int stream,
                              float x,float y,float endX,float endY,float minimum){
@@ -73,8 +73,11 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
             &&(current.hitStar(x,y,minimum)||current.hitStar(endX,endY,minimum))?current:null;
     }
     boolean current(long now,int stream){
-        // A gesture or non-spatial command targets the last drawn pet.
-        // New placements and walking targets have a stricter image clock.
+        return this.stream==stream&&time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
+    }
+    boolean actionable(long now,int stream){
+        // A star or a non-spatial control targets the last drawn pet.
+        // Direct fur touches and walking targets use a stricter clock.
         return this.stream==stream&&time>0&&now>=time&&now-time<=720_000_000L;
     }
 }

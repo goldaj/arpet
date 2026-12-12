@@ -102,7 +102,7 @@ final class LiteInteraction {
         }
         var target=spot;
         if(target==null){message.accept("Suis la flèche pour le retrouver");return;}
-        if(!target.current(now,stream)){message.accept("Image en retard · réessaie dans un instant");return;}
+        if(!target.actionable(now,stream)){message.accept("Image en retard · réessaie dans un instant");return;}
         switch(command){
             case CUDDLE -> {
                 if(play.playing())clear();
