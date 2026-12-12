@@ -112,7 +112,7 @@ public final class LiteGeometry {
         double x=view[0]*p.x()+view[4]*y+view[8]*p.z()+view[12];
         double up=view[1]*p.x()+view[5]*y+view[9]*p.z()+view[13];
         double z=-(view[2]*p.x()+view[6]*y+view[10]*p.z()+view[14]);
-        if(z<=.04)return "derrière toi";
+        if(z<=0)return "derrière toi";
         if(Math.abs(up)/crop.tanY()>Math.abs(x)/crop.tanX())return up>0?"plus haut":"plus bas";
         return x<0?"à gauche":"à droite";
     }

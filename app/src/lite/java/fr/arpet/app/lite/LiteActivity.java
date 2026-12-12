@@ -128,6 +128,7 @@ public final class LiteActivity extends Activity {
                 guideMode=choice;
                 plan.update(null);
                 plan.setVisibility(choice==LiteGuides.MAP?View.VISIBLE:View.GONE);
+                renderer.indicator.invalidate();
                 selectLayer(layers,key);
                 surface.queueEvent(()->renderer.guides(true,choice));
             });
@@ -137,6 +138,7 @@ public final class LiteActivity extends Activity {
             showGuides=!showGuides;boolean enabled=showGuides;
             plan.update(null);
             plan.setVisibility(enabled&&guideMode==LiteGuides.MAP?View.VISIBLE:View.GONE);
+            renderer.indicator.invalidate();
             ui.removeCallbacks(clock);
             if(enabled)clock.run();else title.setText("Lite");
             traces.setText(enabled?"Masquer":"Tracés");
@@ -238,6 +240,9 @@ public final class LiteActivity extends Activity {
             surface.queueEvent(()->renderer.enableMovement(enabled));
         });
         root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        var indicator=new LiteDirectionView(top,bottom,plan);
+        root.addView(indicator,1,new FrameLayout.LayoutParams(-1,-1));
+        renderer.indicator=indicator;
         setContentView(root);root.requestApplyInsets();
     }
     private void selectLayer(Button[] buttons,TextView key){
@@ -339,6 +344,7 @@ public final class LiteActivity extends Activity {
     }
     @Override protected void onPause(){
         foreground=false;ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        renderer.indicator.update(null);
         super.onPause();
     }
     @Override protected void onDestroy(){

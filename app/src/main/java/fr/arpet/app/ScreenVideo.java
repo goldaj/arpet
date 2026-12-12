@@ -24,6 +24,8 @@ final class ScreenVideo {
     final int width,height;
     private ParcelFileDescriptor fd;
     private Uri pending;
+    private Uri published;
+    Uri published(){return published;}
     private File legacy;
     private MediaRecorder recorder;
     private Surface surface;
@@ -87,11 +89,13 @@ final class ScreenVideo {
             values.put(MediaStore.Video.Media.IS_PENDING,0);
             if(app.getContentResolver().update(pending,values,null,null)!=1)
                 throw new IOException("MediaStore update failed");
+            published=pending;
             pending=null;
         }else{
             File target=new File(legacy.getParentFile(),name);
             if(target.exists()||!legacy.renameTo(target))throw new IOException("Could not publish recording");
             legacy=null;
+            published=Uri.fromFile(target);
             MediaScannerConnection.scanFile(app,new String[]{target.getPath()},new String[]{MIME},null);
         }
         return size;

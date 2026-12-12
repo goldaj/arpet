@@ -32,8 +32,8 @@ public final class SessionLog {
     private static final ThreadLocal<Frame> frame=new ThreadLocal<>();
     private record Frame(long number,String mode,long startNs){}
     private record Sample(long seq,long tNs,long utcMs,Frame render,String name,Object[] data,long lost){}
-    private final String key=DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneOffset.UTC)
-        .format(Instant.now())+"-"+UUID.randomUUID().toString().substring(0,6);
+    private final String key,versionName;
+    private final Long versionCode;
     private final long start=SystemClock.elapsedRealtimeNanos();
     private final Application app;
     private final ArrayBlockingQueue<Sample> queue=new ArrayBlockingQueue<>(2048);
@@ -41,18 +41,33 @@ public final class SessionLog {
     private int deferred;
     private volatile boolean closing,failed;
     private volatile Uri uri;
-    private SessionLog(Application app){this.app=app;}
+    @SuppressWarnings("deprecation")
+    private SessionLog(Application app){
+        this.app=app;
+        String name=null;
+        Long code=null;
+        try{
+            var info=app.getPackageManager().getPackageInfo(app.getPackageName(),0);
+            name=info.versionName;
+            code=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():(long)info.versionCode;
+        }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        versionName=name==null||name.trim().isEmpty()?null:name;
+        versionCode=code;
+        // ScreenVideo uses this same key before appending its start time.
+        String safe=versionName==null?"unknown":versionName.replaceAll("[^A-Za-z0-9._+-]+","_");
+        key="v"+safe.substring(0,Math.min(safe.length(),48))+"-c"+(code==null?"unknown":code)+"-"
+            +DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS",java.util.Locale.ROOT).withZone(ZoneOffset.UTC)
+                .format(Instant.now())+"-"+UUID.randomUUID().toString().substring(0,6);
+    }
 
     static void start(Application app){
         if(current!=null)return;
         SessionLog log=new SessionLog(app);
         current=log;
-        String version="dev";
-        try{version=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;}
-        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         var screen=app.getResources().getDisplayMetrics();
         event("session.start","schema",1,"session",log.key,"startNs",log.start,
-            "version",version,"api",Build.VERSION.SDK_INT,"model",Build.MODEL,
+            "version",log.versionName,"versionName",log.versionName,"versionCode",log.versionCode,
+            "api",Build.VERSION.SDK_INT,"model",Build.MODEL,
             "widthPx",screen.widthPixels,"heightPx",screen.heightPixels,"density",screen.density);
         new Thread(log::write,"ARPet-journal").start();
     }
@@ -86,6 +101,10 @@ public final class SessionLog {
     public static long elapsedMs(){SessionLog s=current;return s==null?0:(SystemClock.elapsedRealtimeNanos()-s.start)/1_000_000L;}
     public static void beginFrame(String mode,long timeNs){frame.set(new Frame(frames.incrementAndGet(),mode,timeNs));}
     public static void endFrame(){frame.remove();}
+    static String installedVersion(){
+        SessionLog s=current;
+        return s!=null&&s.versionName!=null?s.versionName+" · "+s.versionCode:"développement";
+    }
     static String fileName(){return "ARPet-"+id()+".jsonl.gz";}
     static Uri file(){SessionLog s=current;return s==null?null:s.uri;}
     public static void event(String name,Object... pairs){
@@ -149,13 +168,15 @@ public final class SessionLog {
                 if(next==null&&!closing)continue;
                 long end=SystemClock.elapsedRealtime()+1000;
                 try(Writer out=new BufferedWriter(new OutputStreamWriter(new Block(target),StandardCharsets.UTF_8),16384)){
+                    boolean first=true;
                     while(true){
                         if(next==null){
                             if(closing&&queue.isEmpty()){
                                 next=sample("session.end",new Object[0]);done=true;
                             }else break;
                         }
-                        line(out,new JsonWriter(out),next);
+                        line(out,new JsonWriter(out),next,first);
+                        first=false;
                         if(done||SystemClock.elapsedRealtime()>=end||next.name.equals("app.pause")
                             ||next.name.equals("app.resume")||next.name.startsWith("video.stop"))break;
                         next=queue.poll(80,TimeUnit.MILLISECONDS);
@@ -168,10 +189,17 @@ public final class SessionLog {
                 "Journal interrompu · vérifie l’espace disponible.",Toast.LENGTH_LONG).show());
         }
     }
-    private void line(Writer out,JsonWriter j,Sample s)throws IOException{
+    private void line(Writer out,JsonWriter j,Sample s,boolean first)throws IOException{
         j.beginObject().name("seq").value(s.seq).name("utcMs").value(s.utcMs).name("tNs").value(s.tNs)
             .name("elapsedMs").value((s.tNs-start)/1_000_000L).name("event").value(s.name)
             .name("dropped").value(s.lost);
+        // A surviving gzip member remains identifiable without session.start.
+        // Keep the original event, its data and the sequence number intact.
+        if(first&&!s.name.equals("session.start")){
+            j.name("apk").beginObject().name("versionName").value(versionName);
+            value(j.name("versionCode"),versionCode);
+            j.endObject();
+        }
         if(s.render!=null)j.name("mode").value(s.render.mode).name("frame").value(s.render.number)
             .name("frameNs").value(s.render.startNs);
         j.name("data").beginObject();

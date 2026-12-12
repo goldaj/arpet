@@ -23,23 +23,83 @@ import xml.etree.ElementTree as ET
 import zlib
 
 
+def seek_member(raw, warnings):
+    """Un transfert amputé au début peut encore contenir des blocs complets."""
+    magic = b"\x1f\x8b\x08"
+    if raw.peek(3).startswith(magic):
+        return
+    warnings["début gzip manquant"] += 1
+    while True:
+        part = raw.read(65536)
+        if len(part) < 3:
+            return
+        i = part.find(magic)
+        if i < 0:
+            raw.seek(-2, 1)
+            continue
+        position = raw.tell()-len(part)+i
+        raw.seek(position)
+        try:
+            with gzip.GzipFile(fileobj=raw) as member:
+                member.read(1)
+            raw.seek(position)
+            return
+        except (EOFError, gzip.BadGzipFile, zlib.error):
+            raw.seek(position+1)
+
+
 def events(path, warnings):
     """GzipFile enchaîne les membres. Garder les lignes lues avant une coupure."""
     try:
-        with gzip.open(path, "rb") as stream:
-            for line in stream:
-                try:
-                    row = json.loads(line)
-                    if (not isinstance(row, dict) or not isinstance(row.get("data"), dict)
-                            or not isinstance(row.get("event"), str)
-                            or not all(isinstance(row.get(k), int) for k in ("elapsedMs", "seq", "dropped"))
-                            or (row["event"].endswith(".frame") and not isinstance(row.get("frame"), int))):
-                        raise ValueError
-                    yield row
-                except ValueError:
-                    warnings["lignes illisibles"] += 1
+        with open(path, "rb") as raw:
+            seek_member(raw, warnings)
+            yield from read_members(raw, warnings)
     except (EOFError, gzip.BadGzipFile, zlib.error):
         warnings["gzip tronqué ou endommagé"] += 1
+
+
+def read_members(raw, warnings):
+    with gzip.GzipFile(fileobj=raw) as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+                if (not isinstance(row, dict) or not isinstance(row.get("data"), dict)
+                        or not isinstance(row.get("event"), str)
+                        or not all(isinstance(row.get(k), int) for k in ("elapsedMs", "seq", "dropped"))
+                        or (row["event"].endswith(".frame") and not isinstance(row.get("frame"), int))):
+                    raise ValueError
+                yield row
+            except ValueError:
+                warnings["lignes illisibles"] += 1
+
+
+def apk_version(data):
+    """Ancien champ version, ou versionName et code 64 bits du paquet installé."""
+    if not isinstance(data, dict):
+        return None, None
+    name = data.get("versionName") or data.get("version")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._+-]{1,96}", name):
+        name = None
+    code = data.get("versionCode")
+    if type(code) is not int or not 0 <= code < 2**63:
+        code = None
+    return name, code
+
+
+def print_apk(version, source, path):
+    name, code = version
+    if not source:
+        # Le nom est modifiable. Préférer les métadonnées du flux dès qu’elles existent.
+        match = re.fullmatch(r"ARPet-v([A-Za-z0-9._+-]{1,48})-c([0-9]{1,19})-"
+                             r"[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{6}\.jsonl\.gz", Path(path).name)
+        if match:
+            name, code = match.groups()
+            source = "nom du fichier, non vérifié"
+    if source:
+        print(f"APK · versionName {name or 'inconnue'} · versionCode {code if code is not None else 'inconnu'}"
+              f" · {source}")
+    else:
+        print("APK · version inconnue")
 
 
 def counts(counter):
@@ -181,6 +241,8 @@ class Mode:
         else:
             lost = self.mode == "ar" and d.get("outcome") not in ("drawn", "proximity", "inactive")
         flags = {"sans suivi": lost, "bloqué": d.get("blocked")}
+        if lite:
+            flags.update({"centre hors champ": d.get("offscreen"), "centre derrière": d.get("behind")})
         for label, active in flags.items():
             if active:
                 self.states[label] += 1
@@ -226,6 +288,9 @@ class Mode:
         elif name in ("lite.anchor", "lite.reset", "lite.stream", "lite.movement") or (
                 name == "simulation.control" and d.get("action") in ("preview", "reset", "overview")):
             self.previous = None
+        elif name == "lite.spawn":
+            if d.get("placed"):
+                self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
         elif name == "lite.world":
             self.add("Sol, distance horizontale (m)", d.get("distanceM"))
             self.add("Distance objectif-centre (m)", d.get("lensToCentreM"))
@@ -303,6 +368,10 @@ class Mode:
             if d.get("qualified") and not d.get("confirmed"):
                 self.states["candidates sans confirmation"] += 1
         elif name == "lite.analysis":
+            if finite(d.get("latePairNs")) and d["latePairNs"] > 0:
+                self.states["tentatives après retard"] += 1
+                if d.get("accepted") and d.get("relative"):
+                    self.states["paires retenues après retard"] += 1
             self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
             if d.get("bridge"):
                 self.states["relais verticaux"] += 1
@@ -388,6 +457,8 @@ def analyse(args, parser):
     modes = {name: Mode(name) for name in ("lite", "ar", "simulation")}
     seq = gaps = dropped = count = 0
     start = end = start_ns = None
+    version, source = (None, None), None
+    started = False
     complete = False
     nearest = None
 
@@ -424,7 +495,16 @@ def analyse(args, parser):
         if start is None:
             start = end
         name, d = row["event"], row["data"]
+        if name == "session.start" or "apk" in row:
+            candidate = apk_version(d if name == "session.start" else row["apk"])
+            if candidate != (None, None):
+                if source and candidate != version:
+                    warnings["versions APK contradictoires"] = 1
+                if not source or name == "session.start":
+                    version = candidate
+                    source = "session.start" if name == "session.start" else "bloc gzip"
         if name == "session.start":
+            started = True
             start_ns = d.get("startNs")
         elif name == "video.cancel" or (name == "video.stop" and d.get("startMs") == -1):
             reason = d.get("reason")
@@ -449,8 +529,11 @@ def analyse(args, parser):
             complete = True
         if args.at is None:
             observe(row)
+    print_apk(version, source, args.path)
     if not count:
         parser.error("Aucun événement lisible dans ce journal.")
+    if not started:
+        warnings["session.start absent"] += 1
     if not complete:
         warnings["session.end absent"] += 1
     print(f"Session · {start:.3f} à {end:.3f} s · {count} événements · seq max {seq} · "

@@ -36,6 +36,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private PetRenderer creature;
     private LiteGuides guides;
     volatile LiteMapView.State plan;
+    volatile LiteDirectionView indicator;
+    private LiteDirection.Bearing bearing, previousBearing;
     private boolean showGuides;
     private long guidesNs,lastRevisit=-1;
     private int revisits;
@@ -241,9 +243,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 unused){
         long start=SystemClock.elapsedRealtimeNanos();
         SessionLog.beginFrame("lite",start);
+        bearing=null;
         guidesNs=0;
         try{draw();}
         finally{
+            previousBearing=bearing;
+            var cue=indicator;
+            if(cue!=null)cue.update(bearing);
             long ns=SystemClock.elapsedRealtimeNanos()-start;
             tracking.stats.render(ns);
             var pet=world.snapshot();
@@ -258,6 +264,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "details",details,"placementReady",displayed!=null,"event",event,"free",world.movementEnabled(),
                 "state",pet.state(),"pet",pet.position(),"headingRad",pet.heading(),"moving",pet.moving(),
                 "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
+                "offscreen",bearing!=null,"behind",bearing!=null&&bearing.behind(),
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
                 "mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
                 "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
@@ -313,7 +320,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 tracking.stats.tracking(now,visualEnabled,false);
                 var held=world.snapshot();
                 if(lastOwner!=null&&held.position()!=null&&held.visible())
-                    creature.draw(view,projection,identity,held,PetPose.from(held),lastOwner,1.0f);
+                    drawCompanion(held,PetPose.from(held),lastOwner);
                 if(lastOwner!=null)drawGuides(held,lastOwner,
                     null,now,false);
                 status("Image en retard · placement en attente");return;
@@ -376,7 +383,15 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)*1e-9);lastFrame=now;
             Vec2 owner=tracking.owner(camera,motion.steps(),now);
             lastOwner=owner;
-            PetController.Snapshot s=world.step(dt,owner,hit,true,world.movementEnabled()?tracking.room:tracking.obstacles);
+            Vec2 placement=hit;
+            boolean startingFree=!world.placed()&&world.movementEnabled();
+            if(startingFree){
+                PlacementView image=displayed;
+                placement=image==null?null:image.initialFreeHit(owner,now,stream);
+            }
+            PetController.Snapshot s=world.step(dt,owner,placement,true,world.movementEnabled()?tracking.room:tracking.obstacles);
+            if(startingFree)SessionLog.event("lite.spawn","centreHit",hit,"candidate",placement,
+                "adjusted",placement!=null&&!placement.equals(hit),"placed",s.position()!=null);
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
             double radius=PetTuning.DIAMETER*.5;
@@ -400,7 +415,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
             previousPet=s.position();
             PetPose body=PetPose.from(s);
-            if(s.visible())creature.draw(view,projection,identity,s,body,owner,1.0f);
+            if(s.visible())drawCompanion(s,body,owner);
             drawGuides(s,owner,hit,now,visualEnabled);
             if(lastReport==0||now-lastReport>=300*MS){
                 lastReport=now;
@@ -411,6 +426,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             android.util.Log.w("ArPetLite","Erreur de rendu",e);
             suspendTracking("Aperçu interrompu · touche le statut pour relancer");
         }
+    }
+    private void drawCompanion(PetController.Snapshot pet,PetPose body,Vec2 owner){
+        creature.draw(view,projection,identity,pet,body,owner,1.0f);
+        bearing=LiteDirection.bearing(view,projection,width,height,pet.position(),creature.lastCentreY(),previousBearing);
     }
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
         if(guides==null)return;
@@ -448,7 +467,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "observedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.observed,
             "expectedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.expected,
             "inertialCorrectionM",tracking.relativeFit==null?null:tracking.vertical.correction,
-            "localKeyNs",tracking.localKeyTime,"localSaved",tracking.localSaved,
+            "localKeyNs",tracking.localKeyTime,"localSaved",tracking.localSaved,"latePairNs",tracking.latePairNs,
             "inertialSupport",tracking.inertialSupport,"bridge",tracking.bridging,
             "bridgeSinceNs",tracking.heightPrediction==null?null:tracking.heightPrediction.since(),
             "bridgeHeightM",tracking.heightPrediction==null?null:tracking.heightPrediction.height(),
@@ -483,9 +502,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(!world.movementEnabled())state="Fixe · touche le sol";
         else if(s.proximityHidden())state="Retrait · chevauchement";
         else if(world.blocked())state="Attend · passage incertain";
-        double y=PetTuning.DIAMETER/2*body.verticalScale()+body.elevation();
-        if(s.visible()&&!LiteGeometry.inView(view,crop,s.position(),y))
-            state+=" · "+LiteGeometry.outside(view,crop,s.position(),y);
+        if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());
         String vision=!visualEnabled?"capteurs seuls":readFailures>=3?"lecture GL · réactive Vision":
             !aligned?"pose estimée":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
             "repères faibles · vise un sol détaillé";

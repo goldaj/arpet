@@ -32,6 +32,28 @@ public final class ScreenRecording extends Fragment {
     private static WeakReference<ScreenRecording> front=new WeakReference<>(null), requesting=new WeakReference<>(null);
     private static boolean starting;
     private Intent grant;
+    private final VideoDelivery delivery=new VideoDelivery(this);
+
+    static void videoSettings(Activity activity){
+        ScreenRecording control=(ScreenRecording)activity.getFragmentManager().findFragmentByTag(TAG);
+        if(control!=null&&foreground()&&front.get()==control){
+            if(starting||requesting()||ScreenRecordingService.busy()||ScreenRecordingService.recording()){
+                Toast.makeText(activity,"Termine la capture avant de gérer les vidéos.",Toast.LENGTH_SHORT).show();
+            }else control.delivery.settings();
+        }
+    }
+    static void presentVideo(){
+        if(foreground()&&!starting&&!requesting()&&!ScreenRecordingService.busy()&&!ScreenRecordingService.recording())
+            front.get().delivery.present();
+    }
+    @Override public void onCreate(android.os.Bundle state){
+        super.onCreate(state);
+        if(state!=null)delivery.restore(state);
+    }
+    @Override public void onSaveInstanceState(android.os.Bundle state){
+        super.onSaveInstanceState(state);
+        delivery.save(state);
+    }
     private View button;
     private final ViewTreeObserver.OnWindowFocusChangeListener focus=this::focusChanged;
 
@@ -83,6 +105,7 @@ public final class ScreenRecording extends Fragment {
     static void serviceChanged(){
         starting=false;
         ScreenRecording active=front.get();if(active!=null)active.refresh();
+        presentVideo();
     }
     private void refresh(){
         boolean recording=ScreenRecordingService.recording();
@@ -150,7 +173,8 @@ public final class ScreenRecording extends Fragment {
         Toast.makeText(getActivity(),"Enregistrement annulé.",Toast.LENGTH_SHORT).show();
     }
     @Override public void onActivityResult(int code,int result,Intent data){
-        if(code!=CAPTURE||requesting.get()!=this)return;
+        if(code!=CAPTURE){delivery.result(code,result,data);return;}
+        if(requesting.get()!=this)return;
         if(result!=Activity.RESULT_OK||data==null){cancel("consent_denied");return;}
         grant=data;
         if(foreground())focusChanged(true);
@@ -170,7 +194,7 @@ public final class ScreenRecording extends Fragment {
             return;
         }
         ScreenRecordingService.visibility(true);
-        if(grant==null||requesting.get()!=this)return;
+        if(grant==null||requesting.get()!=this){presentVideo();return;}
         Intent data=grant;
         grant=null;requesting.clear();starting=true;refresh();
         try{
@@ -197,6 +221,7 @@ public final class ScreenRecording extends Fragment {
     }
     @Override public void onDestroy(){
         if(requesting.get()==this){requesting.clear();grant=null;SessionLog.event("video.cancel","reason","destroyed");}
+        delivery.close();
         button=null;
         super.onDestroy();
     }

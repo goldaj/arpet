@@ -243,10 +243,11 @@ public final class ScreenRecordingService extends Service {
         io.shutdown();
     }
     private void complete(long bytes,String reason){
-        String name=video==null?"":video.name;
+        if(bytes>0&&video.published()!=null)
+            VideoDelivery.saved(getApplicationContext(),video.published(),video.name,bytes);
         if(current!=this)return;
-        if(ScreenRecording.foreground()){
-            String message=bytes>0?"Vidéo enregistrée dans "+ScreenVideo.DIRECTORY+"/"+name:switch(reason){
+        if(bytes==0&&ScreenRecording.foreground()){
+            String message=switch(reason){
                 case "content_hidden" -> "Aucune vidéo. Réessaie en sélectionnant AR Pet et garde la fenêtre visible.";
                 case "focus_lost" -> "Aucune vidéo. Garde AR Pet au premier plan pendant la capture.";
                 case "cancelled","notification" -> "Enregistrement annulé.";

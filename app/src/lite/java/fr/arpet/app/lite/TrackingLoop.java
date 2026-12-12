@@ -28,6 +28,8 @@ final class TrackingLoop {
     private LivePoseFusion.Pose atCapture;
     private long capture=-1;
     private LocalWindow window;
+    private long retryGeneration=-1;
+    long latePairNs=-1;
     private final LocalMemory memory=new LocalMemory();
     int memorySize;
     boolean revisited;
@@ -41,10 +43,10 @@ final class TrackingLoop {
     private void clearResult(){
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
-        correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
+        latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
-        atCapture=null;capture=-1;window=measuredWindow=null;relative=false;clearResult();
+        atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
     }
     long referenceId=-1;
@@ -68,9 +70,19 @@ final class TrackingLoop {
     }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
+        if(retryGeneration>=0&&!continuous(frame,current)){window=null;retryGeneration=-1;}
         atCapture=current;capture=frame.time();
         scene.offer(frame,current);
         worker.offer(frame,window,memory.suggest(frame,window));
+    }
+    /** A timeout can leave the next exposure close enough for a single
+     * relative observation. Never span a clock break, full stride or lift. */
+    private boolean continuous(GroundFlow.Frame next,LivePoseFusion.Pose current){
+        return current!=null&&current.horizontal()!=null&&next.steps()!=null
+            &&window.canUseImage(next)&&next.time()-window.image().time()<=LivePoseFusion.MAX_LATENCY
+            &&window.image().steps().distance(next.steps())<=.50
+            &&window.pose().horizontal().distance(current.horizontal())<=.35
+            &&Math.abs(window.pose().height()-current.height())<=.15;
     }
     SceneWorker.Result pollScene(long now){
         var result=scene.poll();
@@ -90,6 +102,12 @@ final class TrackingLoop {
         long time=m.next().time();
         if(atCapture==null||time!=capture)return null;
         clearResult();
+        if(retryGeneration>=0){
+            if(m.generation()!=retryGeneration)window=null;
+            else if(m.anchor()!=null&&!m.anchor().seed()&&m.anchor().fit()==null)
+                latePairNs=window.image().time(); // includes unsuccessful local attempts
+            retryGeneration=-1;
+        }
         VisualWorker.Measurement selected=m;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
             heightPrediction=bridge.estimate(time);
@@ -142,7 +160,9 @@ final class TrackingLoop {
                 }
                 base=new AnchoredPose.Pose(estimate,base.height());
             }
-            var measured=accepted&&LocalWindow.strong(relativeFit)?selected.local():null;
+            // A recovery can move this camera pose, but its first endpoint
+            // must never reach saved, previous or the session memory.
+            var measured=accepted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
             // A candidate return may reveal that the provisional local pose
@@ -157,7 +177,17 @@ final class TrackingLoop {
             scene.resolve(m.next(),accepted?base:null,revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
         }else{
             scene.resolve(m.next(),null,true,false);
-            oldView.clear();returns.clear();window=measuredWindow=null;vertical.reset();bridge.reset();cause="analyse tardive";}
+            oldView.clear();returns.clear();window=measuredWindow=null;vertical.reset();bridge.reset();cause="analyse tardive";
+            // Discard the solution, all correspondence history and the old
+            // scene baseline. Keep only the pixels and the rendered pose at
+            // exposure. This untrusted endpoint cannot become a saved key.
+            if(time>0&&now>time&&now-time<=450_000_000L&&m.anchor()!=null&&!m.anchor().seed()
+                    &&m.next().steps()!=null&&atCapture.horizontal()!=null&&atCapture.height()>=.40&&atCapture.height()<=2.40){
+                retryGeneration=m.generation();
+                window=LocalWindow.advance(m.next(),
+                    new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height()),null,null);
+            }
+        }
         if(!accepted||m.probe()==null||m.probe().fit()==null||revisited)memory.update(null,null,time);
         memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
@@ -201,6 +231,9 @@ final class TrackingLoop {
             window.image().time(),window.pose().height(),m.trace());
         relativeFit=fit;
         var local=fromKey(key,fit);
+        if(latePairNs>=0&&(!LocalWindow.strong(m.relative())||!LocalWindow.strong(fit)
+                ||local.horizontal().distance(atCapture.horizontal())>.20
+                ||Math.abs(local.height()-atCapture.height())>.10))return null;
         double dt=(time-window.image().time())*1e-9;
         // Fit relative to the measured key. Gate motion against the
         // immediately preceding image, not the age of that key.

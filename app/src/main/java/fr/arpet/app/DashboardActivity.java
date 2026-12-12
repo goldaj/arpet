@@ -41,7 +41,7 @@ public final class DashboardActivity extends Activity {
         LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(dp(13),0,0,0);
         header.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        TextView tag=label("ENVIRONNEMENT DE TEST",12,ACCENT);names.addView(tag);
+        TextView tag=label("TEST  ·  "+SessionLog.installedVersion(),12,ACCENT);names.addView(tag);
         TextView title=label("AR Pet",34,Color.WHITE);title.setTypeface(null,Typeface.BOLD);
         names.addView(title);gap(root,8);root.addView(label("Choisis un mode avant de lancer le compagnon.",16,0xFFC1CED2));
         ScreenRecording.attach(this, root);
@@ -69,7 +69,8 @@ public final class DashboardActivity extends Activity {
         diagnostics.addView(label(android.os.Build.VERSION.SDK_INT>=29?
             "Un fichier .jsonl.gz par lancement dans Téléchargements/ARPet. Les vidéos sont dans Films/ARPet. Le nom contient le même identifiant de session.":
             "Journaux dans Android/data/fr.arpet.app/files/Documents. Vidéos dans Films/ARPet.",14,0xFFD4DCDD));
-        diagnostics.addView(label("Sans coordonnées GPS ni images dans le journal. Aucune transmission automatique.",13,0xFFC1CED2));
+        diagnostics.addView(label("Le journal reste local, sans coordonnées GPS ni images. L’envoi des vidéos est facultatif.",13,0xFFC1CED2));
+        action(diagnostics,"Vidéos et Drive",()->ScreenRecording.videoSettings(this),false);
         if(android.os.Build.VERSION.SDK_INT>=29)
             action(diagnostics,"Partager le journal en cours",this::shareLog,false);
         gap(root,20);root.addView(label("Build de développement · un seul compagnon, trois modes.\nRetour Android pour changer de mode.",12,0xFF9BACB3));

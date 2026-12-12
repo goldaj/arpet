@@ -8,6 +8,7 @@ sources=(
   core/src/{main,test}/java/**/*.java
   app/src/simulation/java/fr/arpet/app/simulation/SimulationWorld.java
   app/src/ar/java/fr/arpet/app/ar/{ArContinuity,FloorPatch}.java
+  app/src/main/java/fr/arpet/app/ClipCopy.java
   app/src/main/java/fr/arpet/app/render/{FurQuality,FurGeometry,PetArt}.java
   tools/tests/**/*.java
 )

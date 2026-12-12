@@ -58,6 +58,9 @@ public final class PetRenderer {
         }
     }
 
+    /** World Y of the last rendered body centre, including rest, compression and hops. */
+    public float lastCentreY() { return base[13]; }
+
     public void draw(float[] view, float[] projection, float[] anchor, PetController.Snapshot s,
                      PetPose pose, Vec2 owner, float intensity) {
         boolean log = SessionLog.enabled();
