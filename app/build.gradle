@@ -35,7 +35,16 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            debuggable false
+            // The private line already installed on the test phone must keep its signer.
+            // No signing configuration is attached to a regular CI or public release.
+            if (providers.gradleProperty('privateUpdate').orNull == 'true') {
+                if (cfg == null) throw new GradleException('Configuration privée absente')
+                signingConfig signingConfigs.debug
+            }
+        }
     }
 }
 dependencies {
