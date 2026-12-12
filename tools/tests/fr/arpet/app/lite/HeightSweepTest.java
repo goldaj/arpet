@@ -115,7 +115,18 @@ public final class HeightSweepTest {
             throw new AssertionError("Wrong predictions after rejecting the second fit");
     }
 
+    private static void nadir(){
+        float[] v=WorldAnchorTest.basis(Math.PI/2);
+        var narrow=new GroundFlow.Frame(W,H,new byte[W*H],v,
+            new LiteGeometry.Crop(1,1,.359,.723,90),1.6,1000L,ZERO);
+        // Observe features near the centre in portrait, while retaining the
+        // original parallax margin on wider crops.
+        if(GroundFlow.ground(narrow,76,96)==null||GroundFlow.ground(
+                WorldAnchorTest.f(narrow.grey(),v,1000L),76,96)!=null)
+            throw new AssertionError("Wrong central margin near vertical");
+    }
     public static void main(String[] args){
+        nadir();
         sweep(.08,.06,7,0,0);
         sweep(.11,.08,5,0,0);
         sweep(.14,.11,4,0,0);
