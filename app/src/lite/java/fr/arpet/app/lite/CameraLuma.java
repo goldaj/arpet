@@ -14,7 +14,7 @@ import java.util.ArrayDeque;
 /** Separate latest-image path. No YUV callback or CPU copy on GL or UI.
  * Buffer lookup always matches the camera timestamp. GLES is a fallback. */
 final class CameraLuma {
-    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean){}
+    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination){}
     private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){}
     private volatile View view;
     private volatile ImageReader reader;
@@ -71,7 +71,8 @@ final class CameraLuma {
                 try(Image image=source.acquireLatestImage()){
                     View current=view;
                     if(source!=reader||image==null||current==null||failures>=3)return;
-                    var plane=image.getPlanes()[0];
+                    var planes=image.getPlanes();
+                    var plane=planes[0];
                     int w=image.getWidth(),h=image.getHeight(),stride=plane.getRowStride(),step=plane.getPixelStride();
                     if(layout!=current||sampler==null||!sampler.matches(w,h,stride,step)){
                         sampler=new PlaneSampler(w,h,stride,step,current.optics,current.crop,
@@ -81,15 +82,20 @@ final class CameraLuma {
                     var grey=sampler.read(plane.getBuffer());
                     int light=0;
                     for(int i=0;i<grey.length;i+=8)light+=grey[i]&255;
+                    var u=planes[1];var v=planes[2];
+                    var colour=SceneLighting.sample(grey,VisualFrameReader.WIDTH,
+                        u.getBuffer(),u.getRowStride(),u.getPixelStride(),
+                        v.getBuffer(),v.getRowStride(),v.getPixelStride(),w,h);
                     long done=SystemClock.elapsedRealtimeNanos();
-                    var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length);
+                    var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length,colour);
                     synchronized(recent){
                         if(source!=reader||view!=current)return;
                         if(recent.size()==6)recent.removeFirst();
                         recent.addLast(s);last=done;
                     }
                     failures=0;
-                    SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream);
+                    SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream,
+                        "warmth",colour.warmth(),"blue",colour.blue(),"side",colour.side(),"neutral",colour.colors());
                 }catch(RuntimeException failure){
                     if(reader==source&&failures++<3)
                         SessionLog.event("lite.lumaError","error",failure.getClass().getSimpleName());

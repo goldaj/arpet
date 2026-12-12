@@ -36,6 +36,12 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
         return new PetTouch(time,stream,cx,cy,rx,ry,together.action(),(float)together.phase(),
             n,together.target(),together.playing(),together.ready(),px,py,radius);
     }
+    PetTouch confine(float top,float bottom){
+        if(!playing||bottom-top<2.8f*starRadius)return this;
+        float py=Math.max(top+1.4f*starRadius,Math.min(bottom-1.4f*starRadius,starY));
+        if(py==starY)return this;
+        return new PetTouch(time,stream,cx,cy,rx,ry,mood,phase,caught,target,true,ready,starX,py,starRadius);
+    }
     boolean hitPet(float x,float y,float minimum){
         double u=(x-cx)/Math.max(minimum,rx*1.08),v=(y-cy)/Math.max(minimum,ry*1.09);
         return u*u+v*v<=1;

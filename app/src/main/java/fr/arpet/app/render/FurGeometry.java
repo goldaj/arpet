@@ -55,23 +55,23 @@ final class FurGeometry {
             bitangent=n.cross(tangent).unit();
 
             // Keep the eye area clear; shorten the surrounding fringe rather than cut a bald hole.
-            double eyeDistance=Math.hypot((Math.abs(n.x)-.34)/.29,(n.y-.14)/.31);
+            double eyeDistance=Math.hypot((Math.abs(n.x)-.34)/.29,(n.y-.29)/.31);
             double face= n.z>.52 ? smooth(.84,1.34,eyeDistance) : 1;
             double base=radius(n);
             double patch=.5+.5*Math.sin(12*n.x+8*n.z)*Math.cos(10*n.y-5*n.x);
             double length=(guard?.054:.029)+(guard?.054:.045)*random.nextDouble();
             length*=.08+.92*face;
-            length*=.86+.25*patch;
+            length*=.81+.30*patch;
             // Keep the underside short for believable contact, especially when resting.
             if(n.y<-.78)length*=.48+.52*smooth(-1,-.78,n.y);
             // Wider, overlapping locks at the roots preserve coverage on Lite
             // without adding triangles or an alpha-tested texture.
-            double width=(guard?.0055:.0125)*(.78+.62*random.nextDouble());
+            double width=(guard?.0050:.0117)*(.78+.62*random.nextDouble());
             if(quality==FurQuality.LOW)width*=1.85;
             else if(quality==FurQuality.MEDIUM)width*=1.28;
             V down=new V(0,-1,0).minus(n.times(-n.y));
             // Neighbouring strands share a swirl and then separate at their tips.
-            V flow=down.times(.68).plus(tangent.times(.48*Math.sin(n.y*9+n.z*6)+.18));
+            V flow=down.times(.79).plus(tangent.times(.46*Math.sin(n.y*9+n.z*6)+.23));
             double angle=random.nextDouble()*2*Math.PI;
             V variation=tangent.times(Math.cos(angle)).plus(bitangent.times(Math.sin(angle)));
             V bend=flow.plus(variation.times(guard?.40:.22)).times(length);

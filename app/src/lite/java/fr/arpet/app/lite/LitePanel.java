@@ -23,6 +23,7 @@ final class LitePanel implements LiteInteraction.Listener {
     private final Consumer<Runnable> gl;
     private final Button fixed,free,settings,play,modeAction,dance;
     private boolean playing,resting;
+    Runnable onExpansion=()->{};
     private volatile boolean unlocked;
     LitePanel(LinearLayout bottom,LiteRenderer renderer,StepPoseSource sensor,Consumer<Runnable> gl,
               Runnable recenter,Runnable steps,CompanionEffects layer){
@@ -52,7 +53,7 @@ final class LitePanel implements LiteInteraction.Listener {
         update();
         controls=new ScrollView(context){
             @Override protected void onMeasure(int w,int h){
-                int max=getResources().getDisplayMetrics().heightPixels*39/100;
+                int max=getResources().getDisplayMetrics().heightPixels*35/100;
                 super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(h),max),MeasureSpec.AT_MOST));
             }
         };
@@ -64,6 +65,14 @@ final class LitePanel implements LiteInteraction.Listener {
         panel.addView(Ui.label(context,"Mesure la distance entre le sol et l’objectif au départ. Modifier la hauteur reconstruit la carte.",13,0xFFE0EAE5));
         Ui.gap(panel,15);
         prefs.distance(panel,false,false,sensor::stride);
+        var quality=context.getSharedPreferences("scene",0);
+        boolean automatic=quality.getBoolean("autoCoat",true);
+        gl.accept(()->renderer.autoCoat(automatic));
+        SceneSettings.toggle(panel,"Pelage adaptatif",automatic,false,value->{
+            quality.edit().putBoolean("autoCoat",value).apply();
+            gl.accept(()->renderer.autoCoat(value));
+        });
+        panel.addView(Ui.label(context,"Désactive ce réglage pour garder le pelage léger.",12,0xFFD8E8DE));
         SceneSettings.toggle(panel,"Suivi visuel",true,false,enabled->gl.accept(()->renderer.enableVisual(enabled)));
         if(SceneSettings.remote()){
             prefs.assistControl(panel,false,enabled->gl.accept(()->renderer.assist.enable(enabled)));
@@ -83,6 +92,7 @@ final class LitePanel implements LiteInteraction.Listener {
         actions.setVisibility(open?View.GONE:View.VISIBLE);
         settings.setText(open?"Fermer":"Réglages");
         if(open)controls.scrollTo(0,0);
+        onExpansion.run();
     }
     private void movement(boolean enabled){
         if(prefs.free()==enabled)return;

@@ -17,9 +17,49 @@ public final class PetRenderer {
     private final EnumMap<FurQuality, Coat> coats = new EnumMap<>(FurQuality.class);
     private final Mesh eye = new Mesh(PetArt.globe());
     private Coat coat;
+    private record Prepared(float[] vertices,PetArt.Body body,FurQuality quality){}
+    private java.util.concurrent.FutureTask<Prepared> waiting;
+    private boolean conservative;
+    private float focusX,focusY;
+    public void focus(float x,float y){focusX=x;focusY=y;}
+    public FurQuality quality(){return coat.quality();}
+    /** Build the optional detailed coat at low priority. The GL thread uploads
+     * only a completed buffer and never waits on CPU mesh generation. */
+    public void prefer(FurQuality quality){
+        if(conservative||coat.quality()==quality)return;
+        Coat existing=coats.get(quality);
+        if(existing!=null){coat=existing;return;}
+        if(waiting==null){
+            waiting=new java.util.concurrent.FutureTask<>(()->{
+                float[] data=FurGeometry.generate(quality);
+                return new Prepared(data,PetArt.body(data),quality);
+            });
+            Thread prep=new Thread(waiting,"ARPet-coat");
+            prep.setPriority(Thread.MIN_PRIORITY);prep.setDaemon(true);prep.start();
+            return;
+        }
+        if(!waiting.isDone())return;
+        try{
+            Prepared p=waiting.get();
+            if(p.quality()!=quality)return;
+            Coat ready=new Coat(new Mesh(p.vertices()),p.body(),quality);
+            coats.put(quality,ready);coat=ready;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}
+        catch(java.util.concurrent.ExecutionException|RuntimeException failure){
+            conservative=true;
+            SessionLog.event("pet.coatFallback","reason",failure.getClass().getSimpleName());
+        }finally{waiting=null;}
+    }
     private final float[] vp=new float[16], base=new float[16], model=new float[16], mvp=new float[16], scratch=new float[16];
     private final int program, position, normal, shade, matrix, normalMatrix, modelMatrix, light, side, open, gaze, camera, sole;
-    private final int shadowProgram, shadowPosition, shadowMatrix, shadowHeight;
+    private final int shadowProgram, shadowPosition, shadowMatrix, shadowHeight,shadowDirection;
+    private final int tint,key,sway;
+    private float r=1,g=1,b=1,kx=-.48f,kz=.62f;
+    private double lastHeading;
+    private float swayX,swayZ;
+    public void illumination(float red,float green,float blue,float x,float z){
+        r=red;g=green;b=blue;kx=x;kz=z;
+    }
     private final FloatBuffer shadowQuad = Gl.buffer(new float[]{-1,0,-1,1,0,-1,-1,0,1,1,0,1});
     private double lastAge=-1;
     private float exposure=1;
@@ -36,6 +76,7 @@ public final class PetRenderer {
         normalMatrix = uniform("uNormal");
         modelMatrix = uniform("uModel");
         light = uniform("uLight");
+        tint=uniform("uTint");key=uniform("uKey");sway=uniform("uSway");
         side = uniform("uSide");
         open = uniform("uOpen");
         gaze = uniform("uGaze");
@@ -45,6 +86,7 @@ public final class PetRenderer {
         shadowPosition = GLES20.glGetAttribLocation(shadowProgram,"aPos");
         shadowMatrix = GLES20.glGetUniformLocation(shadowProgram,"uMvp");
         shadowHeight = GLES20.glGetUniformLocation(shadowProgram,"uHeight");
+        shadowDirection= GLES20.glGetUniformLocation(shadowProgram,"uDirection");
     }
 
     private int uniform(String name) { return GLES20.glGetUniformLocation(program, name); }
@@ -87,6 +129,17 @@ public final class PetRenderer {
         // A preview can loop or change pose without changing the illumination.
         // Keep the filtered value across a clock reset, including the blink preview.
         double dt = Math.min(.10, Math.max(0, s.age() - lastAge));
+        if(lastAge>=0&&s.age()>lastAge&&dt>0){
+            double turn=s.heading()-lastHeading;
+            double target=Math.max(-.021,Math.min(.021,-.004*Math.atan2(Math.sin(turn),Math.cos(turn))/dt));
+            double decay=1-Math.exp(-dt/.12);
+            swayX+=decay*(target+.004*Math.sin(2.16*s.age())-swayX);
+            swayZ+=decay*(.026*Math.max(0,pose.elevation()/.16)-swayZ);
+        }else if(lastAge<0||s.age()<lastAge)swayX=swayZ=0;
+        lastHeading=s.heading();
+        GLES20.glUniform2f(sway,swayX,swayZ);
+        GLES20.glUniform3f(tint,r,g,b);
+        GLES20.glUniform3f(key,kx,.76f,kz);
         exposure = PetArt.exposure(exposure, intensity, dt);
         lastAge = s.age();
         GLES20.glUniform1f(light,exposure);
@@ -110,6 +163,10 @@ public final class PetRenderer {
         // the forward field of attention. The heading and the globes stay put.
         double dy = cameraY - (base[13] + base[5] * PetArt.EYE_Y);
         float rise = (float)(attention * dy / Math.max(.25, Math.hypot(dy, target.length())));
+        // The game can catch the companion's attention without steering its
+        // heading. Keep the integrated iris inside the visible corneal disc.
+        look=Math.max(-.255f,Math.min(.255f,look+focusX));
+        rise=Math.max(-.18f,Math.min(.90f,rise+focusY));
         GLES20.glUniform1f(sole,-1);
         GLES20.glUniform1f(open,(float)pose.eyeOpen());
         GLES20.glUniform2f(gaze,look,rise);
@@ -137,6 +194,7 @@ public final class PetRenderer {
                 "scaleXZ",pose.horizontalScale(),"scaleY",pose.verticalScale(),"soleLocal",body.sole(elevation),
                 "gazeTargetM",owner,"gazeX",look,"gazeY",rise,"eyeOpen",pose.eyeOpen(),
                 "light",intensity,"exposure",exposure,"exposureDtS",dt,
+                "tint",new float[]{r,g,b},"key",new float[]{kx,.76f,kz},"sway",new float[]{swayX,swayZ},
                 "cameraWorldM",new float[]{cameraX,cameraY,cameraZ},"groundWorldM",new float[]{gx,gy,gz},
                 "centreWorldM",new float[]{base[12],base[13],base[14]},
                 "groundUvDepthM",project(gx,gy,gz),
@@ -181,6 +239,8 @@ public final class PetRenderer {
         GLES20.glDepthMask(false);
         GLES20.glUniformMatrix4fv(shadowMatrix,1,false,mvp,0);
         GLES20.glUniform1f(shadowHeight,height);
+        // Keep the cast lobe in the same world direction as the key light.
+        GLES20.glUniform2f(shadowDirection,base[0]*kx+base[2]*kz,base[8]*kx+base[10]*kz);
         shadowQuad.position(0);
         GLES20.glVertexAttribPointer(shadowPosition,3,GLES20.GL_FLOAT,false,0,shadowQuad);
         GLES20.glEnableVertexAttribArray(shadowPosition);

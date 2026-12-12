@@ -33,7 +33,11 @@ public final class LiteActivity extends Activity {
     private StepPoseSource poseSource;
     private LiteCamera camera;
     private SurfaceTexture texture;
-    private TextView status,title;
+    private TextView status,title,key;
+    private void updateLegend(){
+        if(key!=null)key.setVisibility(showGuides&&details&&(panel==null||!panel.expanded())?View.VISIBLE:View.GONE);
+        if(status!=null)status.requestLayout();
+    }
     private LitePanel panel;
     private SceneSettings prefs;
     private final Runnable clock=new Runnable(){
@@ -69,6 +73,7 @@ public final class LiteActivity extends Activity {
         FrameLayout root=new FrameLayout(this){
             @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
                 super.onLayout(changed,l,t,r,b);
+                if(renderer!=null&&surface!=null)renderer.safeRegion(top.getBottom()-surface.getTop(),bottom.getTop()-surface.getTop());
                 if(plan.getVisibility()!=VISIBLE)return;
                 var dial=TraceMode.dial(top.getBottom(),bottom.getTop(),plan.getMeasuredWidth(),dp(6));
                 int left=getLayoutDirection()==LAYOUT_DIRECTION_RTL?plan.getRight()-dial.size():plan.getLeft();
@@ -120,6 +125,7 @@ public final class LiteActivity extends Activity {
         stats.setOnClickListener(v->{
             details=!details;boolean open=details;
             stats.setText(open?"Réduire":"Mesures");
+            updateLegend();
             surface.queueEvent(()->renderer.diagnostics(open));
         });
         Button traces=headerAction(header,"Tracés");
@@ -133,7 +139,7 @@ public final class LiteActivity extends Activity {
         Button[] layers=new Button[modes.length];
         for(var mode:modes)layers[mode.ordinal()]=headerAction(filters,mode.label);
         filters.setVisibility(View.GONE);
-        TextView key=label("",11);
+        key=label("",11);
         key.setVisibility(View.GONE);top.addView(key);
         for(int i=0;i<layers.length;i++){
             TraceMode choice=modes[i];
@@ -157,7 +163,7 @@ public final class LiteActivity extends Activity {
             ui.removeCallbacks(clock);
             if(enabled)clock.run();else title.setText("Lite");
             traces.setText(enabled?"Masquer":"Tracés");
-            key.setVisibility(enabled?View.VISIBLE:View.GONE);
+            updateLegend();
             status.requestLayout();
             filters.setVisibility(enabled?View.VISIBLE:View.GONE);
             TraceMode choice=guideMode;
@@ -165,7 +171,7 @@ public final class LiteActivity extends Activity {
         });
         ScrollView messages=new ScrollView(this){
             @Override protected void onMeasure(int w,int h){
-                int max=getResources().getDisplayMetrics().heightPixels/(showGuides?5:3);
+                int max=getResources().getDisplayMetrics().heightPixels/(panel!=null&&panel.expanded()?12:showGuides?6:3);
                 if(MeasureSpec.getMode(h)!=MeasureSpec.UNSPECIFIED)max=Math.min(max,MeasureSpec.getSize(h));
                 super.onMeasure(w,MeasureSpec.makeMeasureSpec(max,MeasureSpec.AT_MOST));
                 // Ne pas entamer la ligne suivante en haut de la liste.
@@ -198,6 +204,7 @@ public final class LiteActivity extends Activity {
         var topFrame=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         topFrame.setMargins(dp(10),dp(8),dp(10),0);root.addView(top,topFrame);
         panel=new LitePanel(bottom,renderer,poseSource,surface::queueEvent,this::recenter,this::steps,effects);
+        panel.onExpansion=this::updateLegend;
         var bottomFrame=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         bottomFrame.setMargins(dp(10),0,dp(10),dp(9));root.addView(bottom,bottomFrame);
         var indicator=new LiteDirectionView(top,bottom,plan);

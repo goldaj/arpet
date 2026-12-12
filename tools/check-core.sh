@@ -13,7 +13,7 @@ sources=(
   tools/tests/**/*.java
 )
 for file in app/src/lite/java/fr/arpet/app/lite/*.java; do
-  if ! grep -q '^import android\.' "$file"; then sources+=("$file"); fi
+  if ! grep -Eq '^import (android\.|fr\.arpet\.app\.BuildConfig;)' "$file"; then sources+=("$file"); fi
 done
 if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi,Parallaxe}.java); fi
 javac --release 17 -encoding UTF-8 -d "$tmp" "${sources[@]}"

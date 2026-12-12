@@ -220,6 +220,7 @@ function draw({ parts, meshes }) {
     gl.useProgram(shadow);
     mat(shadow, "uMvp", [vp, T(0, 0.001, 0), S(0.384 * sx, 1, 0.384 * sx)].reduce(mul));
     val(shadow, "uHeight", el);
+    gl.uniform2f(gl.getUniformLocation(shadow, "uDirection"), -0.48, 0.62);
     bind(shadow, new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), [["aPos", 3, 0]], 3);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.BLEND);
@@ -238,6 +239,9 @@ function draw({ parts, meshes }) {
     );
     gl.uniform3f(gl.getUniformLocation(pet, "uCamera"), ...camera);
     val(pet, "uLight", 1);
+    gl.uniform3f(gl.getUniformLocation(pet, "uKey"), -0.48, 0.76, 0.62);
+    gl.uniform3f(gl.getUniformLocation(pet, "uTint"), 1, 1, 1);
+    gl.uniform2f(gl.getUniformLocation(pet, "uSway"), 0, 0);
     val(pet, "uOpen", open);
     const horizontal = Math.hypot(camera[0], camera[2]);
     const attention = Math.max(0, Math.cos(yaw * rad)) * Math.min(1, horizontal / 0.25);

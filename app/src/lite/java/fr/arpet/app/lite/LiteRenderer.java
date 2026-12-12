@@ -32,12 +32,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private record Waiting(LitePoseSource.Estimate pose,LiteGeometry.Crop crop,LivePoseFusion.Pose camera,
                            long capture,long stamp,int stream){}
     private Waiting latest,previous;
-    private double sceneLuma=120;
+    private final SceneLighting lighting=new SceneLighting();
+    private final CoatBudget budget=new CoatBudget();
+    void autoCoat(boolean value){budget.automatic(value);}
     private final Consumer<SurfaceTexture> surfaceReady;
     private final Consumer<String> message;
     private final LiteWorld world=new LiteWorld(new Random());
     final LiteInteraction interaction=new LiteInteraction(world,text->notifyUser(text,1900));
     private PetTouch nextSpot;
+    private volatile int playTop,playBottom;
+    void safeRegion(int top,int bottom){playTop=top;playBottom=bottom;}
     final LiveAssist assist=new LiveAssist();
     private final TrackingLoop tracking=new TrackingLoop();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
@@ -120,7 +124,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void cameraStreamRestarted(){
         SessionLog.event("lite.stream","next",stream+1,"worldPlaced",world.placed());
         latest=previous=null;lastRapid=-1;directSolved=directSkipped=0;
-        stream++;lastLuma=lastDirectStamp=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
+        lighting.reset();stream++;lastLuma=lastDirectStamp=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
         if(preview!=null)preview.resetFrames();
@@ -164,7 +168,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
-        visualEnabled=value;assist.reset();latest=previous=null;if(!value)luma.disable();
+        visualEnabled=value;lighting.reset();assist.reset();latest=previous=null;if(!value)luma.disable();
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
@@ -229,7 +233,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         GLES20.glClearColor(0,0,0,1);Matrix.setIdentityM(identity,0);
         try{
-            guides=new LiteGuides();preview=new LiteCameraTexture();creature=new PetRenderer(FurQuality.LOW);
+            budget.reset();guides=new LiteGuides();preview=new LiteCameraTexture();creature=new PetRenderer(FurQuality.LOW);
             reader=null;readFailures=0;nextReaderAttempt=0;lastCameraImage=-1;
             tracking.restart("surface recréée");displayed=null;
             lastFrame=lastCameraTimestamp=lastVisualTime=0;
@@ -281,8 +285,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         GroundFlow.Frame snap=null;
         if(cpu!=null&&stamp>lastDirectStamp){
             lastDirectStamp=stamp;
-            sceneLuma+=.08*(cpu.mean()-sceneLuma);
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
+            lighting.observe(capture,cpu.mean(),cpu.illumination(),groundView);
             snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
                 groundView.clone(),crop,heightMetres,capture,framePose.owner());
             tracking.direct.offer(snap);
@@ -519,11 +523,20 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
             previousPet=s.position();
+            var quality=budget.observe(now,s.visible()&&aligned);
+            if(quality!=creature.quality()){
+                long cost=SystemClock.elapsedRealtimeNanos();
+                var before=creature.quality();
+                creature.prefer(quality);
+                if(creature.quality()!=before)SessionLog.event("lite.coat","quality",creature.quality(),
+                    "changeNs",SystemClock.elapsedRealtimeNanos()-cost);
+            }
             PetPose body=world.together.react(PetPose.from(s));
             if(s.visible()){
                 drawCompanion(s,body,lens);
                 nextSpot=PetTouch.project(time,stream,width,height,view,projection,s.position(),
                     creature.lastCentreY(),body,world.together);
+                if(nextSpot!=null)nextSpot=nextSpot.confine(playTop,playBottom);
                 if(nextSpot!=null&&nextSpot.playing())SessionLog.event("lite.game","target",nextSpot.target(),
                     "caught",nextSpot.caught(),"x",nextSpot.starX(),"y",nextSpot.starY(),
                     "radius",nextSpot.starRadius(),"ready",nextSpot.ready());
@@ -540,7 +553,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
     }
     private void drawCompanion(PetController.Snapshot pet,PetPose body,Vec2 owner){
-        creature.draw(view,projection,identity,pet,body,owner,1.0f);
+        float look=world.together.playing()?switch(world.together.caught()){
+            case 0 -> -.19f;case 1 -> .19f;default -> 0;
+        }:0;
+        creature.focus(look,world.together.playing()?.24f:0);
+        creature.illumination(lighting.red(),lighting.green(),lighting.blue(),lighting.keyX(),lighting.keyZ());
+        creature.draw(view,projection,identity,pet,body,owner,lighting.intensity());
         bearing=LiteDirection.bearing(view,projection,width,height,pet.position(),creature.lastCentreY(),previousBearing);
     }
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
@@ -648,6 +666,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
             Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
+        if(showGuides&&!details){
+            String overlay=guideReport().trim();
+            status(banner+(overlay.isEmpty()?vision:overlay));
+            return;
+        }
         line+=guideReport();
         if(details){
             String fixed=world.movementEnabled()?"":String.format(Locale.FRANCE,
