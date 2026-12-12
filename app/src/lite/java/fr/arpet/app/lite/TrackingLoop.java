@@ -1,10 +1,12 @@
 package fr.arpet.app.lite;
 
 import fr.arpet.core.Vec2;
+import java.util.function.LongSupplier;
 
 /** The GL thread owns this state. Measurements refer to a particular camera
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
+    final GroundContact contact=new GroundContact();
     final FloorGuide floor=new FloorGuide();
     FloorGuide.Reading spacing;
     String floorUse="none";
@@ -15,7 +17,7 @@ final class TrackingLoop {
     boolean usedDirect;
     RapidTrack.Comparison rapidCheck;
     private boolean protectedConflict;
-    final SceneWorker scene=new SceneWorker();
+    final SceneWorker scene;
     final OldViewCheck oldView=new OldViewCheck();
     boolean oldAgreement,sceneUsed,edgeConfirmed;
     double oldAngle,oldGain;
@@ -33,7 +35,13 @@ final class TrackingLoop {
     boolean inertialSupport;
     final ObstacleMemory obstacles=new ObstacleMemory();
     final RoomMap room=new RoomMap(obstacles);
-    final VisualWorker worker=new VisualWorker();
+    final VisualWorker worker;
+    // Search budgets and contact throttling share one monotonic clock.
+    TrackingLoop(){this(System::nanoTime);}
+    TrackingLoop(LongSupplier clock){
+        scene=new SceneWorker(clock);
+        worker=new VisualWorker(clock);
+    }
     final WalkingCentre centre=new WalkingCentre();
     final AnchoredPose references=new AnchoredPose();
     final CaptureTiming timing=new CaptureTiming();
@@ -55,13 +63,14 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
+        contact.clear();
         sampledPose=null;usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
-        direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
+        contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
@@ -70,7 +79,7 @@ final class TrackingLoop {
     private String cause="initialisation";
 
     void reset(double height){
-        worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
+        contact.place(null);worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
         referenceId=-1;restart("nouvelle session");
     }
     void restart(String reason){
@@ -83,13 +92,13 @@ final class TrackingLoop {
     }
     void calibrate(double height){
         interrupt("hauteur modifiée");references.reset();worker.clear();referenceId=-1;
-        fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
+        contact.place(contact.target());fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
     }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         if(retryGeneration>=0&&!continuous(frame,current)){window=null;retryGeneration=-1;}
         atCapture=current;capture=frame.time();capturedAtRest=rest.resting();
-        scene.offer(frame,current);
+        scene.offer(frame,current,contact.request(frame.time(),capturedAtRest));
         var guide=rapid.estimate(frame.time(),true);
         worker.offer(frame,window,memory.suggest(frame,window),guide==null?null:guide.pose());
     }
@@ -131,6 +140,8 @@ final class TrackingLoop {
             var edges=scene.peek(time);
             if(edges!=null&&floor.spacing()==0&&time<=now&&now-time<=LivePoseFusion.MAX_LATENCY)
                 floor.observe(edges.pattern(),window.pose(),time,true,true,null);
+            if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY)
+                contact.observe(scene.contact(time),time,atCapture,window.pose(),true,true);
             scene.resolve(m.next(),null,false,false);
             cause="téléphone immobile";
             capture=-1;atCapture=null;
@@ -227,8 +238,11 @@ final class TrackingLoop {
                     fusion.floor(base,time,accepted);
                 }
             }
+            var checked=contact.observe(scene.contact(time),time,atCapture,base,accepted||registered,
+                protectedReturn||revisited||capturedAtRest||rest.resting());
+            if(checked!=base){base=checked;fusion.floor(base,time,accepted);}
             if(accepted)bridge.observe(time,base.height());
-            boolean adjusted=spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
+            boolean adjusted=contact.adjusted()||spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
             var measured=accepted&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;

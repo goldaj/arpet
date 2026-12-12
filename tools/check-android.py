@@ -144,8 +144,9 @@ class Emulator:
             if activity == SIM and "rendus/s" not in labels:
                 note = "cadence du rendu simulation non observée"
             if activity == LITE and not (any(t in labels for t in (
-                    "Vise le sol", "Vise un sol", "Suivi rapide", "Suivi actif", "VPS", "Pose estimée",
-                    "Emplacement", "Nouvelle session", "Capteurs", "hors champ")) or re.search(r"\b\d+ obstacles?\b", labels)):
+                    "Vise le sol", "Vise un sol", "Sol reconnu", "Suivi rapide", "Suivi actif", "VPS", "Pose estimée",
+                    "Emplacement", "Nouvelle session", "Capteurs", "hors champ", "Téléphone immobile · compagnon à"
+                    )) or re.search(r"\b\d+ obstacles?\b", labels)):
                 note = "état de caméra ou d’orientation non confirmé"
             self.tap(activity, back)
         if not self.menu_target(label):

@@ -75,6 +75,17 @@ final class LiteGuides {
                 g.world("floor.z",0x745CCFFF,vp,x+d,0,z-1,x+d,0,z+1);
             }
         }
+        var contact=tracking.contact;
+        if(vision&&contact.target()!=null){
+            // The inspected region is not the measured outline of an object.
+            float x=(float)contact.target().x(),z=(float)contact.target().z();
+            float r=(float)(ContactPatch.STEP*ContactPatch.N*.5);
+            int color=contact.referenceTime()<0?0xBFFFC873:0xBD76F3CE;
+            for(int sign=-1;sign<=1;sign+=2){
+                g.world("contact.zone",color,vp,x-r,0,z+sign*r,x+r,0,z+sign*r);
+                g.world("contact.zone",color,vp,x+sign*r,0,z-r,x+sign*r,0,z+r);
+            }
+        }
         // Draw the scene before target and match markers. The latter are
         // often exactly on top of a high-contrast camera edge.
         g.recordOnly(!mode.edges);

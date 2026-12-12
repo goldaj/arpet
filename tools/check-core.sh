@@ -17,6 +17,11 @@ for file in app/src/lite/java/fr/arpet/app/lite/*.java; do
 done
 if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi,Parallaxe}.java); fi
 javac --release 17 -encoding UTF-8 -d "$tmp" "${sources[@]}"
+if [[ ${1:-} == --room ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.RoomReplay "$@"
+  exit
+fi
 for file in core/src/test/java/**/*Test.java tools/tests/**/*Test.java; do
   class="fr/${file#*/fr/}"
   class="${class%.java}"

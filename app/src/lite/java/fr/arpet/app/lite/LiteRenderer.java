@@ -41,7 +41,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     final LiteInteraction interaction=new LiteInteraction(world,text->notifyUser(text,1900));
     private PetTouch nextSpot;
     private volatile PetTouch.Area playArea;
-    void safeRegion(PetTouch.Area area){playArea=area;}
+    void safeRegion(int width,int top,int bottom,int left,int upper,int right,int lower){
+        // The text panels can request layout each tick even at the same size.
+        // Publish an immutable snapshot to GL only when the bounds change.
+        PetTouch.Area a=playArea;
+        if(a!=null&&a.width()==width&&a.top()==top&&a.bottom()==bottom&&a.left()==left
+                &&a.upper()==upper&&a.right()==right&&a.lower()==lower)return;
+        playArea=new PetTouch.Area(width,top,bottom,left,upper,right,lower);
+    }
     final LiveAssist assist=new LiveAssist();
     private final TrackingLoop tracking=new TrackingLoop();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
@@ -170,7 +177,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
-        visualEnabled=value;lighting.reset();assist.reset();latest=previous=null;if(!value)luma.disable();
+        visualEnabled=value;lighting.reset();assist.reset();latest=previous=null;
+        if(!value){
+            luma.disable();tracking.contact.place(fixedAnchor);
+        }
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
@@ -178,6 +188,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         SessionLog.event("lite.movement","enabled",value);
         interaction.clear();world.setMovementEnabled(value);fixedYaw=yaw();
         fixedAnchor=value?null:world.snapshot().position();
+        tracking.contact.place(fixedAnchor);
         fixedHeading=world.snapshot().heading();
         fixedCamera=displayed==null?null:displayed.camera();
         needsCentre=!value&&!world.placed();
@@ -224,6 +235,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         fixedYaw=yaw();
         SessionLog.event("lite.anchor","point",s.position(),"camera",camera,"headingRad",s.heading(),"reason",reason);
         fixedAnchor=s.position();fixedCamera=camera;fixedHeading=s.heading();
+        tracking.contact.place(fixedAnchor);
         previousPet=s.position();maxPetStep=0;needsCentre=false;rechecking=false;event=reason;
     }
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);}}
@@ -461,14 +473,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 logMeasurement(measurement,now);
                 if(guides!=null)guides.track(measurement,stream,tracking.accepted);
             }
-            var rapid=visualEnabled&&aligned&&!still?tracking.rapid.estimate(time,true):null;
-            rapidFrame=rapid!=null;supportedFrame=still;
+            var rapid=visualEnabled&&aligned&&!still?tracking.rapid.display(time,tracking.fusion.motion,tracking.vertical):null;
+            var gap=rapid==null?null:rapid.gap();
+            rapidFrame=rapid!=null&&gap==null;supportedFrame=still;
             boolean available=tracking.fusion.fresh(now)||rapidFrame;
             tracking.stats.tracking(now,visualEnabled&&!still,available);
             if(available)rechecking=false;
             var localCamera=still?tracking.fusion.supported(pose.owner(),time,now):tracking.fusion.updateImage(pose.owner(),time,now,rapid);
-            if(rapid!=null)lastRapid=now;
-            if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
+            if(rapidFrame)lastRapid=now;
+            if(distinct&&gap!=null)SessionLog.event("lite.rapidGap","captureNs",time,"endNs",rapid.end(),
+                "ageNs",time-rapid.end(),"historyNs",gap.history(),"samples",gap.samples(),
+                "advanceM",gap.displacement(),"riseM",gap.rise(),"quality",rapid.quality());
+            if(distinct&&rapidFrame)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
             var camera=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
@@ -510,7 +526,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 captureAnchor(lens,"centre initial");
             }
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)*1e-9);lastFrame=now;
-            Vec2 owner=tracking.centre.update(lens,motion.steps(),now,heightMetres-camera.height());
+            // A transient server correction can change the displayed view.
+            // It must not move the inferred walker or trigger a new stride.
+            Vec2 owner=tracking.centre.update(localCamera.horizontal(),motion.steps(),now,heightMetres-localCamera.height());
             lastOwner=owner;
             Vec2 placement=hit;
             boolean startingFree=!world.placed()&&world.movementEnabled();
@@ -520,7 +538,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
             if(world.movementEnabled()){
-                world.encounter.update(world.snapshot().position(),owner,lens,camera.height(),heightMetres,view,crop,time);
+                world.encounter.update(world.snapshot().position(),owner,localCamera.horizontal(),localCamera.height(),heightMetres,view,crop,time);
             }
             PetController.Snapshot s=world.step(dt,owner,placement,true,world.movementEnabled()?tracking.room:tracking.obstacles);
             if(startingFree)SessionLog.event("lite.spawn","centreHit",hit,"candidate",placement,
@@ -608,6 +626,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "qualified",result!=null,"confirmed",tracking.revisited,
                 "delta",result==null?null:result.translation(),"scale",result==null?null:result.heightRatio());
         }
+        var contact=tracking.contact;
+        var sample=contact.observation;
+        if(sample!=null){
+            var fitPatch=sample.fit();
+            SessionLog.event("lite.contact","captureNs",sample.time(),"referenceNs",contact.referenceTime(),
+                "costNs",sample.costNs(),"decision",contact.decision,"pixels",sample.pixels(),
+                "contrast",sample.contrast(),"support",fitPatch==null?null:fitPatch.support(),
+                "margin",fitPatch==null?null:fitPatch.margin(),"scale",fitPatch==null?null:fitPatch.scale(),
+                "observedM",fitPatch==null?null:fitPatch.shift(),"gapM",contact.gap,
+                "riseGapM",contact.gap==null?null:contact.rise,"appliedM",contact.applied,
+                "appliedRiseM",contact.appliedRise);
+        }
         var grid=tracking.spacing;
         var check=tracking.rapidCheck;
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
@@ -688,7 +718,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(bearing!=null||world.together.playing()||world.called()){
                 status(state);return;
             }
-            String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":tracking.rest.resting()?"Téléphone immobile":quick?"Suivi rapide":
+            String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":tracking.rest.resting()?"Téléphone immobile":
+                tracking.contact.recent(now)?"Sol reconnu":quick?"Suivi rapide":
                 tracking.fusion.fresh(now)?"Suivi actif":"Vise un sol détaillé";
             String range=String.format(Locale.FRANCE,"%.2f m",Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5));
             String network=visualEnabled?assist.status(now):"Local";
@@ -725,6 +756,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         if(details&&visualEnabled){
             line+="\nSuivi rapide · "+directSolved+" paires · "+directSkipped+" ignorées";
+            if(tracking.contact.target()!=null)
+                line+=tracking.contact.recent(now)?" · sol reconnu":
+                    tracking.contact.referenceTime()>0?" · sol mémorisé":" · sol à préciser";
             if(tracking.floor.spacing()>0)line+=String.format(Locale.FRANCE,
                 "\nJoints · %.1f cm · cap %+.1f°",tracking.floor.spacing()*100,Math.toDegrees(tracking.floor.yaw()));
             if(!assist.report(now).isEmpty())line+="\n"+assist.report(now);

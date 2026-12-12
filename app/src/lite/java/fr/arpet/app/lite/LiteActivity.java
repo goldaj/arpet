@@ -84,8 +84,8 @@ public final class LiteActivity extends Activity {
                     plan.layout(left,dial.top(),left+dial.size(),dial.top()+dial.size());
                 }
                 int x=surface.getLeft(),y=surface.getTop();
-                renderer.safeRegion(new PetTouch.Area(surface.getWidth(),top.getBottom()-y,bottom.getTop()-y,
-                    map?plan.getLeft()-x:0,map?plan.getTop()-y:0,map?plan.getRight()-x:0,map?plan.getBottom()-y:0));
+                renderer.safeRegion(surface.getWidth(),top.getBottom()-y,bottom.getTop()-y,
+                    map?plan.getLeft()-x:0,map?plan.getTop()-y:0,map?plan.getRight()-x:0,map?plan.getBottom()-y:0);
             }
         };
         root.setBackgroundColor(Color.BLACK);

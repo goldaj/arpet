@@ -89,6 +89,30 @@ class SessionVersionTest(unittest.TestCase):
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 
+    def test_imu_without_new_optical_evidence(self):
+        text = self.report(self.first+member(
+            event(2, "lite.rapidGap", {"ageNs": 103000000, "historyNs": 99000000, "samples": 3,
+                                       "advanceM": [0, .04], "riseM": -.03}),
+            event(3, "session.end", {})))
+        for key in ("relais inertiels courts ×1", "Temps sans paire (ms)", "Histoire optique (ms)",
+                    "Relais inertiel 3D (cm)", "Relais vertical (cm)"):
+            self.assertIn(key, text)
+        self.assertNotIn("images avec suivi rapide", text)
+
+    def test_contact_decisions(self):
+        def contact(i, choice):
+            return event(i, "lite.contact", {"decision": choice, "costNs": 3500000, "pixels": 2000,
+                                             "gapM": [.03, .04], "riseGapM": -.1,
+                                             "appliedM": [.003, .004], "appliedRiseM": .007})
+        text = self.report(self.first+member(
+            contact(2, "learned"), contact(3, "pending"), contact(4, "ambiguous"),
+            contact(5, "corrected"), contact(6, "aligned"), contact(7, "hold"), contact(8, "absent"),
+            event(9, "session.end", {})))
+        for key in ("zones d’appui mémorisées ×1", "appuis reconnus ×2", "appuis corrigés ×1",
+                    "zones ambiguës ou contradictoires ×1", "zones sans correspondance ×1",
+                    "Correction de zone XZ", "Comparaison de zone (ms)"):
+            self.assertIn(key, text)
+
     def test_rapid_disagreement(self):
         text = self.report(self.first+member(
             event(2, "lite.analysis", {"rapidGapM": .41, "rapidRiseGapM": .009,

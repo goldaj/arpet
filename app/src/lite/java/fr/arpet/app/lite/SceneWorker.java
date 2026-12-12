@@ -2,12 +2,16 @@ package fr.arpet.app.lite;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.LongSupplier;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Runs alongside the floor solver. One capture and at most one previous
  * completion in flight. No waiting on a worker from the GL thread. */
 final class SceneWorker {
+    private final LongSupplier clock;
+    SceneWorker(){this(System::nanoTime);}
+    SceneWorker(LongSupplier clock){this.clock=clock;}
     record Detection(long time,List<SceneEdges.Segment> segments,List<SceneJunctions.Corner> corners,
                      SceneSupport.Estimate hint,long costNs,int alternatives,int promoted,
                      FloorSpacing.Pattern pattern,long patternNs){
@@ -20,6 +24,8 @@ final class SceneWorker {
     record Result(GroundFlow.Frame frame,Detection detection,List<SceneTracks.Line> lines,
                   long solveNs,boolean measured,boolean used,boolean reset,int skipped,AnchoredPose.Pose pose){}
     private static final class State {
+        ContactPatch.Scratch scratch;
+        final AtomicReference<GroundContact.Observation> contact=new AtomicReference<>();
         final FloorSpacing spacing=new FloorSpacing();
         final SceneTracks tracks=new SceneTracks();
         final AtomicReference<Preview> preview=new AtomicReference<>();
@@ -51,14 +57,22 @@ final class SceneWorker {
         executor=null;
     }
     synchronized void offer(GroundFlow.Frame frame,LivePoseFusion.Pose prior){
+        offer(frame,prior,null);
+    }
+    synchronized void offer(GroundFlow.Frame frame,LivePoseFusion.Pose prior,GroundContact.Request request){
         if(executor==null)return;
         if(pending!=null){
             // A cancelled or failed floor search may have no matching result.
             pending.cancel(true);pending=null;skipped++;
         }
         State s=state;
-        captured=frame.time();
+        captured=frame.time();s.contact.set(null);
         pending=executor.submit(()->{
+            if(request!=null&&prior!=null){
+                if(s.scratch==null)s.scratch=new ContactPatch.Scratch();
+                var result=request.measure(frame,prior,s.scratch,clock);
+                if(!Thread.currentThread().isInterrupted())s.contact.set(result);
+            }
             long start=System.nanoTime();
             var found=SceneEdges.detectDetailed(frame);
             var segments=found.segments();
@@ -74,6 +88,10 @@ final class SceneWorker {
             if(!Thread.currentThread().isInterrupted())s.preview.set(new Preview(frame,detection));
             return detection;
         });
+    }
+    synchronized GroundContact.Observation contact(long time){
+        var sample=state.contact.get();
+        return sample!=null&&sample.time()==time?sample:null;
     }
     /** Only available before committing a pose. The current view has not
      * contributed to any landmark used for this estimate. */

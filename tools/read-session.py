@@ -395,6 +395,31 @@ class Mode:
             self.states["vues comparées"] += 1
             if d.get("qualified") and not d.get("confirmed"):
                 self.states["candidates sans confirmation"] += 1
+        elif name == "lite.contact":
+            decision = d.get("decision")
+            self.add("Comparaison de zone (ms)", d.get("costNs"), 1e-6)
+            self.add("Zone visible (%)", d.get("pixels"), 100/(48*48))
+            self.add("Contraste de zone", d.get("contrast"))
+            self.add("Corrélation de zone", d.get("support"))
+            self.add("Marge de corrélation", d.get("margin"))
+            if decision == "learned":
+                self.states["zones d’appui mémorisées"] += 1
+            if decision in ("aligned", "corrected"):
+                self.states["appuis reconnus"] += 1
+                if vector(d.get("gapM"), 2):
+                    self.add("Écart de zone XZ (cm)", math.hypot(*d["gapM"]), 100)
+                if finite(d.get("riseGapM")):
+                    self.add("Écart de zone Y (cm)", abs(d["riseGapM"]), 100)
+            if decision == "corrected":
+                self.states["appuis corrigés"] += 1
+                if vector(d.get("appliedM"), 2):
+                    self.add("Correction de zone XZ (cm)", math.hypot(*d["appliedM"]), 100)
+                if finite(d.get("appliedRiseM")):
+                    self.add("Correction de zone Y (cm)", abs(d["appliedRiseM"]), 100)
+            if decision in ("conflict", "ambiguous"):
+                self.states["zones ambiguës ou contradictoires"] += 1
+            if decision in ("absent", "waiting"):
+                self.states["zones sans correspondance"] += 1
         elif name == "lite.analysis":
             if finite(d.get("rapidGapM")):
                 self.states["comparaisons avec le suivi rapide"] += 1
@@ -490,6 +515,14 @@ class Mode:
             self.add("Âge paire rapide (ms)", d.get("ageNs"), 1e-6)
             self.add("Corrélation directe", d.get("correlation"))
             self.add("Dispersion directe", d.get("spread"))
+        elif name == "lite.rapidGap":
+            self.states["relais inertiels courts"] += 1
+            self.add("Temps sans paire (ms)", d.get("ageNs"), 1e-6)
+            self.add("Histoire optique (ms)", d.get("historyNs"), 1e-6)
+            self.add("Paires avant le trou", d.get("samples"))
+            if vector(d.get("advanceM"), 2) and finite(d.get("riseM")):
+                self.add("Relais inertiel 3D (cm)", math.hypot(*d["advanceM"], d["riseM"]), 100)
+                self.add("Relais vertical (cm)", d["riseM"], 100)
         elif name == "lite.rapid":
             self.states["images avec suivi rapide"] += 1
             self.add("Paires enchaînées", d.get("links"))

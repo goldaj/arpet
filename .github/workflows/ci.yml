@@ -17,7 +17,7 @@ jobs:
           java-version: '17'
       - run: bash tools/check-core.sh --audit
       - run: python3 tools/read-session.py --help
-      - run: python3 -B tools/tests/test_session_version.py
+      - run: python3 -B -m unittest discover -s tools/tests
       - run: python3 -B -m unittest discover -s server/tests
   android:
     runs-on: ubuntu-24.04

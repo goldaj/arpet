@@ -8,8 +8,10 @@ import fr.arpet.core.Vec2;
 final class HorizontalMotion {
     private static final long MS=1_000_000L;
     private static final Vec2 ZERO=new Vec2(0,0);
-    private final long[] times=new long[64];
-    private final double[] east=new double[64],south=new double[64];
+    // Same horizon as VerticalMotion on devices sampling at up to 200 Hz.
+    private static final int CAPACITY=160;
+    private final long[] times=new long[CAPACITY];
+    private final double[] east=new double[CAPACITY],south=new double[CAPACITY];
     private int count,index;
     private long anchor=-1;
     private Vec2 mean=ZERO,speed=ZERO;

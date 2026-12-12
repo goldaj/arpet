@@ -10,6 +10,13 @@ import java.util.Random;
  * raster, inertial samples and measurements, never as an optical update. */
 public final class RoomReplay {
     private static final long MS=1000000L;
+    // Budget time must not depend on JIT warm-up or the load on CI.
+    // 35 ms triggers contact throttling and the search budget branches.
+    private static java.util.function.LongSupplier budgetClock(){
+        long step=MS*Long.getLong("arpet.replay.stepMs",3);
+        var timer=ThreadLocal.withInitial(()->new long[1]);
+        return ()->timer.get()[0]+=step;
+    }
     static final Vec2 ZERO=new Vec2(0,0);
     static final double H=1.56,D=1.47;
     static final int W=128,B=192;
@@ -72,7 +79,24 @@ public final class RoomReplay {
         }
         return new GroundFlow.Frame(W,B,grey,basis,CROP,H,stamp(i),ZERO);
     }
-    record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern,double peakPx,int conflicts){}
+    static final class Sensors {
+        private final Random random=new Random(429);
+        private int sample=-22;
+        void sensors(int route,TrackingLoop loop,int ms){
+            for(;sample<=ms+87;sample+=11){
+                double t=sample*.001;
+                var a=RoomReplay.at(t-.008,route);
+                var b=RoomReplay.at(t,route);
+                var c=RoomReplay.at(t+.008,route);
+                double k=1/(.008*.008);
+                Vec2 accel=c.pos().plus(a.pos()).minus(b.pos().times(2)).times(k);
+                long time=RoomReplay.stamp(0)+sample*MS;
+                loop.fusion.motion.sample(time,accel.x()+.07*random.nextGaussian()+.027,accel.z()+.06*random.nextGaussian()-.031);
+                loop.vertical.sample(time,9.80665+(c.height()-2*b.height()+a.height())*k+.046*random.nextGaussian()+.015);
+            }
+        }
+    }
+    record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern,double peakPx,int conflicts,int corrections){}
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace)throws Exception{
         return run(rapid,grid,route,scene,trace,1,false);
     }
@@ -84,13 +108,24 @@ public final class RoomReplay {
     }
     static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
                      RoomAssist assist)throws Exception{
+        return run(rapid,grid,route,scene,trace,stride,early,assist,false);
+    }
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
+                     RoomAssist assist,boolean contact)throws Exception{
+        return run(rapid,grid,route,scene,trace,stride,early,assist,contact,assist!=null,assist!=null);
+    }
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace,int stride,boolean early,
+                     RoomAssist assist,boolean contact,boolean sensors,boolean bridge)throws Exception{
+        Sensors imu=sensors?new Sensors():null;
+        int gaps=0;
         int interval=stride==1?5:6;
         int delay=stride==1?2:stride;
-        var loop=new TrackingLoop();loop.reset(H);
+        var loop=new TrackingLoop(budgetClock());loop.reset(H);
+        if(grid&&contact)loop.contact.place(new Vec2(0,-D));
         var align=new DirectFloor();
         var error=new ArrayList<Double>();
         double peakPx=0;
-        int conflicts=0;
+        int conflicts=0,corrections=0;
         double worst=0,height=0,total=0,maxSize=0;
         int n=route==1||route==3?541:369,solved=0,quick=0,pattern=0;
         var p=new LivePoseFusion.Pose(ZERO,H);
@@ -103,7 +138,7 @@ public final class RoomReplay {
                 double t=i*.033;
                 long stamp=stamp(i),now=stamp+87*MS;
                 var c=at(t,route);
-                if(assist!=null)assist.sensors(route,loop,i*33);
+                if(imu!=null)imu.sensors(route,loop,i*33);
                 if(rapid&&directAt>0){loop.rapid.add(directAt,delta);directAt=-1;}
                 if(i%stride!=0){
                     if(rapid&&early){
@@ -122,9 +157,12 @@ public final class RoomReplay {
                     if(loop.accepted)solved++;
                     if(loop.rapidCheck!=null&&loop.rapidCheck.conflict()&&!loop.accepted)conflicts++;
                     if(loop.spacing!=null)pattern++;
+                    if(loop.contact.decision.equals("corrected"))corrections++;
                     if(grid)loop.pollScene(now);
                 }
-                var e=rapid?loop.rapid.estimate(stamp,true):null;
+                var e=!rapid?null:bridge?loop.rapid.display(stamp,loop.fusion.motion,loop.vertical):
+                    loop.rapid.estimate(stamp,true);
+                if(e!=null&&e.gap()!=null)gaps++;
                 if(e!=null)quick++;
                 p=loop.fusion.updateImage(ZERO,stamp,now,e);
                 if(assist!=null)assist.grade(loop,p,c,stamp,now);
@@ -163,30 +201,38 @@ public final class RoomReplay {
             }
         }finally{loop.worker.stop();if(grid)loop.scene.stop();}
         Collections.sort(error);
-        var result=new Stats(worst,Math.sqrt(total/error.size()),height,error.get(error.size()*95/100),maxSize,solved,quick,pattern,peakPx,conflicts);
-        System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d peakFoot %.0fpx conflicts %d%n",
-            route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern,peakPx,conflicts);
+        var result=new Stats(worst,Math.sqrt(total/error.size()),height,error.get(error.size()*95/100),maxSize,solved,quick,pattern,peakPx,conflicts,corrections);
+        System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d peakFoot %.0fpx conflicts %d contact %d imu %d%n",
+            route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern,peakPx,conflicts,corrections,gaps);
         return result;
     }
     public static void main(String[] args)throws Exception{
         int cases=args.length>0?Integer.parseInt(args[0]):0;
         int route=cases/10,scene=cases%10;
-        if(args.length>1&&args[1].equals("assist")){
+        boolean contact=java.util.Arrays.asList(args).contains("contact");
+        if(java.util.Arrays.asList(args).contains("load"))
+            System.setProperty("arpet.replay.stepMs","35");
+        if(java.util.Arrays.asList(args).contains("imu")){
+            for(boolean enabled:new boolean[]{false,true})
+                run(true,true,route,scene,false,1,false,null,contact,true,enabled);
+            return;
+        }
+        if(java.util.Arrays.asList(args).contains("assist")){
             try(var service=new RoomAssist()){
-                run(true,true,route,scene,false,1,false,service);
+                run(true,true,route,scene,false,1,false,service,contact);
                 service.report();
             }
             return;
         }
-        if(args.length>1&&args[1].equals("slow")){
-            run(true,true,route,scene,false,3,false);
-            run(true,true,route,scene,false,3,true);
+        if(java.util.Arrays.asList(args).contains("slow")){
+            run(true,true,route,scene,false,3,false,null,contact);
+            run(true,true,route,scene,false,3,true,null,contact);
             return;
         }
         if(args.length==1||args.length==0){
             run(false,false,route,scene,false);
             run(true,false,route,scene,false);
         }
-        run(true,true,route,scene,args.length>1);
+        run(true,true,route,scene,args.length>1&&!contact,1,false,null,contact);
     }
 }

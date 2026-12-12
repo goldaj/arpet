@@ -1,8 +1,6 @@
 package fr.arpet.app.lite;
-import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.Random;
 
 /** Local binary exchange with the VPS solver, over actual image solutions.
  * All paths share identical optical observations. The server sees integrated
@@ -20,10 +18,8 @@ final class RoomAssist implements AutoCloseable {
         Path(int delay){latency=delay;}
     }
     private final Path[] trials={new Path(-1),new Path(32),new Path(120),new Path(240),new Path(600)};
-    private final Random random=new Random(429);
     private final PoseWindow window=new PoseWindow();
     private final DelayedAssistTest.Solver server;
-    private int sample=-22;
     RoomAssist()throws Exception{
         server=new DelayedAssistTest.Solver();
         reset();
@@ -31,19 +27,6 @@ final class RoomAssist implements AutoCloseable {
     private void reset(){
         window.reset();
         for(Path trial:trials)trial.control.reset(window.epoch());
-    }
-    void sensors(int route,TrackingLoop loop,int ms){
-        for(;sample<=ms+87;sample+=11){
-            double t=sample*.001;
-            var a=RoomReplay.at(t-.008,route);
-            var b=RoomReplay.at(t,route);
-            var c=RoomReplay.at(t+.008,route);
-            double k=1/(.008*.008);
-            Vec2 accel=c.pos().plus(a.pos()).minus(b.pos().times(2)).times(k);
-            long time=RoomReplay.stamp(0)+sample*MS;
-            loop.fusion.motion.sample(time,accel.x()+.07*random.nextGaussian()+.027,accel.z()+.06*random.nextGaussian()-.031);
-            loop.vertical.sample(time,9.80665+(c.height()-2*b.height()+a.height())*k+.046*random.nextGaussian()+.015);
-        }
     }
     void observe(TrackingLoop loop,long exposure,long now)throws Exception{
         if(loop.revisited||loop.protectedReturn||exposure==RoomReplay.stamp(0))reset();

@@ -8,10 +8,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Predicate;
+import java.util.function.LongSupplier;
 
 /** One transient image pair in flight. A worker computes a proposal on a copy
  * of the accepted tracker. Only accept() may commit a reference and its pose. */
 final class VisualWorker {
+    private final LongSupplier clock;
+    VisualWorker(){this(System::nanoTime);}
+    VisualWorker(LongSupplier clock){this.clock=clock;}
     record Measurement(GroundFlow.Frame old,GroundFlow.Frame next,GroundFlow.Result result,
                        AnchorTrack.Observation anchor,long generation,AnchorTrack proposal,
                        long renewalId,AnchoredPose.Pose oldPose,LocalWindow.Match local,
@@ -65,8 +69,8 @@ final class VisualWorker {
         pending=executor.submit(()->{
             MatchTrace.start();
             try{
-                long start=System.nanoTime();
-                AnchorTrack.Observation observation=proposal.observe(frame,window,()->System.nanoTime()-start,guide);
+                long start=clock.getAsLong();
+                AnchorTrack.Observation observation=proposal.observe(frame,window,()->clock.getAsLong()-start,guide);
                 boolean valid=observation!=null&&observation.fit()!=null;
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
                 // Root and active references always precede the local window.
@@ -75,13 +79,13 @@ final class VisualWorker {
                 MatchTrace trace=MatchTrace.finish();
                 LocalMemory.Probe probe=null;
                 if(candidate!=null&&local!=null&&LocalWindow.strong(local.fit())
-                        &&System.nanoTime()-start<80_000_000L&&!Thread.currentThread().isInterrupted()){
+                        &&clock.getAsLong()-start<80_000_000L&&!Thread.currentThread().isInterrupted()){
                     MatchTrace.start();
                     var fit=LocalGroundAnchor.revisit(candidate.reference(),frame);
                     var extra=MatchTrace.finish();
                     probe=new LocalMemory.Probe(candidate,fit,extra);
                 }
-                long searched=System.nanoTime();
+                long searched=clock.getAsLong();
                 // Relative observations reuse existing rays and never launch a
                 // second image search. Preserve the actual ray endpoints in logs.
                 GroundFlow.Result flow=GroundFlow.Result.none(0);
@@ -94,7 +98,7 @@ final class VisualWorker {
                 var initial=local==null?oldPose:fromKey?local.key().pose():window.pose();
                 return new Measurement(previousImage,frame,flow,observation,token,proposal,
                     renewal,initial,local,
-                    searched-start,System.nanoTime()-searched,trace,probe);
+                    searched-start,clock.getAsLong()-searched,trace,probe);
             }finally{MatchTrace.clear();}
         });
     }
