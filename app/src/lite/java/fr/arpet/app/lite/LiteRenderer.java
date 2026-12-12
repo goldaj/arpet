@@ -36,6 +36,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final Consumer<SurfaceTexture> surfaceReady;
     private final Consumer<String> message;
     private final LiteWorld world=new LiteWorld(new Random());
+    final LiteInteraction interaction=new LiteInteraction(world,text->notifyUser(text,1900));
+    private PetTouch nextSpot;
     final LiveAssist assist=new LiveAssist();
     private final TrackingLoop tracking=new TrackingLoop();
     private final float[] view=new float[16],projection=new float[16],identity=new float[16],groundView=new float[16];
@@ -46,6 +48,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     volatile LiteDirectionView indicator;
     private LiteDirection.Bearing bearing, previousBearing;
     private boolean showGuides;
+    private long lastRapid=-1;
+    private int directSolved,directSkipped;
     private long guidesNs,lastRevisit=-1;
     private int revisits;
     private long lastLift=-1;
@@ -115,19 +119,19 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void diagnostics(boolean value){details=value;lastReport=0;}
     void cameraStreamRestarted(){
         SessionLog.event("lite.stream","next",stream+1,"worldPlaced",world.placed());
-        latest=previous=null;
+        latest=previous=null;lastRapid=-1;directSolved=directSkipped=0;
         stream++;lastLuma=lastDirectStamp=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
         if(preview!=null)preview.resetFrames();
-        assist.reset();world.encounter.reset();
+        assist.reset();interaction.clear();world.encounter.reset();
         tracking.restart("reprise du flux");
         event="flux repris";rechecking=world.placed();
         if(world.placed())notifyUser("Position conservée · vérifie le repère à la reprise",2300);
     }
     void resetSession(){
         SessionLog.event("lite.reset","next",sessionNumber+1);
-        world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
+        interaction.clear();world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
         lastRevisit=lastLift=-1;revisits=0;
         assist.reset();tracking.reset(heightMetres);displayed=null;latest=previous=null;
@@ -136,7 +140,23 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         event="nouvelle session";rechecking=false;
         notifyUser("Nouvelle session · vise une zone texturée du sol",1800);
     }
+    void command(LiteInteraction.Command command){
+        interaction.command(command,lastOwner,displayed,stream,tracking.room);
+        lastReport=0;
+    }
+    Runnable gesture(float x,float y,float endX,float endY,int width,int height,int slop,int minimum){
+        var touch=interaction.displayed();
+        var image=displayed;
+        return ()->{
+            if(interaction.touch(touch,stream,x,y,endX,endY,minimum))return;
+            if(width>0&&height>0&&Math.hypot(endX-x,endY-y)<=slop&&!world.movementEnabled()
+                    &&endX>=0&&endY>=0&&endX<=width&&endY<=height){
+                place(image,new FixedPlacement.Target(endX/width,endY/height));
+            }
+        };
+    }
     void recenter(){
+        interaction.clear();
         if(!world.movementEnabled())place(displayed,FixedPlacement.CENTRE);
         else{world.reset();lastOwner=null;rechecking=false;previousPet=null;lastFrame=0;event="replacer";maxPetStep=0;}
     }
@@ -150,7 +170,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void enableMovement(boolean value){
         SessionLog.event("lite.movement","enabled",value);
-        world.setMovementEnabled(value);fixedYaw=yaw();
+        interaction.clear();world.setMovementEnabled(value);fixedYaw=yaw();
         fixedAnchor=value?null:world.snapshot().position();
         fixedHeading=world.snapshot().heading();
         fixedCamera=displayed==null?null:displayed.camera();
@@ -228,6 +248,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         for(DirectWorker.Result r;(r=tracking.direct.poll())!=null;){
             var d=r.delta();
             tracking.rapid.add(r.time(),d);
+            if(d!=null)directSolved++;
+            directSkipped+=r.skipped();
             SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
                 "skipped",r.skipped(),"failed",r.failed(),"ageNs",now-r.time(),"usable",d!=null,
                 "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
@@ -304,10 +326,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 unused){
         long start=SystemClock.elapsedRealtimeNanos();
         SessionLog.beginFrame("lite",start);
-        bearing=null;
+        bearing=null;nextSpot=null;
         guidesNs=0;
         try{draw();}
         finally{
+            interaction.project(nextSpot);
             previousBearing=bearing;
             var cue=indicator;
             if(cue!=null)cue.update(bearing);
@@ -327,6 +350,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
                 "offscreen",bearing!=null,"behind",bearing!=null&&bearing.behind(),
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
+                "reaction",world.together.action(),"playing",world.together.playing(),"called",world.called(),
                 "visiting",world.encounter.watching(),"mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
                 "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
                 "mapExits",tracking.room.exits(),"mapExitSteps",tracking.room.exitSteps(),"mapExitWaits",tracking.room.exitWaits(),
@@ -421,6 +445,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(tracking.fusion.fresh(now))rechecking=false;
             var rapid=visualEnabled&&aligned?tracking.rapid.estimate(time,true):null;
             var localCamera=tracking.fusion.updateImage(pose.owner(),time,now,rapid);
+            if(rapid!=null)lastRapid=now;
             if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
@@ -494,8 +519,15 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;
             if(previousPet!=null)maxPetStep=Math.max(maxPetStep,previousPet.distance(s.position()));
             previousPet=s.position();
-            PetPose body=PetPose.from(s);
-            if(s.visible())drawCompanion(s,body,owner);
+            PetPose body=world.together.react(PetPose.from(s));
+            if(s.visible()){
+                drawCompanion(s,body,lens);
+                nextSpot=PetTouch.project(time,stream,width,height,view,projection,s.position(),
+                    creature.lastCentreY(),body,world.together);
+                if(nextSpot!=null&&nextSpot.playing())SessionLog.event("lite.game","target",nextSpot.target(),
+                    "caught",nextSpot.caught(),"x",nextSpot.starX(),"y",nextSpot.starY(),
+                    "radius",nextSpot.starRadius(),"ready",nextSpot.ready());
+            }
             drawGuides(s,owner,hit,now,visualEnabled);
             if(lastReport==0||now-lastReport>=300*MS){
                 lastReport=now;
@@ -587,17 +619,33 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         String state=switch(s.state()){
             case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
         };
-        if(!world.movementEnabled())state="Fixe · touche le sol";
+        if(world.together.playing())state="Étoiles · "+world.together.caught()+" sur 3";
+        else if(world.together.action()==fr.arpet.core.Together.Action.NAP)state="Sieste";
+        else if(world.called())state="En chemin";
+        else if(!world.movementEnabled())state="Fixe · touche le sol";
         else if(world.encounter.watching()&&!world.blocked())state="Attentif";
         else if(s.proximityHidden())state="Retrait · chevauchement";
         else if(world.blocked())state="Attend · passage incertain";
         if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());
+        boolean quick=lastRapid>0&&now-lastRapid<180*MS&&visualEnabled;
         String vision=!visualEnabled?"capteurs seuls":readFailures>=3?"lecture GL · réactive Vision":
-            !aligned?"pose estimée":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
+            !aligned?"pose estimée":quick?"suivi rapide":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
             "repères faibles · vise un sol détaillé";
         String banner=now<noticeUntil?notice+"\n":visualEnabled&&lastRevisit>=0&&now-lastRevisit<1600*MS?
             "Vue retrouvée · correction progressive\n":rechecking?"Reprise · vérifie la position\n":"";
         double planar=s.position().distance(camera.horizontal());
+        if(!details&&!showGuides){
+            if(!banner.isEmpty()){status(banner.trim());return;}
+            if(bearing!=null||world.together.playing()||world.called()){
+                status(state);return;
+            }
+            String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":quick?"Suivi rapide":
+                tracking.fusion.fresh(now)?"Suivi actif":"Vise un sol détaillé";
+            String range=String.format(Locale.FRANCE,"%.2f m",Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5));
+            String network=visualEnabled?assist.status(now):"Local";
+            status(shortVision+"   ·   "+range+"   ·   "+network);
+            return;
+        }
         String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
             Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
         line+=guideReport();
@@ -618,7 +666,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 optics.realtime()?"horloge commune":"horloge estimée",tracking.fusion.ageMillis(now),
                 tracking.cause(),tracking.stats.report());
         }
-        if(details&&visualEnabled&&!assist.report(now).isEmpty())line+="\n"+assist.report(now);
+        if(details&&visualEnabled){
+            line+="\nSuivi rapide · "+directSolved+" paires · "+directSkipped+" ignorées";
+            if(!assist.report(now).isEmpty())line+="\n"+assist.report(now);
+        }
         status(banner+line);
     }
 }

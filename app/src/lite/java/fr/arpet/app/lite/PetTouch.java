@@ -1,0 +1,49 @@
+package fr.arpet.app.lite;
+import fr.arpet.core.PetPose;
+import fr.arpet.core.PetTuning;
+import fr.arpet.core.Together;
+import fr.arpet.core.Vec2;
+
+/** The projected interaction belongs to a displayed scene, just like a
+ * placement. All coordinates are local to the camera view in pixels. */
+record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
+                Together.Action mood,float phase,int caught,int target,boolean playing,
+                boolean ready,float starX,float starY,float starRadius) {
+    static PetTouch project(long time,int stream,int width,int height,float[] view,float[] projection,
+                            Vec2 pet,float centreY,PetPose body,Together together){
+        if(pet==null||width<=0||height<=0)return null;
+        double x=pet.x(),z=pet.z();
+        double depth=-(view[2]*x+view[6]*centreY+view[10]*z+view[14]);
+        if(!(depth>.04))return null;
+        double u=(view[0]*x+view[4]*centreY+view[8]*z+view[12])/depth;
+        double v=(view[1]*x+view[5]*centreY+view[9]*z+view[13])/depth;
+        float cx=(float)(.5*width*(1+u*projection[0])),cy=(float)(.5*height*(1-v*projection[5]));
+        double r=PetTuning.DIAMETER*.5;
+        float rx=(float)(width*.5*projection[0]*r*body.horizontalScale()/depth);
+        float ry=(float)(height*.5*projection[5]*r*body.verticalScale()/depth);
+        if(cx+rx<0||cx-rx>width||cy+ry<0||cy-ry>height)return null;
+        // The glints are game hints, tethered to the companion. Stay reachable
+        // at a screen edge and as the user approaches the 48 cm sphere.
+        double t=together.age();
+        float radius=Math.min(.061f*width,.046f*height);
+        int n=together.caught();
+        double side=n==0?-.92:n==1?1.03:-.16;
+        double up=n==0?-.69:n==1?-.30:-1.19;
+        float px=(float)(cx+side*rx+radius*.42*Math.sin(t*2.7));
+        float py=(float)(cy+up*ry+radius*.55*Math.cos(t*2.1));
+        px=Math.max(1.45f*radius,Math.min(width-1.45f*radius,px));
+        py=Math.max(height*.255f,Math.min(height*.71f,py));
+        return new PetTouch(time,stream,cx,cy,rx,ry,together.action(),(float)together.phase(),
+            n,together.target(),together.playing(),together.ready(),px,py,radius);
+    }
+    boolean hitPet(float x,float y,float minimum){
+        double u=(x-cx)/Math.max(minimum,rx*1.08),v=(y-cy)/Math.max(minimum,ry*1.09);
+        return u*u+v*v<=1;
+    }
+    boolean hitStar(float x,float y,float minimum){
+        return ready&&Math.hypot(x-starX,y-starY)<=Math.max(minimum,starRadius*1.38);
+    }
+    boolean current(long now,int stream){
+        return this.stream==stream&&time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
+    }
+}

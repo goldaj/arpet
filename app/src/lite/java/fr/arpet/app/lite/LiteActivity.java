@@ -2,6 +2,8 @@ package fr.arpet.app.lite;
 
 import android.Manifest;
 import fr.arpet.app.SessionLog;
+import fr.arpet.app.SceneSettings;
+import fr.arpet.app.Ui;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -19,10 +21,8 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.util.Locale;
 
 /** Lite camera experience. UI commands are serialized on the GL thread. */
 public final class LiteActivity extends Activity {
@@ -33,7 +33,9 @@ public final class LiteActivity extends Activity {
     private StepPoseSource poseSource;
     private LiteCamera camera;
     private SurfaceTexture texture;
-    private TextView status,heightLabel,title;
+    private TextView status,title;
+    private LitePanel panel;
+    private SceneSettings prefs;
     private final Runnable clock=new Runnable(){
         @Override public void run(){
             if(!showGuides||!foreground||destroyed)return;
@@ -45,7 +47,7 @@ public final class LiteActivity extends Activity {
     };
     private TraceMode guideMode=TraceMode.ALL;
     private boolean foreground,destroyed,permissionAsked,orientationAvailable,stepPermissionAsked;
-    private boolean movementAllowed=true,sessionCreated,details,expanded,showGuides;
+    private boolean sessionCreated,details,showGuides;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final CameraRecovery recovery=new CameraRecovery();
     private final Runnable reopen=()->{if(foreground&&!destroyed&&hasCamera())startCamera();};
@@ -84,31 +86,32 @@ public final class LiteActivity extends Activity {
         surface.setPreserveEGLContextOnPause(true);
         renderer=new LiteRenderer(poseSource,camera.exposures,camera.luma,t->runOnUiThread(()->textureReady(t)),
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
-        renderer.assist.enable(LiveAssist.enabled(this));
+        prefs=new SceneSettings(this);
+        poseSource.stride(prefs.stride());
+        renderer.assist.enable(prefs.assisted());
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        CompanionEffects effects=new CompanionEffects(this);
+        root.addView(effects,new FrameLayout.LayoutParams(-1,-1));
         plan=new LiteMapView(this);
         int diameter=Math.min(dp(132),getResources().getDisplayMetrics().widthPixels/3);
         var mapLayout=new FrameLayout.LayoutParams(diameter,diameter,Gravity.START|Gravity.CENTER_VERTICAL);
         mapLayout.setMarginStart(dp(10));root.addView(plan,mapLayout);
-        surface.setContentDescription("Vue caméra. En mode fixe, toucher le sol pour placer le compagnon.");
+        surface.setContentDescription("Caméra. Touche le compagnon pour le caresser ou le sol pour le placer en Fixe.");
         surface.setOnTouchListener((v,event)->{
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
                 touchStartX=event.getX();touchStartY=event.getY();return true;
             }
             if(event.getActionMasked()==MotionEvent.ACTION_UP){
                 v.performClick();
-                if(!movementAllowed&&Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)<=dp(18)
-                    &&v.getWidth()>0&&v.getHeight()>0){
-                    double x=event.getX()/v.getWidth(),y=event.getY()/v.getHeight();
-                    surface.queueEvent(renderer.placement(x,y));
-                }
+                surface.queueEvent(renderer.gesture(touchStartX,touchStartY,event.getX(),event.getY(),
+                    v.getWidth(),v.getHeight(),dp(18),dp(26)));
                 return true;
             }
             return true;
         });
         top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(dp(12),dp(8),dp(12),dp(8));top.setBackgroundColor(0xB020252B);top.setClickable(true);
+        top.setPadding(dp(9),dp(3),dp(5),dp(8));top.setBackground(Ui.round(this,Ui.GLASS,22));top.setClickable(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
         title=label("Lite",14);title.setSingleLine(true);title.setGravity(Gravity.CENTER_VERTICAL);
         title.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -123,7 +126,7 @@ public final class LiteActivity extends Activity {
         Button menu=headerAction(header,"Menu");
         fr.arpet.app.ScreenRecording.attach(this, header);
         menu.setOnClickListener(v->finish());
-        LinearLayout filters=new LinearLayout(this);
+        LinearLayout filters=Ui.row(this);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(filters);
         TraceMode[] modes=TraceMode.values();
@@ -135,7 +138,7 @@ public final class LiteActivity extends Activity {
         for(int i=0;i<layers.length;i++){
             TraceMode choice=modes[i];
             var button=layers[i];
-            button.getLayoutParams().height=dp(40);
+            button.getLayoutParams().height=dp(44);
             button.setOnClickListener(v->{
                 guideMode=choice;
                 plan.update(null);
@@ -183,6 +186,7 @@ public final class LiteActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29)
             messages.setVerticalScrollbarThumbDrawable(new android.graphics.drawable.ColorDrawable(0xFF80D6C1));
         status=label("Initialisation…",13);status.setIncludeFontPadding(false);messages.addView(status);
+        messages.setPadding(dp(5),dp(1),dp(8),dp(2));
         top.addView(messages,new LinearLayout.LayoutParams(-1,-2));
         status.setOnClickListener(v->{
             if(!foreground)return;
@@ -191,101 +195,51 @@ public final class LiteActivity extends Activity {
             if(last<0||SystemClock.elapsedRealtimeNanos()-last>1_500_000_000L||!camera.running()||status.getText().toString().startsWith("Aperçu interrompu"))
                 restartCamera(true);
         });
-        root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(10),dp(4),dp(10),dp(5));bottom.setBackgroundColor(0xB020252B);bottom.setClickable(true);
-        heightLabel=label("Hauteur initiale · 1,25 m · modifier efface la carte",12);bottom.addView(heightLabel);
-        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(controls);
-        SeekBar height=new SeekBar(this);height.setMax(24);height.setProgress(12);
-        controls.addView(height,new LinearLayout.LayoutParams(0,dp(44),1));
-        height.setContentDescription("Hauteur initiale de l’objectif au-dessus du sol. Modifier ce réglage efface les vues mémorisées.");
-        height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            private boolean dragging;
-            @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
-                if(user&&!dragging){double adjusted=.65+.05*progress;surface.queueEvent(()->renderer.cameraHeight(adjusted));}
-                double metres=.65+.05*progress;heightLabel.setText(String.format(Locale.FRANCE,"Hauteur initiale · %.2f m · modifier efface la carte",metres));
-            }
-            @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
-            @Override public void onStopTrackingTouch(SeekBar s){dragging=false;double metres=.65+.05*s.getProgress();surface.queueEvent(()->renderer.cameraHeight(metres));}
-        });
-        Button reset=new Button(this);reset.setText("Replacer");reset.setAllCaps(false);
-        controls.addView(reset,new LinearLayout.LayoutParams(-2,dp(46)));
-        reset.setOnClickListener(v->{
-            if(!foreground)return;
-            if(!hasCamera()){askCamera();return;}
-            if(!orientationAvailable)orientationAvailable=poseSource.start();
-            surface.queueEvent(renderer::recenter);
-            if(!camera.running()&&!recovery.restarting())restartCamera(true);
-        });
-        TextView strideLabel=label("Ton pas estimé : 0,70 m",13);bottom.addView(strideLabel);
-        LinearLayout motionControls=new LinearLayout(this);motionControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(motionControls);
-        SeekBar stride=new SeekBar(this);stride.setMax(14);stride.setProgress(7);
-        stride.setContentDescription("Longueur du pas en mètres");
-        motionControls.addView(stride,new LinearLayout.LayoutParams(0,dp(42),1));
-        stride.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar s,int progress,boolean user){
-                double metres=.35+.05*progress;
-                strideLabel.setText(String.format(Locale.FRANCE,"Longueur du pas estimée : %.2f m",metres));
-                poseSource.stride(metres);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s){}
-            @Override public void onStopTrackingTouch(SeekBar s){}
-        });
-        Button steps=new Button(this);steps.setText("Capteur pas");steps.setAllCaps(false);
-        motionControls.addView(steps,new LinearLayout.LayoutParams(-2,dp(44)));
-        steps.setOnClickListener(v->{
-            if(!poseSource.hardwareAvailable())show("Capteur de pas absent : accéléromètre utilisé.");
-            else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Détecteur de pas activé si disponible.");}
-            else if(stepPermissionAsked&&!shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)){
-                openSettings();
-            }
-            else{stepPermissionAsked=true;requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);}
-        });
-        heightLabel.setVisibility(View.GONE);height.setVisibility(View.GONE);
-        motionControls.setVisibility(View.GONE);strideLabel.setVisibility(View.GONE);
-        Button settings=new Button(this);settings.setText("Réglages");settings.setAllCaps(false);
-        controls.addView(settings,new LinearLayout.LayoutParams(0,dp(46),1));
-        settings.setOnClickListener(v->{
-            expanded=!expanded;int visibility=expanded?View.VISIBLE:View.GONE;
-            settings.setText(expanded?"Réduire":"Réglages");
-            height.setVisibility(visibility);heightLabel.setVisibility(visibility);
-            motionControls.setVisibility(visibility);strideLabel.setVisibility(visibility);
-        });
-        LinearLayout testControls=new LinearLayout(this);
-        testControls.setGravity(Gravity.CENTER_VERTICAL);bottom.addView(testControls);
-        android.widget.Switch visualToggle=new android.widget.Switch(this);
-        visualToggle.setText("Vision");visualToggle.setContentDescription("Correction visuelle de la position et estimation des obstacles");
-        visualToggle.setTextColor(Color.WHITE);visualToggle.setChecked(true);
-        testControls.addView(visualToggle,new LinearLayout.LayoutParams(0,dp(44),1));
-        visualToggle.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.enableVisual(checked)));
-        Button movement=new Button(this);movement.setText("Mode : libre");movement.setAllCaps(false);
-        testControls.addView(movement,new LinearLayout.LayoutParams(0,dp(44),1));
-        movement.setOnClickListener(v->{
-            movementAllowed=!movementAllowed;
-            movement.setText(movementAllowed?"Mode : libre":"Mode : fixe");
-            boolean enabled=movementAllowed;
-            surface.queueEvent(()->renderer.enableMovement(enabled));
-        });
-        root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        var topFrame=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        topFrame.setMargins(dp(10),dp(8),dp(10),0);root.addView(top,topFrame);
+        panel=new LitePanel(bottom,renderer,poseSource,surface::queueEvent,this::recenter,this::steps,effects);
+        var bottomFrame=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        bottomFrame.setMargins(dp(10),0,dp(10),dp(9));root.addView(bottom,bottomFrame);
         var indicator=new LiteDirectionView(top,bottom,plan);
         root.addView(indicator,1,new FrameLayout.LayoutParams(-1,-1));
         renderer.indicator=indicator;
         setContentView(root);root.requestApplyInsets();
     }
+    private void recenter(){
+        if(!foreground)return;
+        if(!hasCamera()){askCamera();return;}
+        if(!orientationAvailable)orientationAvailable=poseSource.start();
+        surface.queueEvent(renderer::recenter);
+        if(!camera.running()&&!recovery.restarting())restartCamera(true);
+    }
+    private void steps(){
+        if(!poseSource.hardwareAvailable())show("Pas estimés par l’accéléromètre");
+        else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Capteur de pas autorisé");}
+        else if(stepPermissionAsked&&!shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)){
+            openSettings();
+        }else if(Build.VERSION.SDK_INT>=29){
+            stepPermissionAsked=true;
+            requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);
+        }
+    }
+    @Override public void onBackPressed(){
+        if(panel!=null&&panel.expanded()){panel.expand(false);return;}
+        if(showGuides||details){
+            showGuides=details=false;
+            surface.queueEvent(()->{renderer.guides(false,guideMode);renderer.diagnostics(false);});
+        }
+        super.onBackPressed();
+    }
     private void selectLayer(Button[] buttons,TextView key){
         for(int i=0;i<buttons.length;i++){
             boolean active=i==guideMode.ordinal();
             buttons[i].setSelected(active);
-            buttons[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(active?0xFF80D6C1:0xFF414B54));
-            buttons[i].setTextColor(active?0xFF102826:Color.WHITE);
+            Ui.tint(buttons[i],active?Ui.INK:Ui.LIGHT,active?Ui.GREEN:0x10000000,14);
         }
         key.setText(android.text.Html.fromHtml(guideMode.legend(),android.text.Html.FROM_HTML_MODE_COMPACT));
     }
     private Button headerAction(LinearLayout row,String name){
-        Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextSize(13);
-        b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(2),dp(4),dp(2),dp(4));
-        b.setSingleLine(true);b.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
+        return Ui.chip(row,name,48,13);
     }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
@@ -335,7 +289,7 @@ public final class LiteActivity extends Activity {
         recovery.opened(SystemClock.elapsedRealtimeNanos());
         surface.queueEvent(renderer::cameraStreamRestarted);
         renderer.active(true);
-        if(!orientationAvailable)show("Aucun capteur d'orientation compatible ; aperçu seulement.");
+        if(!orientationAvailable)show("Orientation indisponible · aperçu caméra uniquement.");
         camera.start(texture,new LiteCamera.Listener(){
             @Override public void optics(LiteGeometry.Optics optics){renderer.optics(optics);}
             @Override public void error(String message){renderer.cameraError(message);recovery.failed(SystemClock.elapsedRealtimeNanos());show(message+" · touche le statut pour relancer");}
@@ -346,10 +300,19 @@ public final class LiteActivity extends Activity {
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
         renderer.active(hasCamera());surface.onResume();
-        if(!sessionCreated){sessionCreated=true;surface.queueEvent(renderer::resetSession);}
+        if(!sessionCreated){
+            sessionCreated=true;
+            double initial=prefs.height();
+            boolean walk=prefs.free();
+            surface.queueEvent(()->{
+                renderer.cameraHeight(initial);
+                renderer.enableMovement(walk);
+                renderer.resetSession();
+            });
+        }
         if(hasCamera()){startCamera();maybeAskSteps();}
         else if(!permissionAsked)askCamera();
-        else show("Autorise la caméra via Replacer pour tester.");
+        else show("Autorise la caméra avec Replacer.");
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);

@@ -3,6 +3,7 @@ package fr.arpet.app.lite;
 import fr.arpet.core.Ground;
 import fr.arpet.core.PetController;
 import fr.arpet.core.Vec2;
+import fr.arpet.core.Together;
 import java.util.Random;
 
 /** Flat synthetic floor plus optional transient obstacle evidence. */
@@ -11,9 +12,16 @@ final class LiteWorld {
     private final PetController pet;
     LiteWorld(Random random){pet=new PetController(random);}
     final CloseEncounter encounter=new CloseEncounter();
-    void reset(){pet.reset();encounter.reset();}
-    void suspend(){pet.suspend();encounter.reset();}
-    void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);encounter.reset();}
+    final Together together=new Together();
+    void reset(){pet.reset();encounter.reset();together.clear();}
+    void suspend(){pet.suspend();encounter.reset();together.clear();}
+    boolean call(Vec2 owner,Vec2 aim,Ground ground){
+        if(!pet.call(owner,aim,ground))return false;
+        together.greet();return true;
+    }
+    boolean called(){return pet.called();}
+    void attend(){pet.attend();}
+    void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);encounter.reset();together.clear();}
     boolean placeFixed(Vec2 point,Vec2 owner,Ground ground){return pet.placeFixed(point,owner,ground);}
     boolean movementEnabled(){return pet.movementEnabled();}
     boolean blocked(){return pet.blocked();}
@@ -23,6 +31,7 @@ final class LiteWorld {
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready,Ground ground){
         if(!ready||owner==null||ground==null){pet.suspend();return pet.snapshot();}
         if(!pet.hasPosition()&&!pet.spawnAt(owner,centreHit,ground))return pet.snapshot();
-        return pet.tick(dt,owner,ground,encounter.watching());
+        together.tick(dt);
+        return pet.tick(dt,owner,ground,encounter.watching()||together.attentive());
     }
 }

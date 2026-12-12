@@ -1,0 +1,123 @@
+package fr.arpet.app.lite;
+import android.content.Context;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import fr.arpet.app.BondStore;
+import fr.arpet.app.SceneSettings;
+import fr.arpet.app.Symbol;
+import fr.arpet.app.Ui;
+import fr.arpet.core.Bond;
+import java.util.function.Consumer;
+import static fr.arpet.app.lite.LiteInteraction.Command;
+
+/** Only the everyday scene controls stay on screen. Settings expand inside
+ * the activity so the video and the camera never lose foreground focus. */
+final class LitePanel implements LiteInteraction.Listener {
+    private final Context context;
+    private final LinearLayout toolbar,actions;
+    private final ScrollView controls;
+    private final SceneSettings prefs;
+    private final LiteRenderer renderer;
+    private final Consumer<Runnable> gl;
+    private final Button fixed,free,settings,play,modeAction,dance;
+    private boolean playing,resting;
+    private volatile boolean unlocked;
+    LitePanel(LinearLayout bottom,LiteRenderer renderer,StepPoseSource sensor,Consumer<Runnable> gl,
+              Runnable recenter,Runnable steps,CompanionEffects layer){
+        context=bottom.getContext();
+        prefs=new SceneSettings(context);
+        this.gl=gl;this.renderer=renderer;
+        unlocked=BondStore.load(context).dance();
+        renderer.interaction.attach(layer,this,unlocked);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setBackground(Ui.round(context,Ui.GLASS,24));
+        bottom.setClickable(true);
+        Ui.pad(bottom,8,6);
+        toolbar=Ui.row(context);bottom.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout modes=Ui.row(context);modes.setBackground(Ui.round(context,0x33FFFFFF,18));
+        Ui.share(toolbar,modes,46,2);
+        fixed=Ui.chip(modes,"Fixe",46,14);free=Ui.chip(modes,"Libre",46,14);
+        fixed.setOnClickListener(v->movement(false));free.setOnClickListener(v->movement(true));
+        Button place=Ui.chip(toolbar,"Replacer",46,13);
+        place.setOnClickListener(v->recenter.run());
+        settings=Ui.chip(toolbar,"Réglages",46,13);
+        settings.setOnClickListener(v->expand(!expanded()));
+        actions=Ui.row(context);bottom.addView(actions);
+        action("Câlin",Symbol.Shape.HEART,Command.CUDDLE);
+        play=action("Jouer",Symbol.Shape.STAR,Command.GAME);
+        modeAction=action("Sieste",Symbol.Shape.MOON,Command.NAP);
+        dance=action("Danse",Symbol.Shape.DANCE,Command.DANCE);
+        update();
+        controls=new ScrollView(context){
+            @Override protected void onMeasure(int w,int h){
+                int max=getResources().getDisplayMetrics().heightPixels*39/100;
+                super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(h),max),MeasureSpec.AT_MOST));
+            }
+        };
+        controls.setVisibility(View.GONE);
+        controls.setVerticalScrollBarEnabled(true);controls.setScrollbarFadingEnabled(false);
+        bottom.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout panel=Ui.column(context);controls.addView(panel);Ui.pad(panel,10,10);
+        prefs.distance(panel,true,false,value->gl.accept(()->renderer.cameraHeight(value)));
+        panel.addView(Ui.label(context,"Mesure la distance entre le sol et l’objectif au départ. Modifier la hauteur reconstruit la carte.",13,0xFFE0EAE5));
+        Ui.gap(panel,15);
+        prefs.distance(panel,false,false,sensor::stride);
+        SceneSettings.toggle(panel,"Suivi visuel",true,false,enabled->gl.accept(()->renderer.enableVisual(enabled)));
+        if(SceneSettings.remote()){
+            prefs.assistControl(panel,false,enabled->gl.accept(()->renderer.assist.enable(enabled)));
+            panel.addView(Ui.label(context,"Via Tailscale, mesures de mouvement uniquement. Le suivi local continue hors ligne.",12,0xFFD8E8DE));
+        }
+        Ui.gap(panel,10);
+        Button step=Ui.button(context,"Vérifier le capteur de pas",Ui.LIGHT,0x24FFFFFF,14);
+        panel.addView(step,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
+        step.setOnClickListener(v->steps.run());
+        Ui.gap(panel,10);
+        panel.addView(Ui.label(context,"En Fixe, touche le sol pour le déplacer. En Libre, il explore et peut venir vers toi. Une caresse sur son pelage fonctionne dans les deux modes.",13,Ui.LIGHT));
+        Ui.gap(panel,6);
+    }
+    boolean expanded(){return controls.getVisibility()==View.VISIBLE;}
+    void expand(boolean open){
+        controls.setVisibility(open?View.VISIBLE:View.GONE);
+        actions.setVisibility(open?View.GONE:View.VISIBLE);
+        settings.setText(open?"Fermer":"Réglages");
+        if(open)controls.scrollTo(0,0);
+    }
+    private void movement(boolean enabled){
+        if(prefs.free()==enabled)return;
+        prefs.free(enabled);playing=resting=false;update();
+        gl.accept(()->renderer.enableMovement(enabled));
+    }
+    private Button action(String name,Symbol.Shape shape,Command command){
+        var b=Ui.chip(actions,name,56,13);
+        Symbol.add(b,shape,21,Ui.GREEN,true);
+        b.setOnClickListener(v->gl.accept(()->renderer.command(command)));return b;
+    }
+    private void update(){
+        boolean walk=prefs.free();
+        Ui.tint(fixed,walk?Ui.LIGHT:Ui.INK,walk?0:Ui.GREEN,18);
+        Ui.tint(free,walk?Ui.INK:Ui.LIGHT,walk?Ui.GREEN:0,18);
+        fixed.setSelected(!walk);free.setSelected(walk);
+        play.setText(playing?"Arrêter":"Jouer");
+        Symbol.add(play,Symbol.Shape.STAR,21,Ui.AMBER,true);
+        modeAction.setText(walk?"Viens":resting?"Réveil":"Sieste");
+        Symbol.add(modeAction,walk?Symbol.Shape.CALL:Symbol.Shape.MOON,21,Ui.GREEN,true);
+        modeAction.setOnClickListener(v->gl.accept(()->renderer.command(walk?Command.CALL:Command.NAP)));
+        dance.setText(unlocked?"Danse":"Danse · 10");
+        dance.setContentDescription(unlocked?"Danser":"Danse à débloquer à 10 points");
+        Symbol.add(dance,Symbol.Shape.DANCE,21,unlocked?Ui.GREEN:0xFFBDCBC6,true);
+    }
+    @Override public void reward(Bond.Reward award){
+        // Keep the award even when the owner leaves the activity immediately.
+        var app=context.getApplicationContext();
+        var profile=BondStore.add(app,award);
+        if(profile.dance()&&!unlocked){
+            renderer.interaction.unlock();
+            toolbar.post(()->{unlocked=true;update();});
+        }
+    }
+    @Override public void mode(boolean play,boolean rest){
+        toolbar.post(()->{playing=play;resting=rest;update();});
+    }
+}

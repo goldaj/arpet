@@ -1,18 +1,12 @@
 package fr.arpet.app.lite;
 
-import android.content.Context;
+import fr.arpet.app.SceneSettings;
 import fr.arpet.app.BuildConfig;
 import fr.arpet.app.SessionLog;
 
 /** Network I/O is owned by PoseLink. Window and adjustment run on GL. */
 final class LiveAssist {
     private static final long MS=1_000_000L;
-    static boolean configured(){
-        return !BuildConfig.POSE_ADDRESS.isEmpty()&&!BuildConfig.POSE_CERTIFICATE.isEmpty();
-    }
-    static boolean enabled(Context context){
-        return configured()&&context.getSharedPreferences("scene",0).getBoolean("assist",true);
-    }
     private final PoseWindow window=new PoseWindow();
     private final PoseAdjustment adjustment=new PoseAdjustment();
     private volatile PoseLink link;
@@ -23,7 +17,7 @@ final class LiveAssist {
     private int errors;
     private long latency;
     synchronized void enable(boolean value){
-        wanted=value&&configured();sync();
+        wanted=value&&SceneSettings.remote();sync();
     }
     synchronized void active(boolean value){active=value;sync();}
     private void sync(){

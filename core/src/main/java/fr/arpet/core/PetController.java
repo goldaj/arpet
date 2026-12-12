@@ -31,6 +31,7 @@ public final class PetController {
     private Vec2 ownerVelocity = ZERO, retreatDirection = new Vec2(0, 1);
     private double blockedRetry, motionMemory, travelTime;
     private int bypassSide;
+    private boolean called;
     private boolean movementEnabled = true, blocked, proximityHidden, waitingOnMap;
     private State state = State.IDLE;
     private double heading, age, remaining;
@@ -40,6 +41,7 @@ public final class PetController {
 
     public void reset() {
         position = destination = previousOwner = detour = null;
+        called = false;
         blockedRetry = motionMemory = travelTime = 0;
         blocked = proximityHidden = waitingOnMap = false;
         retreatDirection = new Vec2(0, 1);
@@ -52,6 +54,7 @@ public final class PetController {
     }
 
     public void suspend() {
+        if (called) idle();
         visible = proximityHidden = false;
         previousOwner = null;
         ownerVelocity = ZERO;
@@ -96,6 +99,35 @@ public final class PetController {
     }
 
     public boolean movementEnabled() { return movementEnabled; }
+    /** Return by walking towards an admissible point in the owner's view.
+     * No ability to cross a wall, change a fixed anchor or move the owner. */
+    public boolean call(Vec2 owner, Vec2 aim, Ground ground) {
+        if (!movementEnabled || position == null || owner == null || aim == null || ground == null
+                || !ground.canOccupy(position)) return false;
+        Vec2 direction = aim.minus(owner);
+        if (direction.length() < .05) direction = position.minus(owner);
+        if (direction.length() < .05) return false;
+        double angle = Math.atan2(direction.x(), direction.z());
+        for (double offset : new double[]{0, .24, -.24, .45, -.45, .68, -.68}) {
+            Vec2 point = owner.plus(Vec2.polar(angle + offset, 1.08));
+            if (!validRoute(point, owner, ground)) continue;
+            idle();
+            if (point.distance(position) < .055 || position.distance(owner) < 1.08) return true;
+            destination = point;
+            state = State.WANDER;
+            called = true;
+            return true;
+        }
+        return false;
+    }
+
+    /** Interrupt the invitation before playing. Whenever the owner steps
+     * through the position the usual personal-space logic retains priority. */
+    public void attend() {
+        if (movementEnabled && position != null) idle();
+    }
+
+    public boolean called() { return called; }
     public boolean blocked() { return blocked; }
     public boolean hasPosition() { return position != null; }
     public Vec2 position() { return position; }
@@ -151,7 +183,7 @@ public final class PetController {
             if (movementEnabled) {
                 updateOwner(dt, owner);
                 double clearance = position.distance(owner);
-                if (visiting && clearance >= .58 && clearance < PetTuning.CATCH_AT && ground.canOccupy(position)) {
+                if (visiting && !called && clearance >= .58 && clearance < PetTuning.CATCH_AT && ground.canOccupy(position)) {
                     if (state == State.CATCH_UP || state == State.WANDER || blocked) idle();
                     remaining = Math.max(remaining, 1.4);
                 } else navigate(dt, owner, ground);
@@ -207,6 +239,7 @@ public final class PetController {
         if (retreating && distance >= PetTuning.RELEASE_AT && (!ownerApproaching || distance >= PetTuning.RELEASE_AT + .12)) idle();
         if (distance >= PetTuning.CATCH_AT || (ownerLeaving && distance >= PetTuning.ANTICIPATE_FOLLOW) || retreating) {
             if (state != State.CATCH_UP) {
+                called = false;
                 state = State.CATCH_UP;
                 destination = detour = null;
                 blockedRetry = 0;
@@ -296,6 +329,7 @@ public final class PetController {
     }
 
     private void idle() {
+        called = false;
         state = State.IDLE;
         destination = detour = null;
         deepRest = retreating = blocked = waitingOnMap = false;
