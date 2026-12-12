@@ -196,8 +196,11 @@ public final class DashboardActivity extends Activity {
         nickname.setText(pet.name());
         nickname.setContentDescription(pet.name()+" · renommer");
         level.setText(pet.label());
-        history.setText(pet.cuddles()+" câlin"+(pet.cuddles()>1?"s":"")+"   ·   "+pet.games()+" partie"+(pet.games()>1?"s":""));
-        score.setText(pet.points()+(pet.next()>0?" / "+pet.next():"")+" pts");
+        var resources=getResources();
+        String cuddles=resources.getQuantityString(R.plurals.cuddles,pet.cuddles(),pet.cuddles());
+        String games=resources.getQuantityString(R.plurals.games,pet.games(),pet.games());
+        history.setText(getString(R.string.counters,cuddles,games));
+        score.setText(pet.next()>0?getString(R.string.score,pet.points(),pet.next()):getString(R.string.score_max,pet.points()));
         ((LinearLayout.LayoutParams)earned.getLayoutParams()).weight=(float)pet.progress();
         ((LinearLayout.LayoutParams)remaining.getLayoutParams()).weight=1-(float)pet.progress();
         earned.requestLayout();
@@ -278,13 +281,13 @@ public final class DashboardActivity extends Activity {
                     "Compatible · service ARCore installé":"Compatible · installation ou mise à jour si nécessaire");
                 arButton.setEnabled(true);
             }else if(a.isTransient()&&checks++<20){
-                arStatus.setText("Vérification de la compatibilité…");
+                arStatus.setText(R.string.ar_check);
                 pendingCheck=()->check(token);
                 arStatus.postDelayed(pendingCheck,300);
             }else if(a==ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE){
-                arStatus.setText("ARCore indisponible sur cet appareil. Toucher pour revérifier.");
-            }else arStatus.setText("Compatibilité à confirmer. Toucher pour revérifier.");
-        }catch(RuntimeException|LinkageError e){arStatus.setText("ARCore indisponible. Lite et Simulation restent disponibles.");}
+                arStatus.setText(R.string.ar_no_device);
+            }else arStatus.setText(R.string.ar_unknown);
+        }catch(RuntimeException|LinkageError e){arStatus.setText(R.string.ar_unavailable);}
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;launching=false;

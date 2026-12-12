@@ -1,6 +1,8 @@
 package fr.arpet.app.lite;
 
 import android.Manifest;
+import fr.arpet.app.R;
+import fr.arpet.app.SceneSurface;
 import fr.arpet.app.SessionLog;
 import fr.arpet.app.SceneSettings;
 import fr.arpet.app.Ui;
@@ -45,7 +47,7 @@ public final class LiteActivity extends Activity {
             if(!showGuides||!foreground||destroyed)return;
             long tenths=SessionLog.elapsedMs()/100;
             if(guideMode.map)plan.update(renderer.plan);
-            title.setText((tenths/10)+"."+tenths%10+" s");
+            title.setText(getString(R.string.elapsed,tenths/10,tenths%10));
             ui.postDelayed(this,100);
         }
     };
@@ -87,7 +89,26 @@ public final class LiteActivity extends Activity {
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
         });
         poseSource=new StepPoseSource(this);camera=new LiteCamera(this);
-        surface=new GLSurfaceView(this);
+        CompanionEffects effects=new CompanionEffects(this);
+        surface=new SceneSurface(this,event->{
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN -> {
+                    touchStartX=event.getX();touchStartY=event.getY();pressed=effects.drawn();
+                }
+                case MotionEvent.ACTION_UP -> {
+                    surface.queueEvent(renderer.gesture(pressed,touchStartX,touchStartY,event.getX(),event.getY(),
+                        surface.getWidth(),surface.getHeight(),dp(18),dp(26)));
+                    pressed=null;
+                }
+                case MotionEvent.ACTION_CANCEL -> pressed=null;
+            }
+        },()->{
+            var star=effects.drawn();
+            if(star!=null&&star.playing()){
+                if(star.ready())surface.queueEvent(renderer.gesture(star,star.starX(),star.starY(),star.starX(),star.starY(),
+                    surface.getWidth(),surface.getHeight(),dp(18),dp(26)));
+            }else surface.queueEvent(()->renderer.command(LiteInteraction.Command.CUDDLE));
+        });
         surface.setEGLContextClientVersion(2);surface.setEGLConfigChooser(8,8,8,8,16,0);
         surface.setPreserveEGLContextOnPause(true);
         renderer=new LiteRenderer(poseSource,camera.exposures,camera.luma,t->runOnUiThread(()->textureReady(t)),
@@ -97,25 +118,12 @@ public final class LiteActivity extends Activity {
         renderer.assist.enable(prefs.assisted());
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
-        CompanionEffects effects=new CompanionEffects(this);
         plan=new LiteMapView(this);
         int diameter=Math.min(dp(132),getResources().getDisplayMetrics().widthPixels/3);
         var mapLayout=new FrameLayout.LayoutParams(diameter,diameter,Gravity.START|Gravity.CENTER_VERTICAL);
         mapLayout.setMarginStart(dp(10));root.addView(plan,mapLayout);
         root.addView(effects,new FrameLayout.LayoutParams(-1,-1));
-        surface.setContentDescription("Caméra. Touche le compagnon pour le caresser ou le sol pour le placer en Fixe.");
-        surface.setOnTouchListener((v,event)->{
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-                touchStartX=event.getX();touchStartY=event.getY();pressed=effects.drawn();return true;
-            }
-            if(event.getActionMasked()==MotionEvent.ACTION_UP){
-                v.performClick();
-                surface.queueEvent(renderer.gesture(pressed,touchStartX,touchStartY,event.getX(),event.getY(),
-                    v.getWidth(),v.getHeight(),dp(18),dp(26)));
-                return true;
-            }
-            return true;
-        });
+        surface.setContentDescription("Compagnon. Activer pour le caresser ou attraper une étoile pendant le jeu.");
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(9),dp(3),dp(5),dp(8));top.setBackground(Ui.round(this,Ui.GLASS,22));top.setClickable(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
@@ -162,7 +170,7 @@ public final class LiteActivity extends Activity {
             plan.setVisibility(enabled&&guideMode.map?View.VISIBLE:View.GONE);
             renderer.indicator.invalidate();
             ui.removeCallbacks(clock);
-            if(enabled)clock.run();else title.setText("Lite");
+            if(enabled)clock.run();else title.setText(R.string.mode_lite);
             traces.setText(enabled?"Masquer":"Tracés");
             updateLegend();
             status.requestLayout();
@@ -225,7 +233,7 @@ public final class LiteActivity extends Activity {
         else if(poseSource.hardwareAllowed()){poseSource.refreshStepSensor();show("Capteur de pas autorisé");}
         else if(stepPermissionAsked&&!shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)){
             openSettings();
-        }else if(Build.VERSION.SDK_INT>=29){
+        }else{
             stepPermissionAsked=true;
             requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},STEP_REQUEST);
         }

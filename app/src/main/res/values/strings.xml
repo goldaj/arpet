@@ -2,4 +2,27 @@
     <string name="app_name">AR Pet</string>
     <string name="video_auto">Copier automatiquement les prochaines vidéos et leurs journaux</string>
     <string name="pose_checking">Vérification du calcul distant…</string>
+    <string name="menu">Menu</string>
+    <string name="guides">Tracés</string>
+    <string name="guides_on">Tracés ✓</string>
+    <string name="mode_lite">Lite</string>
+    <string name="walk">Marcher</string>
+    <string name="floor_lost">Perdre sol</string>
+    <string name="wide_view">Vue large</string>
+    <string name="elapsed">%1$d,%2$d s</string>
+    <string name="score">%1$d / %2$d pts</string>
+    <string name="score_max">%1$d pts</string>
+    <string name="counters">%1$s\u2002 · \u2002%2$s</string>
+    <plurals name="cuddles">
+        <item quantity="one">%d câlin</item>
+        <item quantity="other">%d câlins</item>
+    </plurals>
+    <plurals name="games">
+        <item quantity="one">%d partie</item>
+        <item quantity="other">%d parties</item>
+    </plurals>
+    <string name="ar_check">Vérification de la compatibilité…</string>
+    <string name="ar_no_device">ARCore indisponible sur cet appareil. Toucher pour revérifier.</string>
+    <string name="ar_unknown">Compatibilité à confirmer. Toucher pour revérifier.</string>
+    <string name="ar_unavailable">ARCore indisponible. Lite et Simulation restent disponibles.</string>
 </resources>

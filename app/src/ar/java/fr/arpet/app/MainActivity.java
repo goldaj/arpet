@@ -63,11 +63,11 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         params.topMargin = (int)(42*getResources().getDisplayMetrics().density);
         root.addView(status,params);
-        android.widget.Button menu=new android.widget.Button(this);menu.setText("Menu");menu.setAllCaps(false);
+        android.widget.Button menu=new android.widget.Button(this);menu.setText(R.string.menu);menu.setAllCaps(false);
         FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START);
         root.addView(menu,menuParams);menu.setOnClickListener(v->finish());
         android.widget.ToggleButton traces=new android.widget.ToggleButton(this);
-        traces.setTextOff("Tracés");traces.setTextOn("Tracés ✓");traces.setText("Tracés");
+        traces.setTextOff(getString(R.string.guides));traces.setTextOn(getString(R.string.guides_on));traces.setText(R.string.guides);
         traces.setAllCaps(false);traces.setTextSize(13);
         traces.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.guides(checked)));
         root.addView(traces,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));

@@ -1,6 +1,8 @@
 package fr.arpet.app.simulation;
 
 import android.Manifest;
+import fr.arpet.app.R;
+import fr.arpet.app.SceneSurface;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -51,30 +53,30 @@ public final class SimulationActivity extends Activity {
         TextView title=label("AR Pet · simulation",16);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.ToggleButton traces=new android.widget.ToggleButton(this);
-        traces.setTextOff("Tracés");traces.setTextOn("Tracés ✓");traces.setText("Tracés");
+        traces.setTextOff(getString(R.string.guides));traces.setTextOn(getString(R.string.guides_on));traces.setText(R.string.guides);
         traces.setAllCaps(false);traces.setTextSize(13);traces.setMinWidth(dp(68));header.addView(traces);
         traces.setOnCheckedChangeListener((button,checked)->surface.queueEvent(()->renderer.guides(checked)));
-        Button menu=new Button(this);menu.setText("Menu");menu.setAllCaps(false);menu.setMinWidth(dp(52));header.addView(menu);
+        Button menu=new Button(this);menu.setText(R.string.menu);menu.setAllCaps(false);menu.setMinWidth(dp(52));header.addView(menu);
         fr.arpet.app.ScreenRecording.attach(this, header);
         menu.setOnClickListener(v->finish());
         TextView hint=label("Test sans ARCore · glissez sur la scène pour tourner",12);
         hint.setPadding(dp(12),0,dp(12),dp(5));root.addView(hint);
         metrics=label("Initialisation…",14);metrics.setPadding(dp(12),dp(3),dp(12),dp(5));root.addView(metrics);
         location=new ForegroundLocation(this);
-        surface=new GLSurfaceView(this);surface.setEGLContextClientVersion(2);
+        surface=new SceneSurface(this,event->{
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN)lastX=event.getX();
+            if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
+                float dx=event.getX()-lastX;lastX=event.getX();
+                surface.queueEvent(()->renderer.orbit(dx));
+            }
+        },()->surface.queueEvent(()->renderer.orbit(22)));
+        surface.setContentDescription("Scène simulée. Activer pour tourner autour du compagnon.");
+        surface.setEGLContextClientVersion(2);
         surface.setEGLConfigChooser(8,8,8,8,16,0);surface.setPreserveEGLContextOnPause(true);
         renderer=new SimulationRenderer(s->runOnUiThread(()->{
             if(foreground){metrics.setText(s);refreshGps();}
         }));
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-        surface.setOnTouchListener((v,event)->{
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){lastX=event.getX();return true;}
-            if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
-                float dx=event.getX()-lastX;lastX=event.getX();surface.queueEvent(()->renderer.orbit(dx));return true;
-            }
-            if(event.getActionMasked()==MotionEvent.ACTION_UP){v.performClick();return true;}
-            return true;
-        });
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout row1=row(root);
         walkButton=button(row1,"Marcher");walkButton.setOnClickListener(v->{
@@ -91,7 +93,7 @@ public final class SimulationActivity extends Activity {
             controls(true);
         });
         button(row2,"Réinitialiser").setOnClickListener(v->{
-            walking=false;floor=true;overview=false;walkButton.setText("Marcher");floorButton.setText("Perdre sol");viewButton.setText("Vue large");
+            walking=false;floor=true;overview=false;walkButton.setText(R.string.walk);floorButton.setText(R.string.floor_lost);viewButton.setText(R.string.wide_view);
             controls(true);animations.setSelection(0);zoom.setProgress(20);surface.queueEvent(renderer::reset);
         });
         button(row2,"Localisation").setOnClickListener(v->askGps());
