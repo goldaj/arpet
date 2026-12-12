@@ -16,11 +16,18 @@ final class ForegroundMotion {
     private Vec2 velocity;
     private double rise,plane;
     private int seen,votes;
+    private final BearingWindow bearingWindow=new BearingWindow();
     private final RangeFit range=new RangeFit();
     private boolean correcting;
     long blindNs=-1;
     boolean direction;
     boolean driftLimited;
+    double layerGain,layerMismatch;
+    boolean layerRefined;
+    long layerAt=-1;
+    boolean closeAligned;
+    BearingWindow.Fit turnFit;
+    double directionGain,turnGain;
     private long conflict=-1,observed=-1,voteTime=-1,scaled=-1;
     private double quietTime,gravity,slow,stable;
     private static final Vec2 ZERO=new Vec2(0,0);
@@ -34,9 +41,13 @@ final class ForegroundMotion {
     double calibratedSeconds(){return quietTime;}
 
     private void clearVelocity(){
-        range.reset();velocity=null;observed=conflict=good=layer=voteTime=scaled=-1;votes=seen=0;plane=rise=slow=stable=0;correcting=false;
+        bearingWindow.reset();range.reset();velocity=null;observed=conflict=good=layer=voteTime=scaled=-1;votes=seen=0;plane=rise=slow=stable=0;correcting=false;
     }
-    void reset(){blindNs=-1;direction=driftLimited=false;clearVelocity();reference=last=-1;key=null;gravity=quietTime=0;drift=ZERO;}
+    private void clearLayer(){
+        closeAligned=false;layerAt=-1;layerRefined=false;layerGain=0;layerMismatch=Double.NaN;
+        turnFit=null;directionGain=turnGain=0;
+    }
+    void reset(){clearLayer();blindNs=-1;direction=driftLimited=false;clearVelocity();reference=last=-1;key=null;gravity=quietTime=0;drift=ZERO;}
 
     private static Vec2 orient(Vec2 v,double angle){
         if(angle==0)return v;
@@ -106,7 +117,10 @@ final class ForegroundMotion {
     /** GL thread, one call per completed exposure. Null means use the
      * original optical result (which may itself be absent). */
     Step filter(DirectFloor.Delta d,long at,HorizontalMotion motion,VerticalMotion vertical,double h,double yaw){
-        driftLimited=direction=false;blindNs=-1;
+        return filter(d,at,motion,vertical,h,yaw,null);
+    }
+    Step filter(DirectFloor.Delta d,long at,HorizontalMotion motion,VerticalMotion vertical,double h,double yaw,DirectFloor.Close close){
+        clearLayer();driftLimited=direction=false;blindNs=-1;
         if(at<=last)return null;
         long from=last;last=at;
         double dt=(at-from)*1e-9;
@@ -137,6 +151,9 @@ final class ForegroundMotion {
             Vec2 bias=orient(offset,yaw);
             impulse=impulse.minus(bias.times(dt));distance=distance.minus(bias.times(dt*dt*.5));
         }
+        var orientation=d!=null&&d.time()==at&&d.from()==from?d.bearing():null;
+        if(orientation!=null&&!orientation.usable())orientation=null;
+        bearingWindow.add(from,at,orientation,impulse,up.dv(),distance,up.distance());
         var fitted=range.add(use?d:null,impulse,up.dv(),distance,up.distance());
         // A succession of plausible raised planes cannot renew the
         // original reference indefinitely. No forecast across a gap in
@@ -152,7 +169,17 @@ final class ForegroundMotion {
             double a=v.length(),b=o.length();
             direction=a>.14*dt&&b*h>a*.95&&b*.09<a&&v.x()*o.x()+v.z()*o.z()>.932*a*b;
         }
-        if(use||direction)observed=at;
+        // A rejected optical scale may still support an already measured
+        // change of direction. Compare all three components, including
+        // during a lift. Only reset the time since the last visible motion.
+        if(d==null&&close!=null&&velocity!=null&&correcting&&seen>=4&&close.from()==from&&close.time()==at){
+            Vec2 m=velocity.times(dt).plus(distance);
+            double dh=rise*dt+up.distance();
+            double a=Math.hypot(m.length(),dh),b=Math.hypot(close.motion().length(),close.rise());
+            double dot=m.x()*close.motion().x()+m.z()*close.motion().z()+dh*close.rise();
+            closeAligned=a>.19*dt&&a>.041*b&&a<.58*h*b&&dot>.963*a*b;
+        }
+        if(use||direction||closeAligned)observed=at;
         blindNs=observed<=0?-1:at-observed;
         boolean recentScale=scaled>good&&at-scaled<=1580*MS;
         long age=at-good;
@@ -200,8 +227,10 @@ final class ForegroundMotion {
                 clearance=surface.depth();
                 double k=.08*Math.min(1,votes*.13);
                 velocity=velocity.plus(surface.horizontal().times(k/dt));
-                rise+=surface.up()*k*.72/dt;
-                move=move.plus(surface.horizontal().times(k*2));dy+=surface.up()*k;
+                double residual=surface.up()/(dt*.105);
+                double confidence=1/(1+residual*residual);
+                rise+=surface.up()*k*.72*confidence/dt;
+                move=move.plus(surface.horizontal().times(k*2));dy+=surface.up()*k*confidence;
                 source="plane";
             }else source="inertia";
             if(fitted!=null&&fitted.correlation()>.935&&fitted.span()>420*MS&&fitted.rms()<.078){
@@ -217,6 +246,57 @@ final class ForegroundMotion {
                     // consistent metric depth can renew it briefly.
                     if(surface!=null&&votes>=8&&fitted.span()>570*MS&&fitted.correlation()>.95&&
                             Math.abs(fitted.depth()-clearance)<.155&&diff<.12)scaled=at;
+                }
+            }
+        }
+        // The global fit may be a foreground surface. A second peak
+        // alone cannot set scale. Require simultaneous inertial support.
+        // Its cells can also recover a rise less biased by vertical edges.
+        if(correcting&&use&&d.layer()!=null&&d.layer().support()>3.5&&speed>.24&&d.correlation()>.89&&d.error()<.84){
+            var depth=d.layer();
+            boolean refine=depth.motion()!=null&&depth.support()>5;
+            double unit=h*depth.factor();
+            Vec2 m=d.motion().times(unit);
+            if(refine)m=m.times(.45).plus(depth.motion().times(.55*h));
+            double dh=refine?depth.rise()*h:(d.ratio()-1)*unit;
+            var diff=m.minus(move);
+            double lift=dh-dy;
+            double error=Math.hypot(diff.length(),lift)/dt;
+            layerMismatch=error;
+            if(error<Math.min(.16+.11*speed,mismatch*.67)){
+                double residual=lift/(dt*.105);
+                double confidence=refine?1:1/(1+residual*residual);
+                double gain=.27*Math.min(1,depth.support()/8);
+                layerAt=at;layerGain=gain;layerRefined=refine;
+                velocity=velocity.plus(diff.times(gain/dt));rise+=lift*gain*(refine?.58:.08)*confidence/dt;
+                move=move.plus(diff.times(gain*1.25));dy+=lift*gain*(refine?.83:.16)*confidence;
+            }
+        }
+        // During a conflict, the epipolar fit can correct direction
+        // independently of the shape or depth of the nearest surface.
+        // Reduce its weight if a second plane already supplied a vector.
+        if(correcting&&speed>.23&&orientation!=null){
+            double length=Math.hypot(move.length(),dy);
+            var offsetMove=orientation.axis().times(length).minus(move);
+            double offsetLift=orientation.up()*length-dy;
+            double change=Math.hypot(offsetMove.length(),offsetLift)/dt;
+            if(change<.06+.26*speed){
+                directionGain=(layerRefined?.085:.32)*Math.min(1,orientation.count()/32.);
+                velocity=velocity.plus(offsetMove.times(directionGain/dt));rise+=offsetLift*directionGain/dt;
+                move=move.plus(offsetMove.times(directionGain));dy+=offsetLift*directionGain;
+            }
+            // Only a series spanning a turn can constrain the speed.
+            var fit=bearingWindow.fit(velocity,rise);
+            turnFit=fit;
+            if(fit!=null){
+                Vec2 shift=fit.velocity().minus(velocity);double dr=fit.rise()-rise;
+                double diff=Math.hypot(shift.length(),dr);
+                if(diff<.12+.15*speed){
+                    double gain=(layerRefined?.025:.092)*Math.min(1,fit.rank()/.035)
+                                *Math.min(1,.035/Math.max(.001,fit.error()));
+                    turnGain=gain;
+                    velocity=velocity.plus(shift.times(gain));rise+=dr*gain;
+                    move=move.plus(shift.times(gain*dt));dy+=dr*gain*dt;
                 }
             }
         }

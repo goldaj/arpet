@@ -38,6 +38,12 @@ public final class RoomReplay {
     // Independent sensor profile. Select with --alt on the furniture replay.
     // Avoid tuning only for one sign of the offsets, phase or sensor delay.
     static Camera at(double t,int route){return at(t,route,false);}
+    // Additional handheld trial. This perturbs the camera path, the
+    // orientation measurement time and the duration of the exposure.
+    // Optional optical fits may run at half rate on a busy phone.
+    // Inject only scheduling, with the original captured frames intact.
+    static final boolean HALF=Boolean.getBoolean("arpet.replay.half");
+    static final boolean HAND=Boolean.getBoolean("arpet.handheld");
     static Camera at(double t,int route,boolean shake){
         double bend=smooth((t-1.6)/1.52)-smooth((t-4.2)/1.58);
         double h=H-.73*bend;
@@ -60,13 +66,22 @@ public final class RoomReplay {
             h+=amplitude*.014*Math.sin(t*10.1);
             angle+=.004*amplitude*Math.sin(t*9.4);
         }
+        if(shake&&HAND){
+            double f=smooth((t-.8)/.83)-smooth((t-14.9)/1.44);
+            p=p.plus(new Vec2(.015*Math.sin(t*6.92),.024*Math.sin(t*4.77)).times(f));
+            h+=.026*Math.cos(t*6.42)*f;
+            angle+=.10*Math.sin(t*2.9)*f;
+            return new Camera(p,h,angle+.057*Math.cos(t*1.29),
+                Math.atan2(h-.158,r)+.098*Math.sin(t*2.42)+.029*Math.sin(5.5*t)*f,
+                .104*Math.sin(1.95*t)+.021*Math.sin(8.1*t)*f);
+        }
         return new Camera(p,h,angle+.045*Math.sin(t*1.52),Math.atan2(h-.105,r)+.054*Math.sin(t*1.86),.074*Math.sin(1.71*t));
     }
     static long stamp(int i){return (3000L+33L*i)*MS;}
     static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene){
         return image(i,c,yawFix,scene,null);
     }
-    private static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene,RoomOcclusion box){
+    static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene,RoomOcclusion box){
         double t=i*.033;
         var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
         var basis=MotionFixture.orientation(c.yaw()-.0011*t-yawFix,c.tilt()+.0017*Math.cos(t*2.7),c.roll());
@@ -99,6 +114,21 @@ public final class RoomReplay {
             grey[y*W+x]=(byte)Math.round(shade+(noise.nextDouble()-.5)*5);
         }
         return new GroundFlow.Frame(W,B,grey,basis,CROP,H,stamp(i),ZERO);
+    }
+    static GroundFlow.Frame exposure(int i,Camera c,double yawFix,int scene,RoomOcclusion box,int route){
+        var mid=image(i,c,yawFix,scene,box);
+        if(!HAND||box==null||!box.sensors)return mid;
+        double t=i*.033;
+        var first=image(i,at(t-.010,route,true),yawFix,scene,box);
+        var last=image(i,at(t+.010,route,true),yawFix,scene,box);
+        byte[] l=mid.grey(),a=first.grey(),b=last.grey();
+        for(int p=0;p<l.length;p++)l[p]=(byte)(((a[p]&255)+(l[p]&255)+(b[p]&255)+1)/3);
+        // Exercise both signs of orientation timing error.
+        var sensed=at(t+(box.alt?.004:-.006),route,true);
+        var basis=MotionFixture.orientation(sensed.yaw()-.0011*t-yawFix,
+            sensed.tilt()+.0017*Math.cos(t*2.7),sensed.roll());
+        LiteGeometry.viewFromBasis(basis,ZERO,H,basis);
+        return new GroundFlow.Frame(W,B,l,basis,CROP,H,stamp(i),ZERO);
     }
     static final class Sensors {
         private final Random random;
@@ -188,18 +218,20 @@ public final class RoomReplay {
                 var c=at(t,route,shake);
                 if(imu!=null)imu.sensors(route,loop,i*33);
                 if(rapid&&directAt>0){
-                    if(box!=null&&box.guard)box.count(loop.directResult(directAt,delta));
+                    if(box!=null&&box.guard)box.count(loop.directResult(directAt,delta,align.close()));
                     else loop.rapid.add(directAt,delta);
                     directAt=-1;
                 }
                 if(i%stride!=0){
                     if(rapid&&early){
-                        delta=align.track(image(i,c,loop.floor.yaw(),scene,box));directAt=stamp;
+                        delta=align.track(exposure(i,c,loop.floor.yaw(),scene,box,route));directAt=stamp;
                     }
                     continue;
                 }
                 if(i%interval==delay){
-                    long deadline=System.nanoTime()+3_000*MS;
+                    // Wall-clock watchdog only. The simulated sensor and
+                    // worker budgets remain deterministic on a busy host.
+                    long deadline=System.nanoTime()+10_000*MS;
                     while(grid&&loop.scene.peek(stamp(i-delay))==null&&System.nanoTime()<deadline)Thread.sleep(1);
                     while(loop.poll(now)==null){
                         if(System.nanoTime()>deadline)throw new AssertionError("Mesure manquante "+i);
@@ -219,14 +251,17 @@ public final class RoomReplay {
                 if(e!=null)quick++;
                 p=loop.fusion.updateImage(ZERO,stamp,now,e);
                 if(assist!=null)assist.grade(loop,p,c,stamp,now);
-                var frame=image(i,c,loop.floor.yaw(),scene,box);
+                var frame=exposure(i,c,loop.floor.yaw(),scene,box,route);
                 if(i==0){
                     var reference=GroundFlow.ground(frame,64,96);
                     var centre=reference==null?null:GroundFlow.project(frame,reference);
                     if(centre==null||Math.hypot(centre.x()-64,centre.y()-96)>.001)
                         throw new AssertionError("Projection de la caméra de test");
                 }
-                if(rapid){delta=align.track(frame);directAt=stamp;}
+                if(rapid){
+                    align.allowLayers=!HALF||(i&1)==0;
+                    delta=align.track(frame);directAt=stamp;
+                }
                 if(i%interval==0)loop.offer(frame,p);
                 double dh=p.height()-c.height();
                 double dx=p.horizontal().distance(c.pos());

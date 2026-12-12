@@ -89,6 +89,43 @@ class SessionVersionTest(unittest.TestCase):
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 
+    def test_motion_direction_and_bridge(self):
+        text = self.report(self.first+member(
+            event(2, "lite.direction", {"costNs": 450000, "supported": True, "patches": 23, "residual": .016,
+                                        "directionGain": .25, "turnSamples": 17, "turnSpanNs": 616000000,
+                                        "turnRank": .03, "turnResidualMps": .012, "turnGain": .056}),
+            event(3, "lite.direction", {"costNs": 0, "closeAligned": True, "closeMotion": [.112, .02]}),
+            event(4, "lite.direction", {"costNs": 310000, "supported": False, "directionGain": 0}),
+            event(5, "lite.direction", {"supported": False, "turnGain": 0, "axis": "PRIVATE_LABEL"}),
+            event(6, "lite.rapid", {"parallaxExtension": True}),
+            event(7, "session.end", {})))
+        self.assertNotIn("PRIVATE_LABEL", text)
+        for label in ("recherches de direction 3D ×2", "directions proches concordantes ×1",
+                      "directions 3D mesurées ×1", "directions 3D utilisées ×1",
+                      "vitesses estimées en virage ×1", "corrections de vitesse en virage ×1",
+                      "images prolongées par parallaxe ×1", "Coût de la direction (ms)"):
+            self.assertIn(label, text)
+
+    def test_motion_layers(self):
+        text = self.report(self.first+member(
+            event(2, "lite.direct", {"usable": True, "profileNs": 340000, "layerFactor": .65,
+                                       "mainSupport": 15, "layerSupport": 8, "layerCells": "PRIVATE_LABEL",
+                                       "layerDelta": [.012, -.01], "layerRise": .02}),
+            event(3, "lite.foregroundMotion", {"layerUsed": True, "layerGain": .27, "layerRefined": True,
+                                              "layerMismatchMps": .032}),
+            event(4, "lite.analysis", {"raisedRejected": True}),
+            event(5, "lite.direct", {"profileDeferred": True, "profileNs": 0, "layerFactor": None}),
+            event(6, "lite.direct", {"usable": True, "profileNs": 350000, "layerFactor": None}),
+            event(7, "lite.foregroundMotion", {"layerUsed": False, "layerMismatchMps": None}),
+            event(8, "session.end", {})))
+        self.assertNotIn("PRIVATE_LABEL", text)
+        for label in ("recherches de parallaxe ×2", "recherches de parallaxe différées ×1",
+                      "paires à deux vitesses ×1", "mouvements secondaires affinés ×1",
+                      "corrections à deux vitesses ×1", "corrections avec direction affinée ×1",
+                      "raccords écartés sur une surface proche probable ×1",
+                      "Vitesse relative de la zone lente", "Coût de la parallaxe (ms)"):
+            self.assertIn(label, text)
+
     def test_foreground_and_wide_recovery(self):
         text = self.report(self.first+member(
             event(2, "lite.contact", {"decision": "recovered", "searched": True, "broad": True,
@@ -189,6 +226,15 @@ class SessionVersionTest(unittest.TestCase):
         self.assertIn("motifs utilisés ×1", text)
         self.assertIn("Ajustement vertical sol", text)
         self.assertNotIn("Ajustement XZ sol", text)
+
+    def test_floor_rescales_recent_motion(self):
+        pattern = {"floorHeightM": 1.03, "floorDeltaM": .058, "floorShiftM": [.017, .066]}
+        text = self.report(self.first+member(
+            event(2, "lite.analysis", {**pattern, "floorUse": "trajectory"}),
+            event(3, "session.end", {})))
+        for label in ("motifs utilisés ×1", "trajets raccourcis par la mesure des joints ×1",
+                      "Ajustement vertical sol", "Ajustement XZ sol"):
+            self.assertIn(label, text)
 
     def test_remote_residual(self):
         text = self.report(self.first+member(

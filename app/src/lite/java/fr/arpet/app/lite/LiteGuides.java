@@ -75,6 +75,25 @@ final class LiteGuides {
                 g.world("floor.z",0x745CCFFF,vp,x+d,0,z-1,x+d,0,z+1);
             }
         }
+        // Source grid, not a reconstruction of the current floor. Age from
+        // the earlier exposure of the pair and never keep through a gap.
+        if(vision&&tracking.layerFrom>0&&now>=tracking.layerFrom&&now-tracking.layerFrom<=225_000_000L){
+            String name=tracking.layerUsed?"parallax.used":"parallax.candidate";
+            int color=tracking.layerUsed?0xFFFF9E64:0x96FFD3AB;
+            for(long cells=tracking.layerCells;cells!=0;cells&=cells-1){
+                int bit=Long.numberOfTrailingZeros(cells);
+                float x=((bit&7)+.5f)/8,y=1-((bit>>3)+.5f)/8;
+                g.line(name,color,x-.012f,y,x+.012f,y);
+            }
+        }
+        // Measured residual flows after removing rotation. Segment
+        // endpoints are already in top-left screen coordinates.
+        if(vision&&tracking.motionLines!=null&&tracking.motionAt>0&&now>=tracking.motionAt&&
+                now-tracking.motionAt<=175_000_000L){
+            var lines=tracking.motionLines;
+            for(int i=0;i<lines.length;i+=4)
+                g.line("parallax.flow",0xDEB8FFB6,lines[i],lines[i+1],lines[i+2],lines[i+3]);
+        }
         var paper=tracking.paper;
         if(vision&&paper.enabled()&&!paper.locked()){
             g.line("paper.aim",CYAN,.47f,.5f,.53f,.5f);

@@ -339,26 +339,55 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     private void logForegroundMotion(ForegroundMotion.Step step){
         var fit=step.scale();
+        var motion=tracking.rapid.foreground;
         SessionLog.event("lite.foregroundMotion","captureNs",step.time(),"fromNs",step.from(),
             "source",step.source(),"ageNs",step.age(),"deltaPerHeight",step.motion(),"heightRatio",step.ratio(),
             "mismatchMps",Double.isFinite(step.mismatch())?step.mismatch():null,"thresholdMps",step.threshold(),
+            "layerGain",motion.layerGain,"layerUsed",motion.layerGain>0,"layerRefined",motion.layerRefined,
+            "layerMismatchMps",Double.isFinite(motion.layerMismatch)?motion.layerMismatch:null,
             "layerVotes",step.votes(),"clearanceM",Double.isFinite(step.clearance())?step.clearance():null,
             "gravityMps2",step.gravity(),"scaleUsed",step.usedScale(),"scaleM",fit==null?null:fit.depth(),
             "velocityMps",fit==null?null:fit.velocity(),"riseMps",fit==null?null:fit.rise(),
             "spanNs",fit==null?null:fit.span(),"correlation",fit==null?null:fit.correlation(),
             "residualMps",fit==null?null:fit.rms());
     }
+    private void logDirection(DirectWorker.Result r,ForegroundMotion motion){
+        var close=r.close();
+        var axis=r.delta()==null?null:r.delta().bearing();
+        if(close==null&&r.directionNs()==0)return;
+        var turn=motion.turnFit;
+        SessionLog.event("lite.direction","captureNs",r.time(),"costNs",r.directionNs(),
+            "referenceNs",close==null?r.delta().from():close.from(),
+            "closeAligned",motion.closeAligned,"closeMotion",close==null?null:close.motion(),
+            "closeRise",close==null?null:close.rise(),"closeSamples",close==null?null:close.count(),
+            "closeCorrelation",close==null?null:close.quality(),"closeSpread",close==null?null:close.spread(),
+            "axis",axis==null?null:axis.axis(),"up",axis==null?null:axis.up(),
+            "patches",axis==null?null:axis.count(),"spread",axis==null?null:axis.strength(),
+            "residual",axis==null?null:axis.rms(),"supported",axis!=null&&axis.usable(),
+            "directionGain",motion.directionGain,"turnGain",motion.turnGain,
+            "turnVelocityMps",turn==null?null:turn.velocity(),"turnRiseMps",turn==null?null:turn.rise(),
+            "turnResidualMps",turn==null?null:turn.error(),"turnRank",turn==null?null:turn.rank(),
+            "turnSamples",turn==null?null:turn.count(),"turnSpanNs",turn==null?null:turn.span());
+    }
     private void pollDirect(long now,long through){
         for(DirectWorker.Result r;(r=tracking.direct.poll(through))!=null;){
             var d=r.delta();
-            var adjustment=tracking.directResult(r.time(),d);
+            var layer=d==null?null:d.layer();
+            var adjustment=tracking.directResult(r.time(),d,r.close());
             if(adjustment!=null)logForegroundMotion(adjustment);
             tracking.rest.optical(d);
             var nearby=tracking.rapid.foreground;
+            logDirection(r,nearby);
             if(d!=null)directSolved++;
             directSkipped+=r.skipped();
             SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
                 "skipped",r.skipped(),"failed",r.failed(),"early",r.early(),"ageNs",now-r.time(),"usable",d!=null,
+                "profileNs",r.profileNs(),"profileDeferred",r.deferred(),
+                "mainSupport",layer==null?null:layer.main(),"layerSupport",layer==null?null:layer.support(),
+                "layerFactor",layer==null||layer.support()<=0?null:layer.factor(),
+                "layerCells",layer==null||layer.cells()==0?null:Long.toHexString(layer.cells()),
+                "layerDelta",layer==null?null:layer.motion(),
+                "layerRise",layer==null||layer.motion()==null?null:layer.rise(),
                 "biasMps2",nearby.horizontalBias(),"quietSeconds",nearby.calibratedSeconds(),
                 "blindNs",nearby.blindNs<0?null:nearby.blindNs,"driftLimited",nearby.driftLimited,"directionOnly",nearby.direction,
                 "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
@@ -582,7 +611,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "ageNs",time-rapid.end(),"historyNs",gap.history(),"samples",gap.samples(),
                 "advanceM",gap.displacement(),"riseM",gap.rise(),"quality",rapid.quality());
             if(distinct&&rapidFrame)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
-                "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),"filtered",rapid.filtered(),
+                "parallaxExtension",rapid.extended(time),"endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),"filtered",rapid.filtered(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
             var assisted=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
             var rawBasis=pose.deviceToEnu();
@@ -756,7 +785,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
             "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),
             "rightDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),0),
-            "memorySize",tracking.memorySize,"revisited",tracking.revisited,
+            "memorySize",tracking.memorySize,"revisited",tracking.revisited,"raisedRejected",tracking.raisedRejected,
             "smearPx2176",Double.isFinite(m.next().smear())?m.next().smear():null,
             "blurRisk",m.next().blurred(),"memoryCandidateNs",m.probe()==null?null:m.probe().key().reference().frame().time(),
             "correction",tracking.correction,"heightCorrectionM",tracking.heightCorrection,

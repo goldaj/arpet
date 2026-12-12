@@ -22,6 +22,13 @@ final class FloorGuide {
             return new AnchoredPose.Pose(p.horizontal().plus(shift),p.height()+delta);
         }
     }
+    Reading translate(Reading reading,Vec2 shift){
+        // Phase remains diagnostic, including after a change of scale.
+        double phase=reading.phaseError()+dot(normal,shift);
+        phase-=Math.rint(phase/width)*width;
+        return new Reading(reading.height(),reading.delta(),shift,phase,reading.streak(),
+            reading.angle(),reading.pitch(),reading.gain());
+    }
     void reset(){width=0;normal=null;turn=0;seeds=0;origin=Double.NaN;interrupt();}
     void interrupt(){
         last=start=previousTime=-1;seeds=run=0;rate=0;previousError=0;

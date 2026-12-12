@@ -14,7 +14,11 @@ final class TrackingLoop {
     private boolean capturedAtRest;
     final DirectWorker direct=new DirectWorker();
     final RapidTrack rapid=new RapidTrack();
-    boolean usedDirect;
+    boolean usedDirect,raisedRejected;
+    long layerFrom=-1,layerCells;
+    boolean layerUsed;
+    long motionAt=-1;
+    float[] motionLines;
     RapidTrack.Comparison rapidCheck;
     private boolean protectedConflict;
     final SceneWorker scene;
@@ -66,13 +70,15 @@ final class TrackingLoop {
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
         contact.clear();
-        sampledPose=null;usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
+        sampledPose=null;raisedRejected=usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=bridgeTurn=false;
         bridgeOverlap=Double.NaN;inertialSupport=false;
     }
     private void clearPair(){
+        motionAt=-1;motionLines=null;
+        layerFrom=-1;layerCells=0;layerUsed=false;
         paper.interrupt();contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
@@ -98,8 +104,19 @@ final class TrackingLoop {
         contact.place(contact.target());fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
     }
     ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta){
-        var step=rapid.foreground.filter(delta,time,fusion.motion,vertical,fusion.height(),floor.yaw());
+        return directResult(time,delta,null);
+    }
+    ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta,DirectFloor.Close close){
+        var step=rapid.foreground.filter(delta,time,fusion.motion,vertical,fusion.height(),floor.yaw(),close);
         rapid.add(time,delta,step);
+        var motion=rapid.foreground;
+        if(delta!=null&&delta.time()==time&&delta.bearing()!=null&&(motion.directionGain>0||motion.turnGain>0)){
+            motionLines=delta.bearing().segments();motionAt=time;
+        }
+        if(delta!=null&&delta.time()==time&&delta.layer()!=null&&delta.layer().cells()!=0){
+            layerFrom=delta.from();layerCells=delta.layer().cells();
+            layerUsed=rapid.foreground.layerGain>0;
+        }
         return step;
     }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
@@ -205,6 +222,7 @@ final class TrackingLoop {
                     else vertical.commit(window.image().time(),window.pose().height(),time,base.height());
                     cause=revisited?"vue retrouvée":m.local().fromSaved()?"référence locale":"paire locale";
                 }else if(rapidCheck!=null&&rapidCheck.conflict())cause="désaccord de trajectoire";
+                else if(raisedRejected)cause="surface proche probable";
                 else cause=m.local().fromSaved()?"référence écartée":"paire écartée";
             }else if(protectedConflict)cause="retour à confirmer";
             else cause=m.anchor()!=null&&m.anchor().fit()!=null?"pose écartée":"repères faibles";
@@ -246,11 +264,13 @@ final class TrackingLoop {
                 var ray=accepted&&!absolute?FloorGuide.contact(m.next(),m.trace()):null;
                 spacing=floor.observe(edges.pattern(),base,time,accepted||registered,absolute,ray);
                 if(spacing!=null&&!revisited&&!protectedReturn){
-                    var next=spacing.apply(base);
-                    // A scale-only observation does not supply X/Z.
-                    if(!accepted)next=new AnchoredPose.Pose(base.horizontal(),next.height());
-                    floorUse=accepted?"pose":"height";
-                    base=next;
+                    // A grid alone never supplies travel. If a simultaneous
+                    // measured trajectory has been retained, its scale may
+                    // need to change in all three axes for this exposure.
+                    var shift=freshPairs?rapid.rescale(time,incremental,spacing.delta()):null;
+                    if(shift!=null)spacing=floor.translate(spacing,shift);
+                    floorUse=accepted?"pose":shift==null?"height":"trajectory";
+                    base=spacing.apply(base);
                     fusion.floor(base,time,accepted);
                 }
             }
@@ -391,6 +411,7 @@ final class TrackingLoop {
             }
             if(LocalWindow.strong(restored))memory.update(probe,target,time);
         }
+        if(rapid.raisedFit(time,key,local)){raisedRejected=true;return null;}
         rapidCheck=RapidTrack.compare(incremental,local,time,false);
         if(rapidCheck!=null&&rapidCheck.conflict())return null;
         Vec2 confirmed=null;

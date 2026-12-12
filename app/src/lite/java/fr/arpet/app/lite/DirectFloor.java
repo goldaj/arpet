@@ -1,13 +1,20 @@
 package fr.arpet.app.lite;
 
 import fr.arpet.core.Vec2;
+import fr.arpet.app.lite.ParallaxProfile.Layer;
 
 /** Short baseline alignment on a horizontal plane. The gyroscope supplies rotation.
  * Translation is expressed in units of the earlier camera height. The photometric
  * solve also fits an additive exposure change. No reference survives reset. */
 final class DirectFloor {
     record Delta(long from,long time,Vec2 motion,double ratio,int samples,int bins,
-                 double correlation,double error,double spread){
+                 double correlation,double error,double spread,Layer layer,PairDirection.Estimate bearing){
+        Delta(long from,long time,Vec2 motion,double ratio,int samples,int bins,double correlation,double error,double spread,Layer layer){
+            this(from,time,motion,ratio,samples,bins,correlation,error,spread,layer,null);
+        }
+        Delta(long from,long time,Vec2 motion,double ratio,int samples,int bins,double correlation,double error,double spread){
+            this(from,time,motion,ratio,samples,bins,correlation,error,spread,null);
+        }
         LivePoseFusion.Pose apply(LivePoseFusion.Pose a){
             return new LivePoseFusion.Pose(a.horizontal().plus(motion.times(a.height())),a.height()*ratio);
         }
@@ -69,11 +76,18 @@ final class DirectFloor {
     private double bx,by,bz,bias;
     private static final class Tile {
         int n;
-        double a,b,aa,bb,ab,loss;
-        void clear(){n=0;a=b=aa=bb=ab=loss=0;}
+        double a,b,aa,bb,ab,loss,signed,info;
+        void clear(){n=0;a=b=aa=bb=ab=loss=signed=info=0;}
         void add(double x,double y,double diff){
             n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y;
             loss+=Math.min(3,Math.sqrt(diff));
+        }
+        void scale(double gradient,double residual,double variance){
+            double w=1/(variance+.06*gradient*gradient+.16*residual*residual);
+            signed+=gradient*residual*w;info+=gradient*gradient*w;
+        }
+        boolean farther(){
+            return n>=11&&info>52&&signed<-.152*info;
         }
         boolean agrees(){
             if(n<12||loss>n*.69)return false;
@@ -87,8 +101,9 @@ final class DirectFloor {
     private double quality,error,spread;
     private int used,bins;
     private Delta prior;
-    void reset(){previous.clear();current.clear();prior=null;}
+    void reset(){close=null;previous.clear();current.clear();prior=null;layerTime=directionTime=0;allowLayers=true;}
     Delta track(GroundFlow.Frame next){
+        layerTime=directionTime=0;
         Delta last=prior;
         Delta result=align(next);
         if(result==null&&last!=null&&last.time()<next.time()&&next.time()-last.time()<=136_000_000L
@@ -101,7 +116,66 @@ final class DirectFloor {
         }
         return result;
     }
+    private final ParallaxProfile profile=new ParallaxProfile();
+    private long farther;
+    private long layerTime,directionTime;
+    long directionNs(){return directionTime;}
+    long profileNs(){return layerTime;}
+    // Suspend only the optional second fit while the direct worker is busy.
+    boolean allowLayers=true;
+    private Layer inspect(){
+        if(!allowLayers||bx*bx+by*by+.33*bz*bz<.000047)return null;
+        int evidence=0;
+        for(var tile:tiles)if(tile.farther())evidence++;
+        if(evidence<2)return null;
+        long start=System.nanoTime();
+        try{
+            var p=profile.measure(previous.frame,previous.buffers[0],current.frame.view(),
+                                  current.buffers[0],bx,by,bz,bias);
+            if(p==null||p.support()<4.25||Long.bitCount(p.cells())<6)return p;
+            return refine(p);
+        }finally{layerTime=System.nanoTime()-start;}
+    }
+    /** Fit the direction and rise again on the slower cells alone. The
+     * independent quality and scale checks must pass. Preserve the primary
+     * fit even if a singular system interrupts the secondary estimate. */
+    private Layer refine(Layer p){
+        double a=bx,b=by,c=bz,s=bias,q=quality,e=error,u=spread;
+        int n=used,m=bins,previousMask=mask;
+        try{
+            bx*=p.factor();by*=p.factor();bz*=p.factor();
+            farther=p.cells();mask=Integer.MAX_VALUE;
+            for(int i=0;i<3;i++)if(iterate(0,false)<.014)break;
+            if(!Double.isFinite(iterate(0,true))||spread<.009||bins<3||used<95||quality<.92||error>.64)return p;
+            var v=current.frame.view();
+            double x=v[0]*bx+v[1]*by+v[2]*bz,y=v[4]*bx+v[5]*by+v[6]*bz,z=v[8]*bx+v[9]*by+v[10]*bz;
+            double priorLength=Math.sqrt(a*a+b*b+c*c)*p.factor();
+            double diff=Math.hypot(Math.hypot(bx-a*p.factor(),by-b*p.factor()),bz-c*p.factor());
+            if(!(diff<.001+.39*priorLength))return p;
+            return new Layer(p.factor(),p.support(),p.main(),p.cells(),new Vec2(x,z),y);
+        }finally{
+            bx=a;by=b;bz=c;bias=s;quality=q;error=e;spread=u;
+            used=n;bins=m;mask=previousMask;farther=0;
+        }
+    }
+    private final PairDirection directions=new PairDirection();
+    private PairDirection.Estimate estimate(){
+        if(!allowLayers||bx*bx+by*by+.33*bz*bz<.000064||(error<.33&&bx*bx+by*by+bz*bz<.00088))return null;
+        long start=System.nanoTime();
+        try{
+            return directions.measure(previous.frame,previous.buffers[0],current.frame.view(),
+                                      current.buffers[0],bx,by,bz,bias);
+        }finally{directionTime=System.nanoTime()-start;}
+    }
+    // A very close texture can be correctly aligned but would imply an
+    // impossible speed if interpreted as the floor. Publish this separately
+    // from Delta. It can only corroborate a direction during an existing
+    // inertial bridge. Never let it seed a pose, velocity, or new optical pair.
+    record Close(long from,long time,Vec2 motion,double rise,int count,double quality,double spread){}
+    private Close close;
+    Close close(){return close;}
     private Delta align(GroundFlow.Frame next){
+        close=null;
         Pyramid swap=previous;previous=current;current=swap;
         current.load(next);
         var old=previous.frame;
@@ -146,8 +220,14 @@ final class DirectFloor {
         double x=v[0]*bx+v[1]*by+v[2]*bz,y=v[4]*bx+v[5]*by+v[6]*bz,z=v[8]*bx+v[9]*by+v[10]*bz;
         if(used<72||bins<6||quality<.70||error>1.16||spread<.007||Math.abs(bias)>65
                 ||Math.abs(y)>.009+2.35*dt||Math.hypot(x,z)>.012+3.1*dt
-                ||!Double.isFinite(x+y+z+quality+error+spread))return prior=null;
-        return prior=new Delta(old.time(),next.time(),new Vec2(x,z),1+y,used,bins,quality,error,spread);
+                ||!Double.isFinite(x+y+z+quality+error+spread)){
+            if(dt>=.009&&dt<=.085&&used>=158&&bins>=9&&quality>.89&&error<1.04&&spread>.00235&&Math.abs(bias)<52&&Double.isFinite(quality+error+spread)&&
+                    Math.hypot(Math.hypot(x,z),y)>1.85*dt&&Math.hypot(Math.hypot(x,z),y)<8.7*dt){
+                close=new Close(old.time(),next.time(),new Vec2(x,z),y,used,quality,spread);
+            }
+            return prior=null;
+        }
+        return prior=new Delta(old.time(),next.time(),new Vec2(x,z),1+y,used,bins,quality,error,spread,inspect(),estimate());
     }
 
     /** At unit source height a ray intersects the floor at inverse depth q.
@@ -170,6 +250,7 @@ final class DirectFloor {
             for(int i=1;i<w-1;i+=spacing){
                 int cell=4*(4*j/h)+4*i/w;
                 if((mask&(1<<cell))==0)continue;
+                if(farther!=0&&(farther&(1L<<(8*(8*j/h)+8*i/w)))==0)continue;
                 double nx=(i-cx)/fx;
                 double q=a[6]-a[4]*nx-a[5]*ny;
                 if(q<.36)continue;
@@ -215,7 +296,10 @@ final class DirectFloor {
                     double variance=8+norm;
                     double diff=residual*residual/variance;
                     abs+=Math.min(3,Math.sqrt(diff));
-                    if(mask<0)tiles[cell].add(ref,observed,diff);
+                    if(mask<0){
+                        tiles[cell].add(ref,observed,diff);
+                        tiles[cell].scale(kx*bx+ky*by+kz*bz,residual,1.8+.06*norm);
+                    }
                     if(diff<1.6)area|=1<<cell;
                     v1+=ref*ref;v2+=observed*observed;cross+=observed*ref;
                     s1+=ref;s2+=observed;

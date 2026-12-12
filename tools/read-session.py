@@ -470,6 +470,8 @@ class Mode:
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
         elif name == "lite.analysis":
+            if d.get("raisedRejected"):
+                self.states["raccords écartés sur une surface proche probable"] += 1
             if d.get("blurRisk"):
                 self.states["analyses à risque de flou"] += 1
                 if d.get("accepted"):
@@ -493,11 +495,14 @@ class Mode:
             if finite(d.get("floorHeightM")):
                 self.states["motifs confirmés"] += 1
                 self.add("Hauteur par répétitions (m)", d["floorHeightM"])
-                if d.get("floorUse") in ("pose", "height"):
+                use = d.get("floorUse")
+                if use in ("pose", "height", "trajectory"):
                     self.states["motifs utilisés"] += 1
-                if d.get("floorUse") in ("pose", "height") and finite(d.get("floorDeltaM")):
-                    self.add("Ajustement vertical sol (cm)", abs(d["floorDeltaM"]), 100)
-                if d.get("floorUse") == "pose" and vector(d.get("floorShiftM"), 2):
+                    if finite(d.get("floorDeltaM")):
+                        self.add("Ajustement vertical sol (cm)", abs(d["floorDeltaM"]), 100)
+                if use == "trajectory":
+                    self.states["trajets raccourcis par la mesure des joints"] += 1
+                if use in ("pose", "trajectory") and vector(d.get("floorShiftM"), 2):
                     self.add("Ajustement XZ sol (cm)", math.hypot(*d["floorShiftM"]), 100)
             if finite(d.get("latePairNs")) and d["latePairNs"] > 0:
                 self.states["tentatives après retard"] += 1
@@ -576,6 +581,18 @@ class Mode:
             if finite(d.get("skipped")) and d["skipped"] > 0:
                 self.states["images rapides remplacées"] += d["skipped"]
             self.add("Calcul rapide (ms)", d.get("costNs"), 1e-6)
+            if d.get("profileDeferred"):
+                self.states["recherches de parallaxe différées"] += 1
+            if finite(d.get("profileNs")) and d["profileNs"] > 0:
+                self.states["recherches de parallaxe"] += 1
+                self.add("Coût de la parallaxe (ms)", d["profileNs"], 1e-6)
+            if finite(d.get("layerFactor")) and 0 < d["layerFactor"] < 1:
+                self.states["paires à deux vitesses"] += 1
+                self.add("Vitesse relative de la zone lente", d["layerFactor"])
+                self.add("Appui du mouvement dominant", d.get("mainSupport"))
+                self.add("Appui du second mouvement", d.get("layerSupport"))
+                if vector(d.get("layerDelta"), 2) and finite(d.get("layerRise")):
+                    self.states["mouvements secondaires affinés"] += 1
             self.add("Âge paire rapide (ms)", d.get("ageNs"), 1e-6)
             self.add("Corrélation directe", d.get("correlation"))
             self.add("Dispersion directe", d.get("spread"))
@@ -629,6 +646,12 @@ class Mode:
             if kind:
                 self.states[kind] += 1
             self.add("Désaccord de vitesse (m/s)", d.get("mismatchMps"))
+            self.add("Désaccord du second mouvement (m/s)", d.get("layerMismatchMps"))
+            if d.get("layerUsed"):
+                self.states["corrections à deux vitesses"] += 1
+                self.add("Poids du second mouvement", d.get("layerGain"))
+                if d.get("layerRefined"):
+                    self.states["corrections avec direction affinée"] += 1
             self.add("Seuil de vitesse (m/s)", d.get("thresholdMps"))
             self.add("Âge du dernier accord (ms)", d.get("ageNs"), 1e-6)
             self.add("Gravité du relais (m/s²)", d.get("gravityMps2"))
@@ -641,6 +664,31 @@ class Mode:
                 self.add("Accord des vitesses", d.get("correlation"))
                 if d.get("scaleUsed"):
                     self.states["échelles utilisées"] += 1
+        elif name == "lite.direction":
+            if finite(d.get("costNs")) and d["costNs"] > 0:
+                self.states["recherches de direction 3D"] += 1
+                self.add("Coût de la direction (ms)", d["costNs"], 1e-6)
+            if vector(d.get("closeMotion"), 2):
+                self.states["mouvements trop proches pour une distance"] += 1
+                if d.get("closeAligned"):
+                    self.states["directions proches concordantes"] += 1
+            if d.get("supported"):
+                self.states["directions 3D mesurées"] += 1
+                self.add("Zones de direction", d.get("patches"))
+                self.add("Résidu de direction", d.get("residual"))
+                self.add("Dispersion des directions", d.get("spread"))
+            if finite(d.get("directionGain")) and d["directionGain"] > 0:
+                self.states["directions 3D utilisées"] += 1
+                self.add("Poids de la direction", d["directionGain"])
+            if finite(d.get("turnSamples")):
+                self.states["vitesses estimées en virage"] += 1
+                self.add("Directions du virage", d["turnSamples"])
+                self.add("Durée du virage mesuré (ms)", d.get("turnSpanNs"), 1e-6)
+                self.add("Résidu du virage (m/s)", d.get("turnResidualMps"))
+                self.add("Conditionnement du virage", d.get("turnRank"))
+                if finite(d.get("turnGain")) and d["turnGain"] > 0:
+                    self.states["corrections de vitesse en virage"] += 1
+                    self.add("Poids du virage", d["turnGain"])
         elif name == "lite.rapidGap":
             self.states["relais inertiels courts"] += 1
             self.add("Temps sans paire (ms)", d.get("ageNs"), 1e-6)
@@ -652,6 +700,8 @@ class Mode:
         elif name == "lite.rapid":
             self.states["images avec suivi rapide"] += 1
             self.add("Paires enchaînées", d.get("links"))
+            if d.get("parallaxExtension"):
+                self.states["images prolongées par parallaxe"] += 1
             if finite(d.get("filtered")) and d["filtered"] > 0:
                 self.states["images sous contrôle inertiel"] += 1
                 self.add("Paires filtrées dans la chaîne", d["filtered"])

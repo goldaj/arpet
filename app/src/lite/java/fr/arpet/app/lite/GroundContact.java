@@ -22,8 +22,13 @@ final class GroundContact {
             float[] storage=reference==null?new float[ContactPatch.N*ContactPatch.N]:scratch.current;
             var grid=new ContactPatch(target,frame,pose,storage);
             var fit=reference==null?null:reference.fit(grid,scratch);
+            // The strongest peak can be truncated at the limit of the
+            // fine search, even with high correlation. A larger area can
+            // then qualify a return with independent texture checks.
             boolean wider=search&&reference!=null&&!frame.blurred()&&
-                (fit==null||fit.support()<.76||fit.margin()<.08);
+                (fit==null||fit.support()<.76||fit.margin()<.08||
+                    Math.max(Math.abs(fit.shift().x()),Math.abs(fit.shift().z()))>5.1*ContactPatch.STEP||
+                    Math.abs(fit.scale()-1)>.105);
             double grain=Double.NaN;
             if(wider){
                 if(scratch.wide==null)scratch.wide=new ContactSearch();

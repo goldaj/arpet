@@ -22,6 +22,11 @@ if [[ ${1:-} == --scan ]]; then
   java -cp "$tmp" fr.arpet.app.lite.ScanReplay "$@"
   exit
 fi
+if [[ ${1:-} == --cost ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.DirectCost "$@"
+  exit
+fi
 if [[ ${1:-} == --furniture ]]; then
   shift
   java -cp "$tmp" fr.arpet.app.lite.RoomOcclusion "$@"
@@ -43,6 +48,8 @@ for file in core/src/test/java/**/*Test.java tools/tests/**/*Test.java; do
   java -cp "$tmp" "${class//\//.}"
 done
 if [[ ${1:-} == --audit ]]; then
+  java -Darpet.handheld=true -cp "$tmp" fr.arpet.app.lite.HandheldReplay
+  java -Darpet.handheld=true -Darpet.replay.half=true -cp "$tmp" fr.arpet.app.lite.HandheldReplay
   java -cp "$tmp" fr.arpet.app.lite.Suivi
   java -cp "$tmp" fr.arpet.app.lite.Parallaxe
   java -cp "$tmp" fr.arpet.app.render.Presence
