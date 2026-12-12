@@ -53,6 +53,20 @@ public final class SimulationWorldTest {
         w.reset();
         for(int i=0;i<path.length;i++)check(path[i].equals(w.tick(.05)),"reset not reproducible at "+i);
         System.out.println("PASS reset reproduces the autonomous trajectory and poses");
-        System.out.println("Simulation contracts: 7 passed");
+        // The preview shows the settled shape. The live controller must ease
+        // into that same shape while keeping the support on the ground.
+        w.reset();
+        var live=w.tick(0);
+        for(int i=0;i<6000&&live.state()!=PetController.State.REST;i++)live=w.tick(.025);
+        check(live.state()==PetController.State.REST,"no autonomous rest transition");
+        var preview=new SimulationWorld();
+        preview.setPreview(live.deepRest()?SimulationWorld.Preview.DEEP_REST:SimulationWorld.Preview.REST);
+        double expected=preview.pose(preview.tick(0)).verticalScale();
+        check(live.pose().verticalScale()>expected+.10,"rest snapped to preview");
+        for(int i=0;i<40;i++)live=w.tick(.025);
+        check(live.state()==PetController.State.REST&&Math.abs(live.pose().verticalScale()-expected)<.03,
+            "rest did not converge to preview");
+        System.out.println("PASS live entry to rest eases towards the preview shape");
+        System.out.println("Simulation contracts: 8 passed");
     }
 }

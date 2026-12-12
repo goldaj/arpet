@@ -105,6 +105,9 @@ class Emulator:
         tree = self.screen(activity)
         note = None
         if tree is None:
+            # One more chance if a live counter prevented the idle-state check.
+            tree = self.screen(activity)
+        if tree is None:
             if not self.focused(activity):
                 raise RuntimeError("Le mode a quitté le premier plan.")
             self.shell("input", "keyevent", "KEYCODE_BACK")
@@ -116,7 +119,7 @@ class Emulator:
                 raise RuntimeError("Retour Menu introuvable.")
             if activity == SIM and "rendus/s" not in labels:
                 note = "cadence du rendu simulation non observée"
-            if activity == LITE and not ("Vise le sol" in labels or "obstacles" in labels):
+            if activity == LITE and not ("Vise le sol" in labels or re.search(r"\b\d+ obstacles?\b", labels)):
                 note = "état de caméra ou d’orientation non confirmé"
             self.tap(activity, back)
         if not button(self.screen(MENU), label):
