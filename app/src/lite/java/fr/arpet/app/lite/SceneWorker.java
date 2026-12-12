@@ -9,11 +9,18 @@ import java.util.concurrent.atomic.AtomicReference;
  * completion in flight. No waiting on a worker from the GL thread. */
 final class SceneWorker {
     record Detection(long time,List<SceneEdges.Segment> segments,List<SceneJunctions.Corner> corners,
-                     SceneSupport.Estimate hint,long costNs,int alternatives,int promoted){}
+                     SceneSupport.Estimate hint,long costNs,int alternatives,int promoted,
+                     FloorSpacing.Pattern pattern,long patternNs){
+        Detection(long time,List<SceneEdges.Segment> segments,List<SceneJunctions.Corner> corners,
+                  SceneSupport.Estimate hint,long costNs,int alternatives,int promoted){
+            this(time,segments,corners,hint,costNs,alternatives,promoted,null,0);
+        }
+    }
     record Preview(GroundFlow.Frame frame,Detection detection){}
     record Result(GroundFlow.Frame frame,Detection detection,List<SceneTracks.Line> lines,
                   long solveNs,boolean measured,boolean used,boolean reset,int skipped,AnchoredPose.Pose pose){}
     private static final class State {
+        final FloorSpacing spacing=new FloorSpacing();
         final SceneTracks tracks=new SceneTracks();
         final AtomicReference<Preview> preview=new AtomicReference<>();
         final AtomicReference<Result> ready=new AtomicReference<>();
@@ -59,7 +66,11 @@ final class SceneWorker {
             long gap=frame.time()-s.last;
             var hint=gap>0&&gap<=310_000_000L?
                 SceneSupport.solve(frame,prior,segments,s.landmarks):null;
-            var detection=new Detection(frame.time(),segments,corners,hint,System.nanoTime()-start,found.alternatives(),found.promoted());
+            long gridStart=System.nanoTime();
+            var grid=s.spacing.solve(frame,segments);
+            long done=System.nanoTime();
+            var detection=new Detection(frame.time(),segments,corners,hint,done-start,found.alternatives(),found.promoted(),
+                grid,done-gridStart);
             if(!Thread.currentThread().isInterrupted())s.preview.set(new Preview(frame,detection));
             return detection;
         });

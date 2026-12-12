@@ -5,6 +5,7 @@ package fr.arpet.app.lite;
 final class SceneLayers {
     interface Painter {
         void segment(float x,float y,float a,float b);
+        default void joint(float x,float y){}
         void corner(float x,float y,boolean tee);
         void world(int type,float[] xyz,int offset);
     }
@@ -70,6 +71,8 @@ final class SceneLayers {
                 var s=lines.get(i);
                 if(source.ray(s.x0(),s.y0(),view,projection,uv,0)&&source.ray(s.x1(),s.y1(),view,projection,uv,2)){
                     sink.segment(uv[0],uv[1],uv[2],uv[3]);observed++;
+                    var pattern=source.detection.pattern();
+                    if(pattern!=null&&pattern.includes(i))sink.joint((uv[0]+uv[2])*.5f,(uv[1]+uv[3])*.5f);
                 }
             }
         }

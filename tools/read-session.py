@@ -329,6 +329,11 @@ class Mode:
         elif name == "lite.edges.error":
             self.states["erreurs de détection"] += 1
         elif name == "lite.edges":
+            self.add("Recherche des joints (ms)", d.get("patternNs"), 1e-6)
+            if finite(d.get("jointCount")) and d["jointCount"] > 0:
+                self.states["motifs candidats"] += 1
+                self.add("Joints distincts", d["jointCount"])
+                self.add("Résidu en fraction de joint", d.get("patternRms"))
             for key, label in (("detectNs", "Contours et aide"), ("triangulationNs", "Pistes et triangulation"),
                                ("latencyNs", "Âge du résultat complet")):
                 self.add(label+" (ms)", d.get(key), 1e-6)
@@ -356,6 +361,18 @@ class Mode:
             if finite(d.get("skipped")) and d["skipped"] > 0:
                 self.states["détections sautées"] += d["skipped"]
         elif name == "lite.pose":
+            self.add("Hauteur locale (m)", d.get("localHeightM"))
+            self.add("Hauteur affichée (m)", d.get("heightM"))
+            self.add("Dispersion accéléro (m/s²)", d.get("noiseMs2"))
+            if d.get("supported"):
+                self.states["poses sur support"] += 1
+            if finite(d.get("floorYawDeg")):
+                self.add("Recalage angulaire (°)", abs(d["floorYawDeg"]))
+            if vector(d.get("remoteAppliedM"), 2) and finite(d.get("remoteAppliedHeightM")):
+                compensation = math.hypot(*d["remoteAppliedM"], d["remoteAppliedHeightM"])
+                self.add("Décalage VPS affiché (cm)", compensation, 100)
+                if compensation >= .001:
+                    self.states["poses décalées par le VPS ≥ 1 mm"] += 1
             if d.get("fallbackLimited"):
                 self.states["poses en repli freiné"] += 1
             if d.get("fallbackTravelM"):
@@ -373,6 +390,19 @@ class Mode:
             if d.get("qualified") and not d.get("confirmed"):
                 self.states["candidates sans confirmation"] += 1
         elif name == "lite.analysis":
+            if d.get("directBase"):
+                self.states["relais par vision rapide"] += 1
+            if finite(d.get("floorPitchM")) and d["floorPitchM"] > 0:
+                self.add("Espacement appris (cm)", d["floorPitchM"], 100)
+            if finite(d.get("floorHeightM")):
+                self.states["motifs confirmés"] += 1
+                self.add("Hauteur par répétitions (m)", d["floorHeightM"])
+                if d.get("floorUse") in ("pose", "height"):
+                    self.states["motifs utilisés"] += 1
+                if d.get("floorUse") in ("pose", "height") and finite(d.get("floorDeltaM")):
+                    self.add("Ajustement vertical sol (cm)", abs(d["floorDeltaM"]), 100)
+                if d.get("floorUse") == "pose" and vector(d.get("floorShiftM"), 2):
+                    self.add("Ajustement XZ sol (cm)", math.hypot(*d["floorShiftM"]), 100)
             if finite(d.get("latePairNs")) and d["latePairNs"] > 0:
                 self.states["tentatives après retard"] += 1
                 if d.get("accepted") and d.get("relative"):
@@ -421,7 +451,59 @@ class Mode:
             for key, label in (("latencyNs", "Latence"), ("searchNs", "Recherche"), ("flowNs", "Flux optique")):
                 self.add(label+" (ms)", d.get(key), 1e-6)
         elif name == "lite.read":
-            self.add("Lecture GL (ms)", d.get("durationNs"), 1e-6)
+            if d.get("path") == "camera":
+                self.states["lectures caméra directe"] += 1
+                self.add("Appariement YUV (ms)", d.get("durationNs"), 1e-6)
+                self.add("Décalage YUV (ms)", d.get("pairDelayNs"), 1e-6)
+            else:
+                self.states["lectures GL"] += 1
+                self.add("Lecture GL (ms)", d.get("durationNs"), 1e-6)
+        elif name == "lite.luma":
+            self.add("Copie luminance (ms)", d.get("readNs"), 1e-6)
+            self.add("Lumière (Y)", d.get("mean"))
+            self.add("Zones neutres", d.get("neutral"))
+        elif name == "lite.direct":
+            self.states["paires rapides retenues" if d.get("usable") else "paires rapides écartées"] += 1
+            if finite(d.get("skipped")) and d["skipped"] > 0:
+                self.states["images rapides remplacées"] += d["skipped"]
+            self.add("Calcul rapide (ms)", d.get("costNs"), 1e-6)
+            self.add("Âge paire rapide (ms)", d.get("ageNs"), 1e-6)
+            self.add("Corrélation directe", d.get("correlation"))
+            self.add("Dispersion directe", d.get("spread"))
+        elif name == "lite.rapid":
+            self.states["images avec suivi rapide"] += 1
+            self.add("Paires enchaînées", d.get("links"))
+            self.add("Avance rapide (ms)", d.get("ageNs"), 1e-6)
+            self.add("Qualité rapide", d.get("quality"))
+        elif name == "lite.remoteRequest":
+            self.states["fenêtres VPS soumises" if d.get("queued") else "fenêtres VPS ignorées"] += 1
+            if d.get("queued"):
+                self.add("Taille requête VPS (octets)", d.get("bytes"))
+                self.add("Mesures par fenêtre VPS", d.get("samples"))
+        elif name == "lite.remoteResult":
+            self.states["réponses VPS retenues" if d.get("accepted") else "réponses VPS écartées"] += 1
+            if not d.get("accepted"):
+                label = {"age": "hors délai", "generation": "ancien suivi", "order": "ordre",
+                         "agreement": "désaccord"}.get(str(d.get("reason")), "autre")
+                self.states["VPS, refus pour "+label] += 1
+            self.add("Aller-retour VPS (ms)", d.get("roundtripNs"), 1e-6)
+            self.add("Calcul VPS (ms)", d.get("computeUs"), .001)
+            self.add("Âge réponse VPS (ms)", d.get("decisionAgeNs"), 1e-6)
+            self.add("Résidu VPS (cm)", d.get("residualM"), 100)
+            self.add("Confiance VPS", d.get("confidence"))
+        elif name == "lite.remoteStatus":
+            if finite(d.get("failures")):
+                self.states["VPS, erreurs" if d["failures"] else "VPS, reprises"] += 1
+        elif name == "lite.cuddle" and d.get("reward"):
+            self.states["caresses récompensées"] += 1
+        elif name == "lite.star":
+            self.states["étoiles attrapées"] += 1
+            if d.get("complete"):
+                self.states["parties réussies"] += 1
+        elif name == "lite.starTouch" and not d.get("success"):
+            self.states["étoiles manquées"] += 1
+        elif name == "lite.coat":
+            self.add("Changement de pelage (ms)", d.get("changeNs"), 1e-6)
         elif name == "lite.step":
             self.states["pas acceptés" if d.get("accepted") else "pas ignorés"] += 1
             self.add("Retard du pas annoncé (ms)", d.get("delayNs"), 1e-6)
@@ -467,6 +549,8 @@ def analyse(args, parser):
     warnings = Counter()
     videos = []
     interrupted = Counter()
+    checks = Counter()
+    last_warm_ms = None
     modes = {name: Mode(name) for name in ("lite", "ar", "simulation")}
     seq = gaps = dropped = count = 0
     start = end = start_ns = None
@@ -521,6 +605,12 @@ def analyse(args, parser):
         if name == "session.start":
             started = True
             start_ns = d.get("startNs")
+        elif name == "menu.poseCheck":
+            if d.get("success") and d.get("warm") and finite(d.get("roundtripNs")):
+                checks["réussis"] += 1
+                last_warm_ms = d["roundtripNs"] * 1e-6
+            elif not d.get("success"):
+                checks["indisponibles ou invalides"] += 1
         elif name == "video.cancel" or (name == "video.stop" and d.get("startMs") == -1):
             reason = d.get("reason")
             interrupted[reason if reason in ("consent_denied", "storage_denied", "focus_lost", "content_hidden",
@@ -559,6 +649,9 @@ def analyse(args, parser):
           f"trous de seq {gaps} · dropped {dropped} (compteurs non cumulables)")
     if warnings:
         print("Lecture partielle ou anomalies ·", counts(warnings))
+    if checks:
+        print("Test VPS depuis l’accueil, données synthétiques ·", counts(checks),
+              f"· dernier succès à chaud {last_warm_ms:.1f} ms" if last_warm_ms is not None else "")
     if interrupted:
         print("Avant démarrage vidéo ·", counts(interrupted))
     for i, video in enumerate(videos, 1):

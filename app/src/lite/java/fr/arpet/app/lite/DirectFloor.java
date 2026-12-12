@@ -16,9 +16,37 @@ final class DirectFloor {
     private static final class Pyramid {
         final byte[][] buffers=new byte[LEVELS][];
         GroundFlow.Frame frame;
+        private short[] rows;
+        // A very thin diagonal seam can move a fraction of a pixel
+        // between two exposures. Suppress its sampling aliases before
+        // solving for motion parallel to the seam. The preview, sparse
+        // features and edge detector keep the original camera pixels.
+        private byte[] filtered(GroundFlow.Frame source){
+            int w=source.width(),h=source.height();
+            byte[] raw=source.grey(),out=buffers[0];
+            if(w<5||h<5)return raw;
+            if(out==null||out.length!=w*h){
+                out=new byte[w*h];rows=new short[w*h];
+            }
+            for(int j=0;j<h;j++){
+                int a=j*w,b=a+w;
+                for(int i=a;i<a+2;i++)rows[i]=(short)((raw[i]&255)<<4);
+                for(int i=a+2;i<b-2;i++){
+                    int mid=raw[i]&255,near=(raw[i-1]&255)+(raw[i+1]&255);
+                    rows[i]=(short)(6*mid+4*near+(raw[i-2]&255)+(raw[i+2]&255));
+                }
+                for(int i=b-2;i<b;i++)rows[i]=(short)((raw[i]&255)<<4);
+            }
+            int edge=2*w,end=w*(h-2);
+            for(int i=0;i<edge;i++)out[i]=(byte)((rows[i]+8)>>4);
+            for(int i=edge;i<end;i++)
+                out[i]=(byte)((rows[i-edge]+4*(rows[i-w]+rows[i+w])+6*rows[i]+rows[i+edge]+128)>>8);
+            for(int i=end;i<w*h;i++)out[i]=(byte)((rows[i]+8)>>4);
+            return out;
+        }
         void load(GroundFlow.Frame source){
             frame=source;
-            buffers[0]=source.grey();
+            buffers[0]=filtered(source);
             int w=source.width(),h=source.height();
             for(int i=1;i<LEVELS;i++){
                 byte[] input=buffers[i-1];
@@ -34,7 +62,7 @@ final class DirectFloor {
                 w/=2;h/=2;
             }
         }
-        void clear(){frame=null;java.util.Arrays.fill(buffers,null);}
+        void clear(){rows=null;frame=null;java.util.Arrays.fill(buffers,null);}
     }
     private Pyramid previous=new Pyramid(),current=new Pyramid();
     // Translation components in the destination camera basis and luminance bias.
@@ -48,9 +76,9 @@ final class DirectFloor {
             loss+=Math.min(3,Math.sqrt(diff));
         }
         boolean agrees(){
-            if(n<9||loss>n*.91)return false;
+            if(n<12||loss>n*.69)return false;
             double vx=aa-a*a/n,vy=bb-b*b/n;
-            return vx>9*n&&vy>9*n&&ab-a*b/n>.74*Math.sqrt(vx*vy);
+            return vx>9*n&&vy>9*n&&ab-a*b/n>.86*Math.sqrt(vx*vy);
         }
     }
     private final Tile[] tiles=new Tile[16];
@@ -63,7 +91,7 @@ final class DirectFloor {
     Delta track(GroundFlow.Frame next){
         Delta last=prior;
         Delta result=align(next);
-        if(result==null&&last!=null&&last.time()<next.time()&&next.time()-last.time()<=95_000_000L
+        if(result==null&&last!=null&&last.time()<next.time()&&next.time()-last.time()<=136_000_000L
                 &&previous.frame!=null&&previous.frame.time()==last.time()
                 &&previous.frame.crop().equals(next.crop())){
             // A blurred/blank acquisition can break two consecutive pairs.
@@ -112,7 +140,7 @@ final class DirectFloor {
         if(count>=6&&count>=.55*active&&count<active&&supported>.50*used
                 &&Integer.bitCount(columns)>=3&&(keep&255)!=0){
             mask=keep;
-            for(int i=0;i<3;i++)if(iterate(0,false)<.014)break;
+            for(int i=0;i<5;i++)if(iterate(0,false)<.014)break;
             if(!Double.isFinite(iterate(0,true)))return prior=null;
         }
         double x=v[0]*bx+v[1]*by+v[2]*bz,y=v[4]*bx+v[5]*by+v[6]*bz,z=v[8]*bx+v[9]*by+v[10]*bz;
@@ -162,16 +190,23 @@ final class DirectFloor {
                 // The reference gradient reduces bias towards integer samples.
                 double ux=.5*((source[r+1]&255)-(source[r-1]&255));
                 double uy=.5*((source[r+w]&255)-(source[r-w]&255));
-                ix=ix*.60+ux*.40;iy=iy*.60+uy*.40;
+                if(level==0){
+                    double x1=(dest[k+1]&255)-(dest[k-1]&255),x2=(dest[k+2]&255)-(dest[k]&255);
+                    double x3=(dest[k+w+1]&255)-(dest[k+w-1]&255),x4=(dest[k+w+2]&255)-(dest[k+w]&255);
+                    double y1=(dest[k+w]&255)-(dest[k-w]&255),y2=(dest[k+w+1]&255)-(dest[k-w+1]&255);
+                    double y3=(dest[k+2*w]&255)-(dest[k]&255),y4=(dest[k+2*w+1]&255)-(dest[k+1]&255);
+                    ix=.5*ux+.25*((x1+sx*(x2-x1))*(1-sy)+(x3+sx*(x4-x3))*sy);
+                    iy=.5*uy+.25*((y1+sx*(y2-y1))*(1-sy)+(y3+sx*(y4-y3))*sy);
+                }else{ix=ix*.60+ux*.40;iy=iy*.60+uy*.40;}
                 double norm=ix*ix+iy*iy;
-                if(norm<(level==0?5:1.6))continue;
+                if(norm<(level==0?1.50:1.1))continue;
                 double residual=observed-ref-bias;
-                double scale=25+norm*(level>1?1.8:.65);
+                double scale=level>1?25+norm*1.8:mask>=0?6+norm*.38:10+norm*.58;
                 double weight=1/(1+residual*residual/scale);
-                weight*=weight*64/(64+norm);
+                weight*=weight*(mask>=0?25/(25+norm):64/(64+norm));
                 double kx=ix*fx*q/d,ky=iy*fy*q/d,kz=kx*u+ky*v;
                 if(check){
-                    double variance=16+norm;
+                    double variance=8+norm;
                     double diff=residual*residual/variance;
                     abs+=Math.min(3,Math.sqrt(diff));
                     if(mask<0)tiles[cell].add(ref,observed,diff);
@@ -197,7 +232,7 @@ final class DirectFloor {
         if(check){
             used=count;bins=Integer.bitCount(area);
             double aa=v1-s1*s1/count,bb=v2-s2*s2/count;
-            if(aa<20*count||bb<16*count)return Double.NaN;
+            if(aa<9*count||bb<7*count)return Double.NaN;
             quality=(cross-s1*s2/count)/Math.sqrt(aa*bb);
             error=abs/count;
             spread=determinant/(trace*(ax+byy+bzz));

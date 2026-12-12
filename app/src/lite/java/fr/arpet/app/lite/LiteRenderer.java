@@ -405,7 +405,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                     if(rotation==null)rotation=poseSource.sample(now);
                     if(rotation!=null){
                         var heldCamera=tracking.fusion.at(rotation.owner());
-                        LiteGeometry.view(rotation.deviceToEnu(),displayDegrees,heldCamera.horizontal(),heldCamera.height(),view);
+                        LiteGeometry.view(FloorGuide.orient(rotation.deviceToEnu(),tracking.floor.yaw()),displayDegrees,heldCamera.horizontal(),heldCamera.height(),view);
                         LiteGeometry.projection(crop,projection,.04f,30f);
                         SessionLog.event("lite.rotationOnly","sensorNs",rotation.timestampNanos(),"view",view);
                     }
@@ -464,6 +464,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
             var camera=visualEnabled?assist.render(localCamera,time,now,still):localCamera;
+            var rawBasis=pose.deviceToEnu();
+            double floorYaw=tracking.floor.yaw();
+            if(floorYaw!=0)pose=new LitePoseSource.Estimate(FloorGuide.orient(rawBasis,floorYaw),pose.owner(),pose.timestampNanos());
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
             if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp);
             tracking.obstacles.expire(now);
@@ -474,7 +477,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             Vec2 hit=LiteGeometry.groundHit(view,lens,camera.height());
             var advance=tracking.fusion.projection;
             SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
-                "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
+                "deviceToEnu",rawBasis,"floorYawDeg",Math.toDegrees(floorYaw),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
                 "supported",still,"noiseMs2",tracking.rest.noise(),
                 "localCamera",localCamera.horizontal(),"localHeightM",localCamera.height(),
                 "remoteAppliedM",lens.minus(localCamera.horizontal()),"remoteAppliedHeightM",camera.height()-localCamera.height(),
@@ -596,6 +599,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "qualified",result!=null,"confirmed",tracking.revisited,
                 "delta",result==null?null:result.translation(),"scale",result==null?null:result.heightRatio());
         }
+        var grid=tracking.spacing;
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
             "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
@@ -619,6 +623,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
             "recoveredDelta",tracking.recoveredDelta,"protectedReturn",tracking.protectedReturn,
             "returnMatches",tracking.returns.count(),"continued",tracking.accepted&&tracking.fusion.continued,
+            "floorUse",tracking.floorUse,"floorPitchM",tracking.floor.spacing(),"floorHeightM",grid==null?null:grid.height(),
+            "floorDeltaM",grid==null?null:grid.delta(),"floorShiftM",grid==null?null:grid.shift(),
+            "floorPhaseErrorM",grid==null?null:grid.phaseError(),"floorRun",grid==null?null:grid.streak(),
+            "floorGain",grid==null?null:grid.gain(),"floorAngleDeg",grid==null?null:Math.toDegrees(grid.angle()),
             "directBase",tracking.usedDirect,"horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,"edgeConfirmed",tracking.edgeConfirmed,
             "oldAgreement",tracking.oldAgreement,"oldChecks",tracking.oldChecks,
             "oldAngleDeg",tracking.oldAngle,"oldGain",tracking.oldGain,
@@ -701,6 +709,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         if(details&&visualEnabled){
             line+="\nSuivi rapide · "+directSolved+" paires · "+directSkipped+" ignorées";
+            if(tracking.floor.spacing()>0)line+=String.format(Locale.FRANCE,
+                "\nJoints · %.1f cm · cap %+.1f°",tracking.floor.spacing()*100,Math.toDegrees(tracking.floor.yaw()));
             if(!assist.report(now).isEmpty())line+="\n"+assist.report(now);
         }
         status(banner+line);

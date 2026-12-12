@@ -69,7 +69,14 @@ final class SceneOverlay implements SceneLayers.Painter {
         }
         layers.store(frame,d,current,classes,xyz);
         var hint=d.hint();
+        var pattern=d.pattern();
         SessionLog.event("lite.edges","captureNs",time,"stream",current,
+            "jointMask",pattern==null?0:pattern.members(),"patternNs",d.patternNs(),"jointCount",pattern==null?0:pattern.joints(),
+            "adjacentJoints",pattern==null?0:pattern.adjacent(),
+            "patternPitch",pattern==null?null:pattern.pitch(),"patternPhase",pattern==null?null:pattern.phase(),
+            "patternNX",pattern==null?null:pattern.nx(),"patternNZ",pattern==null?null:pattern.nz(),
+            "patternRms",pattern==null?null:pattern.error(),"patternCoverage",pattern==null?null:pattern.coverage(),
+            "patternSpan",pattern==null?null:pattern.span(),"patternScore",pattern==null?null:pattern.strength(),
             "latencyNs",SystemClock.elapsedRealtimeNanos()-time,"width",frame.width(),"height",frame.height(),"detectNs",d.costNs(),"triangulationNs",result.solveNs(),
             "measured",result.measured(),"chainReset",result.reset(),"skipped",result.skipped(),
             "alternatives",d.alternatives(),"promoted",d.promoted(),
@@ -86,6 +93,9 @@ final class SceneOverlay implements SceneLayers.Painter {
     }
     @Override public void segment(float x,float y,float a,float b){
         g.line(NAMES[0],COLORS[0],x,y,a,b);
+    }
+    @Override public void joint(float x,float y){
+        g.point("edge.joint",0xFFFF83E8,x,y);
     }
     @Override public void world(int type,float[] xyz,int j){
         g.world(NAMES[type],COLORS[type],vp,xyz[j],xyz[j+1],xyz[j+2],xyz[j+3],xyz[j+4],xyz[j+5]);

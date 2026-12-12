@@ -5,6 +5,9 @@ import fr.arpet.core.Vec2;
 /** The GL thread owns this state. Measurements refer to a particular camera
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
+    final FloorGuide floor=new FloorGuide();
+    FloorGuide.Reading spacing;
+    String floorUse="none";
     final RestEvidence rest=new RestEvidence();
     private boolean capturedAtRest;
     final DirectWorker direct=new DirectWorker();
@@ -50,13 +53,13 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        sampledPose=null;usedDirect=false;
+        sampledPose=null;usedDirect=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
-        direct.clear();rapid.reset();rest.reset();capturedAtRest=false;
+        direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
@@ -65,7 +68,7 @@ final class TrackingLoop {
     private String cause="initialisation";
 
     void reset(double height){
-        worker.clear();references.reset();centre.reset();fusion.reset(height);memory.clear();
+        worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
         referenceId=-1;restart("nouvelle session");
     }
     void restart(String reason){
@@ -78,7 +81,7 @@ final class TrackingLoop {
     }
     void calibrate(double height){
         interrupt("hauteur modifiée");references.reset();worker.clear();referenceId=-1;
-        fusion.calibrate(height);memory.clear();memorySize=0;
+        fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
     }
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
@@ -123,6 +126,9 @@ final class TrackingLoop {
             bridge.reset();vertical.reset();oldView.clear();returns.clear();
             measuredWindow=null;
             window=LocalWindow.advance(m.next(),new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height()),null,null);
+            var edges=scene.peek(time);
+            if(edges!=null&&floor.spacing()==0&&time<=now&&now-time<=LivePoseFusion.MAX_LATENCY)
+                floor.observe(edges.pattern(),window.pose(),time,true,true,null);
             scene.resolve(m.next(),null,false,false);
             cause="téléphone immobile";
             capture=-1;atCapture=null;
@@ -175,7 +181,6 @@ final class TrackingLoop {
             if(accepted){
                 if(registered||revisited){returns.clear();oldView.clear();}
                 if(revisited||protectedReturn){bridge.reset();room.clear();}
-                bridge.observe(time,base.height());
             }else if(registered)bridge.reset();
             else if(heightPrediction!=null){
                 bridging=true;
@@ -202,11 +207,29 @@ final class TrackingLoop {
                 }
                 base=new AnchoredPose.Pose(estimate,base.height());
             }
+            var edges=scene.peek(time);
+            if(edges!=null&&edges.pattern()!=null){
+                // Even if the optical search missed, parallel joints can
+                // still bound height. Never infer a stride or an obstacle.
+                boolean absolute=registered||revisited||protectedReturn;
+                var ray=accepted&&!absolute?FloorGuide.contact(m.next(),m.trace()):null;
+                spacing=floor.observe(edges.pattern(),base,time,accepted||registered,absolute,ray);
+                if(spacing!=null&&!revisited&&!protectedReturn){
+                    var next=spacing.apply(base);
+                    // A scale-only observation does not supply X/Z.
+                    if(!accepted)next=new AnchoredPose.Pose(base.horizontal(),next.height());
+                    floorUse=accepted?"pose":"height";
+                    base=next;
+                    fusion.floor(base,time,accepted);
+                }
+            }
+            if(accepted)bridge.observe(time,base.height());
+            boolean adjusted=spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
-            var measured=accepted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
+            var measured=accepted&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
-            if(accepted||registered)rapid.anchor(time,sampledPose);
+            if(accepted||registered||usedDirect&&adjusted)rapid.anchor(time,sampledPose);
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
             // A candidate return may reveal that the provisional local pose

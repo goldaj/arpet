@@ -1,0 +1,148 @@
+package fr.arpet.app.lite;
+import fr.arpet.core.Vec2;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
+import java.util.Random;
+
+/** Reproducible, generated parquet. Simulated image times, actual Lite
+ * registration, scene and rapid solvers. Truth is used only for the camera
+ * raster, inertial samples and measurements, never as an optical update. */
+public final class RoomReplay {
+    private static final long MS=1000000L;
+    static final Vec2 ZERO=new Vec2(0,0);
+    static final double H=1.56,D=1.47;
+    static final int W=128,B=192;
+    private static final LiteGeometry.Crop CROP=MotionFixture.CROP;
+    private static final byte[] WOOD=new byte[512*512];
+    static{new Random(1159).nextBytes(WOOD);}
+    static double grain(double x,double y){
+        int i=(int)Math.floor(x),j=(int)Math.floor(y);
+        double fx=x-i,fy=y-j;
+        int a=(j&511)<<9,b=((j+1)&511)<<9;
+        i&=511;int r=(i+1)&511;
+        return (WOOD[a+i]*(1-fx)+WOOD[a+r]*fx)*(1-fy)+(WOOD[b+i]*(1-fx)+WOOD[b+r]*fx)*fy;
+    }
+    static double smooth(double t){
+        if(t<=0)return 0;if(t>=1)return 1;
+        return .5-.5*Math.cos(t*Math.PI);
+    }
+    record Camera(Vec2 pos,double height,double yaw,double tilt,double roll){}
+    static Camera at(double t,int route){
+        double bend=smooth((t-1.6)/1.52)-smooth((t-4.2)/1.58);
+        double h=H-.73*bend;
+        double angle=.098*Math.sin(1.34*t)*bend+.72*(smooth((t-6.1)/2.35)-smooth((t-9.08)/2.6));
+        if(route==1)angle=2*Math.PI*smooth((t-1.2)/15.);
+        if(route==2)angle=0;
+        double r=D-.65*bend;
+        Vec2 p=new Vec2(Math.sin(angle)*r,Math.cos(angle)*r-D);
+        return new Camera(p,h,angle+.045*Math.sin(t*1.52),Math.atan2(h-.105,r)+.054*Math.sin(t*1.86),.074*Math.sin(1.71*t));
+    }
+    static long stamp(int i){return (3000L+33L*i)*MS;}
+    static GroundFlow.Frame image(int i,Camera c,double yawFix,int scene){
+        double t=i*.033;
+        var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
+        var basis=MotionFixture.orientation(c.yaw()-.0011*t-yawFix,c.tilt()+.0017*Math.cos(t*2.7),c.roll());
+        LiteGeometry.viewFromBasis(basis,ZERO,H,basis);
+        Random noise=new Random(519+i);
+        byte[] grey=new byte[W*B];
+        double a=Math.cos(scene==1?1.13:.30),b=Math.sin(scene==1?1.13:.30);
+        for(int y=0;y<B;y++)for(int x=0;x<W;x++){
+            double nx=(2*(x+.5)/W-1)*CROP.tanX(),ny=(2*(y+.5)/B-1)*CROP.tanY();
+            double q=truth[6]-truth[4]*nx-truth[5]*ny;
+            double px=c.pos().x()+c.height()*(truth[0]*nx+truth[1]*ny-truth[2])/q;
+            double pz=c.pos().z()+c.height()*(truth[8]*nx+truth[9]*ny-truth[10])/q;
+            double u=px*a-pz*b,v=px*b+pz*a;
+            double d=(v+.019)/.138,gap=Math.abs(d-Math.rint(d))*.138;
+            double row=Math.floor(d);
+            double j=(u+.427*row)/1.17,side=Math.abs(j-Math.rint(j))*1.17;
+            double edge=Math.exp(-Math.min(gap*gap,side*side)/.000092);
+            double texture=.115*grain(u*7,v*42)+.074*grain(u*13,v*68)+.047*grain(u*54,v*42);
+            double shade=143+13*Math.cos(t*1.4)+9*Math.sin(row*13.9)-43*edge+texture*(scene==2?.25:1);
+            if(q<.31||pz<-3.04)shade=88+25*Math.sin((x+i*.20)*.074)+16*Math.cos(.53*y);
+            if(scene==3&&x<18+12*Math.sin(2.2*t)&&y>40)shade=94+noise.nextDouble()*81;
+            if(scene==3&&(i==72||i==73||i==74))shade=138;
+            grey[y*W+x]=(byte)Math.round(shade+(noise.nextDouble()-.5)*5);
+        }
+        return new GroundFlow.Frame(W,B,grey,basis,CROP,H,stamp(i),ZERO);
+    }
+    record Stats(double peak,double rms,double height,double p95,double scale,int solved,int direct,int pattern){}
+    static Stats run(boolean rapid,boolean grid,int route,int scene,boolean trace)throws Exception{
+        var loop=new TrackingLoop();loop.reset(H);
+        var align=new DirectFloor();
+        var error=new ArrayList<Double>();
+        double worst=0,height=0,total=0,maxSize=0;
+        int n=route==1?541:369,solved=0,quick=0,pattern=0;
+        var p=new LivePoseFusion.Pose(ZERO,H);
+        DirectFloor.Delta delta=null;
+        loop.worker.start();
+        if(grid)loop.scene.start();
+        try{
+            for(int i=0;i<n;i++){
+                double t=i*.033;
+                long stamp=stamp(i),now=stamp+87*MS;
+                var c=at(t,route);
+                if(rapid&&i>0)loop.rapid.add(stamp(i-1),delta);
+                if(i%5==2){
+                    long deadline=System.nanoTime()+3_000*MS;
+                    while(grid&&loop.scene.peek(stamp(i-2))==null&&System.nanoTime()<deadline)Thread.sleep(1);
+                    while(loop.poll(now)==null){
+                        if(System.nanoTime()>deadline)throw new AssertionError("Mesure manquante "+i);
+                        Thread.sleep(1);
+                    }
+                    if(loop.accepted)solved++;
+                    if(loop.spacing!=null)pattern++;
+                    if(grid)loop.pollScene(now);
+                }
+                var e=rapid?loop.rapid.estimate(stamp,true):null;
+                if(e!=null)quick++;
+                p=loop.fusion.updateImage(ZERO,stamp,now,e);
+                var frame=image(i,c,loop.floor.yaw(),scene);
+                if(i==0){
+                    var reference=GroundFlow.ground(frame,64,96);
+                    var centre=reference==null?null:GroundFlow.project(frame,reference);
+                    if(centre==null||Math.hypot(centre.x()-64,centre.y()-96)>.001)
+                        throw new AssertionError("Projection de la caméra de test");
+                }
+                if(rapid)delta=align.track(frame);
+                if(i%5==0)loop.offer(frame,p);
+                double dh=p.height()-c.height();
+                double dx=p.horizontal().distance(c.pos());
+                double drift=Math.hypot(dh,dx);
+                total+=drift*drift;
+                worst=Math.max(worst,drift);height=Math.max(height,Math.abs(dh));
+                var target=new Vec2(0,-D);
+                var view=frame.view();
+                var truth=MotionFixture.orientation(c.yaw(),c.tilt(),c.roll());
+                double ux=target.x()-c.pos().x(),uz=target.z()-c.pos().z();
+                double x=target.x()-p.horizontal().x(),z=target.z()-p.horizontal().z();
+                double d=c.height()*truth[6]-ux*truth[2]-uz*truth[10];
+                double s=p.height()*view[6]-x*view[2]-z*view[10];
+                double lx=(ux*truth[0]+uz*truth[8]-c.height()*truth[4])/d;
+                double ly=(ux*truth[1]+uz*truth[9]-c.height()*truth[5])/d;
+                double rx=(x*view[0]+z*view[8]-p.height()*view[4])/s;
+                double ry=(x*view[1]+z*view[9]-p.height()*view[5])/s;
+                double px=Math.hypot(lx-rx,ly-ry)*2176/(2*CROP.tanY());
+                error.add(px);
+                maxSize=Math.max(maxSize,Math.abs((d-.24*truth[6])/(s-.24*view[6])-1));
+                if(trace&&i%10==0)System.out.printf(Locale.US,"%d t%.1f ref(%.2f %.2f %.2f) got(%.2f %.2f %.2f) d%.2f px%.0f period%.3f dy%.3f q%b %s%n",
+                    i,t,c.pos().x(),c.height(),c.pos().z(),p.horizontal().x(),p.height(),p.horizontal().z(),
+                    drift,px,loop.floor.spacing(),loop.spacing==null?0:loop.spacing.delta(),e!=null,loop.cause());
+            }
+        }finally{loop.worker.stop();if(grid)loop.scene.stop();}
+        Collections.sort(error);
+        var result=new Stats(worst,Math.sqrt(total/n),height,error.get(n*95/100),maxSize,solved,quick,pattern);
+        System.out.printf(Locale.US,"Room %d/%d rapid=%b grid=%b RMS %.1fcm peak %.1fcm height %.1fcm foot P95 %.0fpx size %.1f%% full %d rapid %d lines %d%n",
+            route,scene,rapid,grid,result.rms*100,worst*100,height*100,result.p95,maxSize*100,solved,quick,pattern);
+        return result;
+    }
+    public static void main(String[] args)throws Exception{
+        int cases=args.length>0?Integer.parseInt(args[0]):0;
+        int route=cases/10,scene=cases%10;
+        if(args.length==1||args.length==0){
+            run(false,false,route,scene,false);
+            run(true,false,route,scene,false);
+        }
+        run(true,true,route,scene,args.length>1);
+    }
+}

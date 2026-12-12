@@ -68,6 +68,38 @@ class SessionVersionTest(unittest.TestCase):
                     "tentatives après retard", "paires retenues après retard"):
             self.assertIn(key+" ×1", text)
 
+    def test_new_lite_observations(self):
+        text = self.report(self.first+member(
+            event(2, "lite.read", {"path": "camera", "durationNs": 375000, "pairDelayNs": 800000}),
+            event(3, "lite.direct", {"usable": True, "costNs": 2600000, "skipped": 2}),
+            event(4, "lite.rapid", {"ageNs": 17000000, "quality": .87}),
+            event(5, "lite.remoteRequest", {"queued": True, "bytes": 560, "samples": 12}),
+            event(6, "lite.remoteResult", {"accepted": False, "reason": "PRIVATE_LABEL", "roundtripNs": 43000000}),
+            event(7, "lite.pose", {"supported": True, "remoteAppliedM": [.003, 0], "remoteAppliedHeightM": .004}),
+            event(8, "lite.star", {"complete": True}),
+            event(9, "lite.edges", {"jointCount": 8, "patternNs": 1150000}),
+            event(10, "lite.analysis", {"floorPitchM": .12, "floorHeightM": 1.15, "directBase": True}),
+            event(11, "lite.frame", {"free": False}, frame=1),
+            event(12, "session.end", {})))
+        self.assertNotIn("Lecture GL (ms)", text)
+        self.assertNotIn("PRIVATE_LABEL", text)
+        for label in ("lectures caméra directe ×1", "images rapides remplacées ×2",
+                      "fenêtres VPS soumises ×1", "réponses VPS écartées ×1", "Calcul rapide (ms)",
+                      "Décalage VPS affiché", "parties réussies ×1", "poses sur support ×1",
+                      "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
+            self.assertIn(label, text)
+
+    def test_floor_proposal_is_not_a_correction(self):
+        pattern = {"floorHeightM": 1.65, "floorDeltaM": -.05, "floorShiftM": [.008, .015]}
+        text = self.report(self.first+member(
+            event(2, "lite.analysis", {**pattern, "floorUse": "none"}),
+            event(3, "lite.analysis", {**pattern, "floorUse": "height"}),
+            event(4, "session.end", {})))
+        self.assertIn("motifs confirmés ×2", text)
+        self.assertIn("motifs utilisés ×1", text)
+        self.assertIn("Ajustement vertical sol", text)
+        self.assertNotIn("Ajustement XZ sol", text)
+
     def test_snapshot_matches_last_recording_only(self):
         rows = []
         for i in range(2):

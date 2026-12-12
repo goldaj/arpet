@@ -20,7 +20,7 @@ enum TraceMode {
 
     String legend(){
         StringBuilder text=new StringBuilder();
-        if(edges)text.append("<font color='#4DFFF0'>— 2D</font> · ● coins · ┄ 3D "+
+        if(edges)text.append("<font color='#4DFFF0'>— 2D</font> · ● coins · <font color='#FF83E8'>● joints</font> · ┄ 3D "+
             "<font color='#96FF56'>verticale</font> / <font color='#FFAB57'>horizontale</font> / "+
             "<font color='#E0B0FF'>oblique</font>");
         if(calculations){

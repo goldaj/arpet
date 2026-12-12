@@ -121,6 +121,14 @@ final class LivePoseFusion {
         inliers=points;lastCapture=capture;
         return true;
     }
+    /** Correct the same exposure once. This change of metric scale is
+     * independent of velocity. It never counts as a fresh visual fix. */
+    void floor(AnchoredPose.Pose corrected,long time,boolean accepted){
+        if(accepted&&time==lastCapture){
+            visual=target=corrected.horizontal();
+            targetHeight=corrected.height();bridgedHeight=Double.NaN;
+        }else if(!accepted&&time>lastCapture)bridgeHeight(corrected.height());
+    }
     /** A loop closure has already passed independent image consistency checks.
      * It corrects accumulated error rather than providing a walking velocity. */
     boolean observeRevisit(AnchoredPose.Pose fix,Vec2 rawAtCapture,long capture,long now,int points,double residual){
