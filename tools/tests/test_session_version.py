@@ -100,6 +100,17 @@ class SessionVersionTest(unittest.TestCase):
         self.assertIn("Ajustement vertical sol", text)
         self.assertNotIn("Ajustement XZ sol", text)
 
+    def test_remote_residual(self):
+        text = self.report(self.first+member(
+            event(2, "lite.direct", {"usable": True, "early": True}),
+            event(3, "lite.remoteResult", {"accepted": True, "reason": "neutral",
+                                           "velocityMs": [.2, -.05], "riseMs": .71}),
+            event(4, "lite.pose", {"remoteCompared": True, "remoteRemaining": 0.}),
+            event(5, "session.end", {})))
+        for label in ("Vitesse VPS", "Part VPS encore utile", "réponses VPS sous le seuil de bruit ×1",
+                      "poses déjà recalées localement ×1", "calculs lancés avant le rendu ×1"):
+            self.assertIn(label, text)
+
     def test_snapshot_matches_last_recording_only(self):
         rows = []
         for i in range(2):

@@ -368,6 +368,11 @@ class Mode:
                 self.states["poses sur support"] += 1
             if finite(d.get("floorYawDeg")):
                 self.add("Recalage angulaire (°)", abs(d["floorYawDeg"]))
+            if d.get("remoteCompared") and finite(d.get("remoteRemaining")):
+                self.states["contrôles inertiels du VPS"] += 1
+                self.add("Part VPS encore utile (%)", d["remoteRemaining"], 100)
+                if d["remoteRemaining"] < .01:
+                    self.states["poses déjà recalées localement"] += 1
             if vector(d.get("remoteAppliedM"), 2) and finite(d.get("remoteAppliedHeightM")):
                 compensation = math.hypot(*d["remoteAppliedM"], d["remoteAppliedHeightM"])
                 self.add("Décalage VPS affiché (cm)", compensation, 100)
@@ -484,6 +489,10 @@ class Mode:
                 self.add("Mesures par fenêtre VPS", d.get("samples"))
         elif name == "lite.remoteResult":
             self.states["réponses VPS retenues" if d.get("accepted") else "réponses VPS écartées"] += 1
+            if d.get("accepted") and d.get("reason") == "neutral":
+                self.states["réponses VPS sous le seuil de bruit"] += 1
+            if vector(d.get("velocityMs"), 2) and finite(d.get("riseMs")):
+                self.add("Vitesse VPS (m/s)", math.hypot(*d["velocityMs"], d["riseMs"]))
             if not d.get("accepted"):
                 label = {"age": "hors délai", "generation": "ancien suivi", "order": "ordre",
                          "agreement": "désaccord"}.get(str(d.get("reason")), "autre")

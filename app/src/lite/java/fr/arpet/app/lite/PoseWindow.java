@@ -7,15 +7,17 @@ import java.util.ArrayDeque;
 /** Short-lived exposure-time observations. Only offsets from the latest
  * pose and inertial moments are written on the wire. All clocks are relative. */
 final class PoseWindow {
-    static final int REQUEST=0x41525031,RESPONSE=0x41525231,REPLY_SIZE=52;
+    static final int REQUEST=0x41525032,RESPONSE=0x41525232,REPLY_SIZE=64;
     static final long MS=1_000_000L;
     static final int MAX=24;
     private static final Vec2 ZERO=new Vec2(0,0);
     record Row(long time,Vec2 point,double height,double trust,
                Vec2 dv,double up,Vec2 moment,double rise){}
-    record Query(long epoch,long serial,long time,long relative,byte[] packet){}
+    // The absolute base stays on the device. It is not part of packet.
+    record Query(long epoch,long serial,long time,long relative,byte[] packet,LivePoseFusion.Pose base){}
     record Reply(long epoch,long serial,long time,Vec2 shift,double height,double trust,
-                 double residual,long cpuMicros,long roundtripNs){}
+                 double residual,long cpuMicros,long roundtripNs,LivePoseFusion.Pose base,
+                 Vec2 velocity,double riseRate){}
     private final ArrayDeque<Row> samples=new ArrayDeque<>(MAX);
     private long epoch=1,serial,first=-1;
     long epoch(){return epoch;}
@@ -64,16 +66,19 @@ final class PoseWindow {
                 .putFloat((float)s.dv.x()).putFloat((float)s.up).putFloat((float)s.dv.z())
                 .putFloat((float)s.moment.x()).putFloat((float)s.rise).putFloat((float)s.moment.z());
         }
-        return new Query(epoch,serial,r.time,elapsed,packet.array());
+        return new Query(epoch,serial,r.time,elapsed,packet.array(),new LivePoseFusion.Pose(r.point,r.height));
     }
     static Reply parse(Query q,byte[] bytes,long elapsed){
         if(bytes==null||bytes.length!=REPLY_SIZE)return null;
         var b=ByteBuffer.wrap(bytes);
         if(b.getInt()!=RESPONSE||b.getLong()!=q.epoch||b.getLong()!=q.serial||b.getLong()!=q.relative)return null;
         double x=b.getFloat(),y=b.getFloat(),z=b.getFloat(),trust=b.getFloat(),error=b.getFloat();
+        double vx=b.getFloat(),vy=b.getFloat(),vz=b.getFloat();
         int micros=b.getInt();
-        if(!Double.isFinite(x+y+z+trust+error)||Math.sqrt(x*x+y*y+z*z)>.271||
+        if(!Double.isFinite(x+y+z+trust+error+vx+vy+vz)||vx*vx+vy*vy+vz*vz>3.201*3.201||
+                Math.sqrt(x*x+y*y+z*z)>.271||
                 trust<0||trust>1||error<0||error>.051||micros<0||elapsed<0)return null;
-        return new Reply(q.epoch,q.serial,q.time,new Vec2(x,z),y,trust,error,micros,elapsed);
+        return new Reply(q.epoch,q.serial,q.time,new Vec2(x,z),y,trust,error,micros,elapsed,
+            q.base,new Vec2(vx,vz),vy);
     }
 }

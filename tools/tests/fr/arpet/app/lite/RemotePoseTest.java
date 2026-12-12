@@ -35,9 +35,9 @@ public final class RemotePoseTest {
         return q;
     }
     private static PoseWindow.Reply msg(PoseWindow.Query q,long epoch,long serial,long stamp,float x,float y,float trust){
-        byte[] wire=ByteBuffer.allocate(52).putInt(PoseWindow.RESPONSE)
+        byte[] wire=ByteBuffer.allocate(PoseWindow.REPLY_SIZE).putInt(PoseWindow.RESPONSE)
             .putLong(epoch).putLong(serial).putLong(stamp).putFloat(x).putFloat(y).putFloat(0)
-            .putFloat(trust).putFloat(.001f).putInt(1750).array();
+            .putFloat(trust).putFloat(.001f).putFloat(.1f).putFloat(-.3f).putFloat(0).putInt(1750).array();
         return PoseWindow.parse(q,wire,300*MS);
     }
     public static void main(String[] args)throws Exception{

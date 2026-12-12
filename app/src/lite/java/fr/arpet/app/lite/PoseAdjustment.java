@@ -8,8 +8,14 @@ import fr.arpet.core.Vec2;
 final class PoseAdjustment {
     private static final Vec2 ZERO=new Vec2(0,0);
     private static final long MS=1_000_000L;
+    // Only permits cancellation of an existing offset during its fade.
+    // It does not extend the age limits for accepting new observations.
+    private static final long DECAY_CHECK=800*MS;
     private Vec2 shown=ZERO,wanted=ZERO;
     private double height,targetHeight;
+    private PoseWindow.Reply source;
+    private double remaining=1;
+    private boolean compared;
     private long epoch=-1,lastTime=-1,lastFrame=-1,lastSeq=-1,lastCorrection=-1;
     private int used,rejected;
     private String decision="initial";
@@ -18,9 +24,11 @@ final class PoseAdjustment {
     int rejected(){return rejected;}
     Vec2 shift(){return shown;}
     double rise(){return height;}
+    double remaining(){return remaining;}
+    boolean compared(){return compared;}
     void reset(long generation){
         epoch=generation;lastTime=lastFrame=lastSeq=lastCorrection=-1;
-        shown=wanted=ZERO;height=targetHeight=0;decision="reset";
+        shown=wanted=ZERO;height=targetHeight=0;decision="reset";source=null;remaining=1;compared=false;
     }
     private boolean reject(String why){decision=why;rejected++;return false;}
     boolean accept(PoseWindow.Reply result,long frame,long now){
@@ -37,18 +45,64 @@ final class PoseAdjustment {
         // Newer local samples can already have corrected the displacement.
         // Fade older advice, and limit how much it can change an endpoint.
         double gain=result.trust()*Math.min(1,1.30-age*2.35e-9);
-        if(len<.002)gain=0;
+        // A millimetric residual on this time scale can be sensor noise.
+        // Only display advice larger than the uncertainty of the fit.
+        if(len<Math.max(.009,1.3*result.residual()))gain=0;
         else gain=Math.min(gain,.115/len);
         wanted=result.shift().times(gain);targetHeight=result.height()*gain;
+        // A neutral answer starts the fade. Keep the last meaningful
+        // reference for the part of its offset still visible on screen.
+        if(gain>0){source=result;remaining=1;}
+        compared=false;
         lastCorrection=frame;
-        decision="applied";used++;return true;
+        decision=gain>0?"applied":"neutral";used++;return true;
     }
     LivePoseFusion.Pose render(LivePoseFusion.Pose local,long frame){
+        return render(local,frame,null,null);
+    }
+
+    // Transport the server estimate to the displayed exposure, using the
+    // impulse measured after the query. Only REMOVE the component of the
+    // past error already solved locally. Never render an inertial forecast
+    // or add a new translation on any other axis.
+    private void compare(LivePoseFusion.Pose local,long frame,HorizontalMotion xz,VerticalMotion y){
+        compared=false;
+        if(source==null||xz==null||y==null)return;
+        double norm=Math.hypot(source.shift().length(),source.height());
+        if(norm<.009||frame-source.time()<35*MS||frame-source.time()>DECAY_CHECK)return;
+        var planar=xz.integrate(source.time(),frame);
+        var up=y.integral(source.time(),frame);
+        if(planar==null||up==null)return;
+        double dt=(frame-source.time())*1e-9;
+        Vec2 delta=source.base().horizontal().plus(source.shift()).plus(source.velocity().times(dt))
+            .plus(planar.distance()).minus(local.horizontal());
+        double rise=source.base().height()+source.height()+source.riseRate()*dt+up.distance()-local.height();
+        double projection=(delta.x()*source.shift().x()+delta.z()*source.shift().z()+rise*source.height())/(norm*norm);
+        double fraction=Math.max(0,Math.min(1,(projection-.13)/.72));
+        if(!Double.isFinite(fraction))return;
+        compared=true;
+        if(fraction<remaining){
+            // When the local pose already closed the gap, leave no visible
+            // residual to be subtracted a second time on the next exposure.
+            double k=fraction/remaining;
+            wanted=wanted.times(k);targetHeight*=k;
+            if(k<.65){
+                shown=shown.times(k);height*=k;
+            }
+            remaining=fraction;
+        }
+    }
+    LivePoseFusion.Pose render(LivePoseFusion.Pose local,long frame,HorizontalMotion xz,VerticalMotion y){
         if(frame>lastFrame){
             double dt=lastFrame<0?0:Math.min(.08,(frame-lastFrame)*1e-9);
             lastFrame=frame;
             boolean expired=lastCorrection<0||frame-lastCorrection>245*MS;
             if(expired){wanted=ZERO;targetHeight=0;}
+            if(source!=null&&(frame-source.time()>DECAY_CHECK||
+                    wanted.length()==0&&targetHeight==0&&Math.hypot(shown.length(),height)<.001)){
+                source=null;remaining=1;
+            }
+            compare(local,frame,xz,y);
             double blend=1-Math.exp(-dt/(expired?.16:.067));
             Vec2 delta=wanted.minus(shown);
             double dh=targetHeight-height;

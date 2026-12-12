@@ -466,7 +466,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
-            var camera=visualEnabled?assist.render(localCamera,time,now,still):localCamera;
+            var camera=visualEnabled?assist.render(localCamera,time,now,still,tracking):localCamera;
             var rawBasis=pose.deviceToEnu();
             double floorYaw=tracking.floor.yaw();
             if(floorYaw!=0)pose=new LitePoseSource.Estimate(FloorGuide.orient(rawBasis,floorYaw),pose.owner(),pose.timestampNanos());
@@ -483,6 +483,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "deviceToEnu",rawBasis,"floorYawDeg",Math.toDegrees(floorYaw),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
                 "supported",still,"noiseMs2",tracking.rest.noise(),
                 "localCamera",localCamera.horizontal(),"localHeightM",localCamera.height(),
+                "remoteCompared",visualEnabled&&!still&&assist.compared(),"remoteRemaining",assist.remaining(),
                 "remoteAppliedM",lens.minus(localCamera.horizontal()),"remoteAppliedHeightM",camera.height()-localCamera.height(),
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
                 "distanceM",motion.distanceMetres(),"ignored",motion.ignoredSteps(),"source",motion.source(),

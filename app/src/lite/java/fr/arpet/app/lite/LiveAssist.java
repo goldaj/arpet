@@ -52,7 +52,9 @@ final class LiveAssist {
                 "samples",window.size(),"trust",confidence,"queued",sent,"bytes",q.packet().length);
         }
     }
-    LivePoseFusion.Pose render(LivePoseFusion.Pose local,long frame,long now,boolean still){
+    double remaining(){return adjustment.remaining();}
+    boolean compared(){return adjustment.compared();}
+    LivePoseFusion.Pose render(LivePoseFusion.Pose local,long frame,long now,boolean still,TrackingLoop tracking){
         if(knownCycle!=cycle)reset();
         PoseLink connection=link;
         if(connection==null)return local;
@@ -64,7 +66,8 @@ final class LiveAssist {
             SessionLog.event("lite.remoteResult","captureNs",result.time(),"epoch",result.epoch(),"serial",result.serial(),
                 "roundtripNs",latency,"computeUs",result.cpuMicros(),"accepted",ok,"reason",adjustment.decision(),
                 "decisionAgeNs",now-result.time(),"lagNs",frame-result.time(),"confidence",result.trust(),
-                "residualM",result.residual(),"horizontalM",result.shift(),"heightM",result.height());
+                "residualM",result.residual(),"horizontalM",result.shift(),"heightM",result.height(),
+                "velocityMs",result.velocity(),"riseMs",result.riseRate());
         }
         if(errors!=connection.failures()){
             errors=connection.failures();
@@ -73,7 +76,7 @@ final class LiveAssist {
         }
         if(still)return new LivePoseFusion.Pose(local.horizontal().plus(adjustment.shift()),
             Math.max(.40,Math.min(2.40,local.height()+adjustment.rise())));
-        return adjustment.render(local,frame);
+        return adjustment.render(local,frame,tracking.fusion.motion,tracking.vertical);
     }
     String status(long now){
         var l=link;

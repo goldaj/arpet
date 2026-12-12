@@ -12,8 +12,10 @@ from struct import Struct
 HEADER = Struct("!4sqqqI")
 SAMPLE = Struct("!11f")
 RESULT = Struct("!4sqqq5fI")
+MOTION_RESULT = Struct("!4sqqq8fI")
 MIN_SAMPLES, MAX_SAMPLES = 6, 24
 EMPTY = (0., 0., 0., 0., 0.)
+NO_MOTION = EMPTY + (0., 0., 0.)
 
 
 def validate(rows):
@@ -96,19 +98,84 @@ def smooth(rows, axis):
     return x
 
 
-def estimate(rows):
+def interrupted(rows):
+    """Short, constant visual offset following a loss of confidence.
+
+    After subtracting measured acceleration, a physically continuous camera
+    has the same unknown linear drift before and after the interruption.
+    Look for a step in *position* with that same slope. Refuse an inconsistent
+    prefix, changing error, a one-frame excursion, or a gap too far in the past.
+    """
+    split = next((i for i in range(len(rows)-1, 0, -1)
+                  if rows[i][4] < .45 <= rows[i-1][4]), None)
+    if split is None or split < 5 or split == len(rows)-1 or rows[split][0] < -.75:
+        return None
+    # Build the acceleration-only displacement once, at irregular times.
+    t = [r[0] for r in rows]
+    pre = []
+    for i in range(split-1, -1, -1):
+        if t[split]-t[i] > 1.15 or rows[i][4] < .60:
+            break
+        pre.append(i)
+    if len(pre) < 5 or t[pre[0]]-t[pre[-1]] < .36:
+        return None
+    mean_t = sum(t[i] for i in pre)/len(pre)
+    variance = sum((t[i]-mean_t)**2 for i in pre)
+    offsets, rates = [], []
+    for k in range(3):
+        drift = [rows[0][1+k]]
+        moment = velocity = 0.
+        for i in range(1, len(rows)):
+            moment += velocity*(t[i]-t[i-1]) + rows[i][8+k]
+            velocity += rows[i][5+k]
+            drift.append(rows[i][1+k]-moment)
+        mean = sum(drift[i] for i in pre)/len(pre)
+        slope = sum((drift[i]-mean)*(t[i]-mean_t) for i in pre)/variance
+        offsets.append([mean+slope*(x-mean_t)-v for x, v in zip(t, drift)])
+        rates.append(velocity+slope)
+    delta = list(zip(*offsets))
+    spread = sqrt(sum(hypot(*delta[i])**2 for i in pre)/len(pre))
+    if spread > .015 or max(hypot(*delta[i]) for i in pre) > .029 or hypot(*rates) > 2.85:
+        return None
+    initial = hypot(*delta[split])
+    if initial < max(.056, 6*spread) or initial > .205:
+        return None
+    for i in range(split+1, len(rows)):
+        discord = hypot(*(a-b for a, b in zip(delta[i], delta[split])))
+        if discord > min(initial*.42, .022+.037*(t[i]-t[split])):
+            return None
+    if not .041 <= hypot(*delta[-1]) <= .22:
+        return None
+    # The uncertainty of the velocity estimate grows with the horizon.
+    confidence = min(.91, .98-6*spread) * (1+.48*t[split])
+    return (*delta[-1], confidence, spread, *rates)
+
+
+def estimate_motion(rows):
     validate(rows)
     good = [i for i, r in enumerate(rows) if r[4] >= .45]
     if len(good) < 4 or rows[good[-1]][0] < -.32 or rows[good[-3]][0] < -.8:
-        return EMPTY
+        return NO_MOTION
+    repair = interrupted(rows)
+    if repair is not None:
+        return repair
     tracks = [smooth(rows, k) for k in range(3)]
     correction = tuple(tracks[k][-1] - rows[-1][k+1] for k in range(3))
     # Robust recent inlier residual and speed guard limit the trust in a
     # window that mixes changed frames of reference or IMU saturation.
     errors = sorted(hypot(*(tracks[k][i]-rows[i][k+1] for k in range(3))) for i in good[-10:])
     noise = errors[len(errors)//2]
-    speed = hypot(*(a[-1]-a[-2] for a in tracks))/(-rows[-2][0]+rows[-1][0])
-    if speed > 2.85 or noise > .05 or hypot(*correction) > .27:
-        return EMPTY
+    dt = rows[-1][0]-rows[-2][0]
+    speed = hypot(*(a[-1]-a[-2] for a in tracks))/dt
+    # Account for acceleration inside the last interval. The phone uses
+    # the terminal velocity only to verify that an error still exists.
+    velocity = tuple((a[-1]-a[-2]-rows[-1][8+k])/dt+rows[-1][5+k]
+                     for k, a in enumerate(tracks))
+    if speed > 2.85 or hypot(*velocity) > 3.2 or noise > .05 or hypot(*correction) > .27:
+        return NO_MOTION
     trust = min(1., len(good)/7) * max(0., 1-noise/.065) * (1+rows[good[-1]][0])
-    return (*correction, trust, noise)
+    return (*correction, trust, noise, *velocity)
+
+
+def estimate(rows):
+    return estimate_motion(rows)[:5]

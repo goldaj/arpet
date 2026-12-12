@@ -6,7 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from refine import EMPTY, HEADER, RESULT, SAMPLE, estimate, smooth  # noqa: E402
+from refine import (EMPTY, HEADER, MOTION_RESULT, RESULT, SAMPLE,  # noqa: E402
+                    estimate, estimate_motion, interrupted, smooth)
 
 
 def trace(seed=10, jitter=.0, rate=10, count=18):
@@ -24,6 +25,30 @@ def trace(seed=10, jitter=.0, rate=10, count=18):
 
 
 class RefineTest(unittest.TestCase):
+    def test_terminal_velocity(self):
+        self.assertEqual(MOTION_RESULT.size, 64)
+        for rate in (6, 8, 10, 12):
+            values = estimate_motion(trace(rate=rate))
+            self.assertEqual(estimate(trace(rate=rate)), values[:5])
+            self.assertLess(math.dist(values[5:], (.5, -.8, -.3)), 1e-6)
+
+    def test_interruption_needs_independent_consistency(self):
+        for rate in (6, 8, 10, 12):
+            for seed in range(10):
+                clean = trace(seed, .001, rate)
+                clean[-4][4] = 0.
+                self.assertIsNone(interrupted(clean))
+                for sample in clean[-4:]:
+                    sample[2] += .108
+                result = interrupted(clean)
+                self.assertIsNotNone(result)
+                self.assertAlmostEqual(result[1], -.108, delta=.012)
+                self.assertLess(abs(estimate_motion(clean)[1]+.108), .012)
+                clean[-1][2] -= .108
+                self.assertIsNone(interrupted(clean))
+                clean[-2][4] = clean[-3][4] = 0.
+                self.assertIsNone(interrupted(clean))
+
     def test_wire(self):
         self.assertEqual((HEADER.size, SAMPLE.size, RESULT.size), (32, 44, 52))
         packet = b''.join(SAMPLE.pack(*r) for r in trace())
