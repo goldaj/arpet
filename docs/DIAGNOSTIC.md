@@ -6,11 +6,13 @@ Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’éc
 
 **Mise à jour du 12 décembre 2026** · [Glissement en virage, relecture et test de la 0.9.3](ORBITE_LITE.md). Le journal comprend aussi les accélérations horizontales dans le repère local, l’anticipation horizontale, la correction inertielle, les déplacements récupérés et les retours sur référence protégée. Les échantillons de la 0.9.2 permettent une relecture partielle.
 
+**Contours de la 0.9.4** · Voir [la légende, les champs de journal et le test de parallaxe](SCENE_LITE.md). Le filtre visuel sélectionné ne coupe ni les calculs ni le journal. L’export SVG réunit par défaut toutes les couches vectorielles enregistrées. Ajouter `--visible-only` pour retrouver le filtre choisi. Les variations de couleur du rendu GPU ne sont visibles que dans la vidéo.
+
 ## Filmer un essai utile
 
 1. Choisir **AR Lite**. Ouvrir **Réglages** et indiquer la hauteur de l’objectif. Repérer un joint, une marque sur un tapis ou le contact d’un meuble avec le sol. Éviter les écrans et les personnes dans le champ.
 2. Appuyer sur le **rond rouge**. Accepter le dialogue Android et sélectionner AR Pet si ce choix existe. Sur les appareils qui capturent tout l’écran, masquer les notifications privées. Le dialogue peut interrompre puis relancer la caméra. Attendre le retour du flux avant le placement.
-3. Conserver **Vision**, passer en **Fixe**, toucher le détail choisi **une seule fois**. Activer **Tracés**. Utiliser **Mesures** au besoin. L’indication en haut à gauche donne le temps écoulé depuis le début du journal, en secondes.
+3. Conserver **Vision**, passer en **Fixe**, toucher le détail choisi **une seule fois**. Activer **Tracés → Contours**, puis **Tout** pour voir aussi les calculs. Utiliser **Mesures** au besoin. L’indication en haut à gauche donne le temps écoulé depuis le début du journal, en secondes.
 4. Filmer quelques secondes immobile, puis avancer d’environ 50 cm, reculer, se décaler sur un côté et faire un arc en gardant la marque visible. Vérifier la croix jaune pendant tout le trajet. Faire une deuxième prise sur un sol moins détaillé ou en ouvrant la caméra dans une autre direction. Les dimensions du trajet servent à reproduire le test.
 5. Arrêter avec le **carré blanc**. Attendre la confirmation. Quitter l’application pour terminer le journal. Regrouper les deux fichiers de même identifiant de session et les transmettre seulement après relecture. Le menu propose aussi le partage volontaire du journal en cours sur Android 10 et suivants.
 

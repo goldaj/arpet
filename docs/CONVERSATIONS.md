@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc) puis [reprise des corrections](#reprise-des-corrections) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -141,3 +141,23 @@ Suite chronologique de la campagne précédente. Heures UTC des messages accessi
 - **13:13:48 · Assistant.** Fournir le lien de l’APK 0.9.3 et confirmer son intégrité et la continuité de la signature.
 
 Voir [AP-LITE-013](ORBITE_LITE.md). Couverture arrêtée avant les derniers contrôles GitHub et la réponse finale. Seuls les résultats agrégés sont conservés. Les messages privés, médias, journaux de mesures, liens de distribution et identifiants sont exclus.
+
+## Contours de la scène
+
+12 décembre 2026, heures UTC de la conversation disponible. Suite de la campagne précédente.
+
+- **13:15:32 · Assistant.** Indiquer la mise à jour du code et du suivi du ticket de rotation.
+- **13:18:16 · Assistant.** Remettre le lien privé de la 0.9.3 avec les limites des essais de virage.
+- **13:23:02 · Propriétaire.** Constater une amélioration insuffisante. Demander de repérer les lignes visibles des objets et d’étudier l’affinement par des vues successives de la même scène. Fournir une nouvelle vidéo et son journal.
+- **13:23:08 · Assistant.** Proposer de confronter la prise, les mesures et la géométrie des tracés existants.
+- **13:24:35 · Propriétaire.** Autoriser notamment un petit modèle prédictif local si le téléphone reste suffisamment fluide.
+- **13:24:42 · Assistant.** Garder cette piste ouverte et vérifier la charge de la version précédente.
+- **13:27:58 · Assistant.** Identifier des traits de déplacement des points et proposer de séparer contours immédiats et arêtes confirmées depuis plusieurs points de vue.
+- **13:34:23 · Assistant.** Signaler 41 mesures tardives et privilégier une première solution géométrique locale.
+- **13:36:07 · Assistant.** Identifier une vitesse apparente lors d’une reprise d’ancienne référence. Distinguer sa détection en relecture de son effet physique.
+- **13:37:58 · Assistant.** Rapporter la détection sur une première image de la vidéo, hors interface.
+- **13:40:17 · Assistant.** Décider de renforcer le contraste des traits fins après essai sur fond clair en émulation.
+- **13:42:38 · Assistant.** Confirmer la continuité de la signature et vérifier les filtres de tracés.
+- **13:44:40 · Assistant.** Signaler la lecture du journal et du MP4 de test, les échecs de caméra en émulation et la réserve sur les performances physiques.
+
+Voir [AP-LITE-014 et les preuves](SCENE_LITE.md). Couverture partielle arrêtée avant les derniers contrôles distants et la remise de la version. Les échanges privés sont synthétisés. Les fichiers de mesure, images, identifiants et liens de livraison restent hors du dépôt.

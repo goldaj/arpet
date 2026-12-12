@@ -1,10 +1,10 @@
 # AR Pet
 
-**12 décembre 2026 · Branche `develop` · APK Android unique 0.9.3-dev (14)**
+**12 décembre 2026 · Branche `develop` · APK Android unique 0.9.4-dev (15)**
 
 Une boule de poils noire de 48 cm, animée en 3D. Le prototype fonctionne au premier plan. La promenade autonome vise un rayon de 2 m. Le compagnon peut rester visible au-delà pendant son rattrapage. Les quatre comportements sont l’attente, la promenade, le rattrapage et le repos.
 
-[Tourner autour du compagnon](docs/ORBITE_LITE.md) · [Descendre et se relever](docs/HAUTEUR_LITE.md) · [Mémoire de session Lite](docs/MEMOIRE_LITE.md) · [Essai, vidéo, journaux et mesures](docs/DIAGNOSTIC.md) · [Reprise initiale](docs/REPRISE.md) · [28 tickets et critères](docs/BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](docs/audit/README.md) · [Journal](docs/CONVERSATIONS.md)
+[Repérer les contours de la pièce](docs/SCENE_LITE.md) · [Tourner autour du compagnon](docs/ORBITE_LITE.md) · [Descendre et se relever](docs/HAUTEUR_LITE.md) · [Mémoire de session Lite](docs/MEMOIRE_LITE.md) · [Essai, vidéo, journaux et mesures](docs/DIAGNOSTIC.md) · [Reprise initiale](docs/REPRISE.md) · [28 tickets et critères](docs/BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit initial](docs/audit/README.md) · [Journal](docs/CONVERSATIONS.md)
 
 ## Essayer sur le téléphone actuel
 
@@ -15,6 +15,8 @@ Télécharger **arpet-unified** dans une [exécution réussie de la CI de develo
 | [AR Lite](docs/AR_LITE.md) | **Priorité sur Redmi.** Autoriser la caméra. Le détecteur de pas reste facultatif. Ouvrir Réglages, indiquer la hauteur initiale de l’objectif, laisser ce réglage inchangé pendant les mouvements, conserver Vision, passer de Libre à Fixe et toucher une zone de sol texturée. S’approcher, reculer et faire le tour. Mesures affiche le diagnostic. Tracés superpose les repères. |
 | [Simulation](docs/SIMULATION.md) | Observer le modèle, comparer les trois niveaux de pelage et rejouer les transitions sur un sol virtuel. Aucune caméra nécessaire. |
 | [ARCore](docs/RECETTE_POC.md) | Suivi natif sur appareil compatible. Essai sur Pixel 8a différé. La localisation facultative sert au diagnostic. |
+
+**En 0.9.4**, active **Tracés → Contours** pour suivre les bords des objets. Le turquoise signale un contour à l’écran et les points blancs indiquent les coins et jonctions. Déplace le téléphone sur le côté en gardant un bord visible. Une arête confirmée en profondeur devient verte pour une verticale, orange pour une horizontale ou violette pour une oblique. **Tout** réunit les couches. **Calculs** garde les anciens repères. **Masquer** conserve l’analyse tant que Vision reste active.
 
 **En Fixe**, le point choisi et le cap du corps sont conservés dans le monde virtuel. Replacer vise le centre de l’image. Une pause courte dans le même mode conserve le placement. Sortir par Menu termine la scène. Si les repères visuels manquent, la pose estimée peut dériver. Revenir vers le sol connu aide le recalage. Depuis la 0.9.1, **Mesures** indique les vues gardées en mémoire et les retours confirmés. La caméra se recale progressivement lorsque deux observations confirment la même zone. La 0.9.2 recherche simultanément la hauteur et le déplacement de la caméra en cas de difficulté. Un bref relais vertical utilise l’accéléromètre pendant les pertes. La 0.9.3 tient compte de l’accélération horizontale pendant les virages, conserve la même position de caméra sur une image répétée et cherche à récupérer le déplacement perdu après une mesure fragile. Seul un essai sur appareil permet de mesurer la dérive physique.
 
