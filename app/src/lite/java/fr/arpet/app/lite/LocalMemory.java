@@ -25,7 +25,7 @@ final class LocalMemory {
     void remember(LocalWindow.Match match){
         if(!match.fromSaved()||!LocalWindow.strong(match.fit()))return;
         var key=match.key();
-        if(key.reference().features().size()<14)return;
+        if(key.reference().frame().blurred()||key.reference().features().size()<14)return;
         for(var prior:keys){
             if(prior==key)return;
             if(prior.pose().horizontal().distance(key.pose().horizontal())<.24

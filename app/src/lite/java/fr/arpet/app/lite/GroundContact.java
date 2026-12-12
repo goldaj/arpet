@@ -14,6 +14,8 @@ final class GroundContact {
         }
         Observation measure(GroundFlow.Frame frame,LivePoseFusion.Pose pose,ContactPatch.Scratch scratch,
                             LongSupplier clock){
+            if(reference==null&&frame.blurred())
+                return new Observation(generation,frame.time(),0,0,0,null,null,true);
             long start=clock.getAsLong();
             // The one retained grid owns its pixels. The transient grid
             // may use scratch because only its scalar results leave here.
@@ -21,14 +23,18 @@ final class GroundContact {
             var grid=new ContactPatch(target,frame,pose,storage);
             var fit=reference==null?null:reference.fit(grid,scratch);
             return new Observation(generation,frame.time(),clock.getAsLong()-start,grid.valid,grid.contrast,
-                reference==null&&grid.usable?grid:null,fit);
+                reference==null&&grid.usable?grid:null,fit,false);
         }
     }
     record Observation(long generation,long time,long costNs,int pixels,double contrast,
-                       ContactPatch candidate,ContactPatch.Fit fit){}
+                       ContactPatch candidate,ContactPatch.Fit fit,boolean blurred){}
     private long generation,checked=-1,last=-1,ready=-1,confirmedAt=-1;
     private ContactPatch reference;
     private Vec2 target,previous;
+    // Location of the solved contact in the initially sampled grid. Both
+    // values belong to the immutable reference, including over a resume.
+    Vec2 keyOffset=ZERO;
+    double keyRatio=1;
     private double lastRise;
     Observation observation;
     String decision="none";
@@ -38,7 +44,7 @@ final class GroundContact {
     Vec2 target(){return target;}
     boolean recent(long now){return confirmedAt>0&&now>=confirmedAt&&now-confirmedAt<=590*MS;}
     void place(Vec2 point){
-        target=point;reference=null;generation++;last=ready=-1;
+        target=point;reference=null;generation++;last=ready=-1;keyOffset=ZERO;keyRatio=1;
         interrupt();
     }
     void interrupt(){
@@ -65,7 +71,17 @@ final class GroundContact {
         // A slow device gets more time between attempts. No waiting on GL.
         ready=time+Math.min(320*MS,Math.max(0,sample.costNs()-8*MS)*12);
         if(reference==null){
+            if(sample.blurred()){decision="blur";return base;}
             if(measured&&sample.candidate()!=null&&sample.candidate().target.equals(target)){
+                // The worker projected this grid using the last available
+                // pose. The optical solve for the SAME exposure can now be
+                // different. Express its true centre and scale in the grid.
+                double ratio=prior.height()/base.height();
+                var offset=prior.horizontal().minus(target).plus(target.minus(base.horizontal()).times(ratio));
+                if(!Double.isFinite(ratio+offset.length())||Math.abs(ratio-1)>.075||offset.length()>.080){
+                    decision="unstable";return base;
+                }
+                keyRatio=ratio;keyOffset=offset;
                 reference=sample.candidate();decision="learned";
             }else decision="waiting";
             return base;
@@ -79,9 +95,10 @@ final class GroundContact {
         // The fit was measured before the full registration arrived.
         // Transfer its observed ray to the *new* height, so that a newer
         // optical or inertial solution cannot pay the same motion twice.
-        var ray=target.minus(prior.horizontal()).plus(fit.shift()).times(1/prior.height());
+        var shift=fit.shift().plus(keyOffset.times(fit.scale()));
+        var ray=target.minus(prior.horizontal()).plus(shift).times(1/prior.height());
         gap=target.minus(base.horizontal()).minus(ray.times(base.height()));
-        rise=prior.height()/fit.scale()-base.height();
+        rise=prior.height()/(fit.scale()*keyRatio)-base.height();
         if(!Double.isFinite(rise+gap.length())||Math.abs(rise)>.16||gap.length()>.13){
             decision="conflict";previous=null;
             return base;

@@ -22,7 +22,7 @@ final class LiteMapView extends View {
         super(c);
         setVisibility(GONE);setClickable(true);
         setContentDescription("Carte locale. Caméra au centre, compagnon jaune, obstacles estimés roses. "+
-            "Les points creux restent à vérifier. Un mètre par cercle.");
+            "Les points creux restent à vérifier. Un mètre par cercle. Toucher pour changer de côté.");
     }
     void update(State data){
         if(data!=null&&SystemClock.elapsedRealtimeNanos()-data.time()>550_000_000L)data=null;

@@ -82,7 +82,36 @@ public final class HeightBridgeTest {
             System.out.printf("Lift %+d | blind height error %.3f m, after %.3f m, %d predictions%n",sign,error,after,count);
         }finally{loop.worker.stop();}
     }
+    private static GroundFlow.Frame pose(int t,double yaw,double tilt){
+        var m=MotionFixture.orientation(yaw,tilt,.03);
+        LiteGeometry.viewFromBasis(m,ZERO,1.20,m);
+        return new GroundFlow.Frame(128,192,new byte[128*192],m,MotionFixture.CROP,1.20,t*MS,ZERO);
+    }
+    private static void send(TrackingLoop loop,GroundFlow.Frame frame)throws InterruptedException{
+        loop.offer(frame,loop.fusion.at(ZERO));
+        for(int i=0;i<2000;i++){
+            if(loop.poll(frame.time()+140*MS)!=null)return;
+            Thread.sleep(2);
+        }
+        throw new AssertionError("worker timeout");
+    }
+    private static void turn(int sign)throws InterruptedException{
+        var loop=new TrackingLoop();loop.reset(1.20);loop.worker.start();
+        try{
+            for(int t=950;t<2200;t+=10)loop.vertical.sample(t*MS,G);
+            for(int i=10;i<=13;i++)loop.bridge.observe(pose(i*100,0,.81),1.2+(i-10)*.05);
+            // The camera is still pitched down, but the original detail is
+            // now outside the crop. Do not extrapolate the old lift into a wall.
+            send(loop,pose(1430,.21*sign,.67));
+            check(loop.bridging&&loop.bridgeOverlap>.45,"Relais perdu en flexion");
+            send(loop,pose(1600,1.02*sign,.48));
+            check(loop.bridgeTurn&&loop.bridgeOverlap<.25&&!loop.bridging&&loop.heightPrediction==null,
+                "Montée extrapolée sur le côté");
+            send(loop,pose(1810,0,.81));
+            check(!loop.bridging&&loop.heightPrediction==null,"Ancienne vitesse reprise après un tour");
+        }finally{loop.worker.stop();}
+    }
     public static void main(String[] args)throws InterruptedException{
-        gates();blind(-1);blind(1);
+        gates();turn(1);turn(-1);blind(-1);blind(1);
     }
 }

@@ -58,6 +58,71 @@ public final class GroundContactTest {
         track.place(null);
         check(track.referenceTime()<0&&track.target()==null,"Ancre conservée en Libre");
     }
+    // A view can be three captures old by the time the full solve places
+    // it. The learned texture must reflect that solve, not the earlier prior.
+    private static void firstExposure(){
+        var track=new GroundContact();
+        var buffers=new ContactPatch.Scratch();
+        var base=new AnchoredPose.Pose(ORIGIN.horizontal(),ORIGIN.height());
+        long start=1_000*MS;
+        track.place(POINT);
+        double scale=1.038;
+        Vec2 stale=POINT.plus(ORIGIN.horizontal().minus(POINT).times(scale)).plus(new Vec2(.047,-.021));
+        var prior=new LivePoseFusion.Pose(stale,ORIGIN.height()*scale);
+        var key=track.request(start,false).measure(frame(start,0),prior,buffers);
+        track.observe(key,start,prior,base,true,false);
+        check(track.referenceTime()==start,"Première grille absente");
+        for(int i=1;i<=5;i++){
+            long time=start+i*340*MS;
+            var obs=track.request(time,false).measure(frame(time,0),ORIGIN,buffers);
+            var fixed=track.observe(obs,time,ORIGIN,base,true,false);
+            if(i==2){
+                double shift=fixed.horizontal().length(),rise=Math.abs(fixed.height()-base.height());
+                System.out.printf(Locale.US,"First grid drift %.2f/%.2f cm%n",shift*100,rise*100);
+                check(track.recent(time),"Confirmation attendue");
+                check(shift<.008&&rise<.010,"Une erreur de la première image a contaminé la référence");
+            }
+        }
+    }
+    private static GroundFlow.Frame sweep(long t,double smear){
+        var f=frame(t,0);
+        LiteGeometry.viewFromBasis(f.view(),f.steps(),f.heightMetres(),f.view());
+        return new GroundFlow.Frame(f.width(),f.height(),f.grey(),f.view(),f.crop(),f.heightMetres(),
+            f.time(),f.steps(),smear);
+    }
+    private static void learning(){
+        var track=new GroundContact();
+        var buffers=new ContactPatch.Scratch();
+        var base=new AnchoredPose.Pose(ORIGIN.horizontal(),ORIGIN.height());
+        long start=1_000*MS;
+        track.place(POINT);
+        var key=track.request(start,false).measure(sweep(start,44),ORIGIN,buffers);
+        track.observe(key,start,ORIGIN,base,true,false);
+        check(track.referenceTime()<0&&track.decision.equals("blur"),"Appui appris en mouvement rapide");
+        var bad=new LivePoseFusion.Pose(new Vec2(.106,0),ORIGIN.height());
+        long t=start+130*MS;
+        track.observe(track.request(t,false).measure(sweep(t,7),bad,buffers),t,bad,base,true,false);
+        check(track.referenceTime()<0&&track.decision.equals("unstable"),"Appui appris trop loin");
+        t+=340*MS;
+        track.observe(track.request(t,false).measure(sweep(t,7),ORIGIN,buffers),t,ORIGIN,base,true,false);
+        check(track.referenceTime()==t,"Reprise de l’apprentissage");
+        var store=new AnchorTrack();
+        var attempt=store.copy();
+        check(attempt.observe(sweep(start,48))==null,"Première image trop rapide");
+        store.adoptSearchProgress(attempt);
+        check(store.observe(sweep(start+225*MS,34))==null,"Attente trop brève");
+        var first=store.observe(sweep(start+320*MS,35));
+        check(first!=null&&first.seed(),"Attente excessive de l’origine");
+        var sharper=store.observe(sweep(start+450*MS,6));
+        check(sharper!=null&&sharper.fit()!=null&&sharper.renew(),"Pas de deuxième vue plus nette");
+        var mem=new LocalMemory();
+        for(double blur:new double[]{41,8}){
+            var ref=LocalGroundAnchor.reference(sweep(start,blur));
+            var m=new LocalWindow.Match(new LocalWindow.Key(ref,base),sharper.fit(),true);
+            mem.remember(m);
+            check(mem.size()==(blur>30?0:1),"Mémoire longue et flou");
+        }
+    }
     private static void orbit(int scene){
         var buffers=new ContactPatch.Scratch();
         ContactPatch key=null;
@@ -107,7 +172,7 @@ public final class GroundContactTest {
         check(p95<.025&&errors.get(n-1)<.050&&worstScale<.045,"Appui ambigu "+scene);
     }
     public static void main(String[] args)throws Exception{
-        controls();
+        controls();firstExposure();learning();
         for(int scene:new int[]{0,2,8,11,14,15,16})orbit(scene);
         var sample=RoomReplay.run(true,true,3,2,false,1,false,null,true);
         check(sample.rms()<.037&&sample.p95()<23&&sample.peakPx()<58&&sample.scale()<.055&&

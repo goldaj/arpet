@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,9 +36,17 @@ public final class LiteActivity extends Activity {
     private StepPoseSource poseSource;
     private LiteCamera camera;
     private SurfaceTexture texture;
-    private TextView status,title,key;
+    private TextView status,title,smallClock,key;
+    private ImageButton clearView;
+    private boolean clear,mapAtEnd;
+    private void labelView(){
+        String action=clear?"Rétablir les commandes":"Dégager la vue";
+        clearView.setContentDescription(action);clearView.setTooltipText(action);
+        clearView.setImageResource(clear?R.drawable.ic_show_tools:R.drawable.ic_clear_view);
+        Ui.surface(clearView,clear?Ui.GLASS:0x11FFFFFF,24);
+    }
     private void updateLegend(){
-        if(key!=null)key.setVisibility(showGuides&&details&&(panel==null||!panel.expanded())?View.VISIBLE:View.GONE);
+        if(key!=null)key.setVisibility(!clear&&showGuides&&details&&(panel==null||!panel.expanded())?View.VISIBLE:View.GONE);
         if(status!=null)status.requestLayout();
     }
     private LitePanel panel;
@@ -47,7 +56,7 @@ public final class LiteActivity extends Activity {
             if(!showGuides||!foreground||destroyed)return;
             long tenths=SessionLog.elapsedMs()/100;
             if(guideMode.map)plan.update(renderer.plan);
-            title.setText(getString(R.string.elapsed,tenths/10,tenths%10));
+            (clear?smallClock:title).setText(getString(R.string.elapsed,tenths/10,tenths%10));
             ui.postDelayed(this,100);
         }
     };
@@ -78,13 +87,15 @@ public final class LiteActivity extends Activity {
                 super.onLayout(changed,l,t,r,b);
                 if(renderer==null||surface==null)return;
                 boolean map=plan.getVisibility()==VISIBLE;
+                int lower=bottom.getVisibility()==GONE?surface.getBottom():bottom.getTop();
                 if(map){
-                    var dial=TraceMode.dial(top.getBottom(),bottom.getTop(),plan.getMeasuredWidth(),dp(6));
-                    int left=getLayoutDirection()==LAYOUT_DIRECTION_RTL?plan.getRight()-dial.size():plan.getLeft();
+                    var dial=TraceMode.dial(top.getBottom(),lower,plan.getMeasuredWidth(),dp(6));
+                    boolean right=mapAtEnd!=(getLayoutDirection()==LAYOUT_DIRECTION_RTL);
+                    int left=right?surface.getRight()-dp(10)-dial.size():surface.getLeft()+dp(10);
                     plan.layout(left,dial.top(),left+dial.size(),dial.top()+dial.size());
                 }
                 int x=surface.getLeft(),y=surface.getTop();
-                renderer.safeRegion(surface.getWidth(),top.getBottom()-y,bottom.getTop()-y,
+                renderer.safeRegion(surface.getWidth(),top.getBottom()-y,lower-y,
                     map?plan.getLeft()-x:0,map?plan.getTop()-y:0,map?plan.getRight()-x:0,map?plan.getBottom()-y:0);
             }
         };
@@ -124,6 +135,11 @@ public final class LiteActivity extends Activity {
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         plan=new LiteMapView(this);
+        plan.setTooltipText("Changer la carte de côté");
+        plan.setOnClickListener(v->{
+            mapAtEnd=!mapAtEnd;root.requestLayout();
+            SessionLog.event("lite.mapSide","end",mapAtEnd,"clear",clear);
+        });
         int diameter=Math.min(dp(132),getResources().getDisplayMetrics().widthPixels/3);
         var mapLayout=new FrameLayout.LayoutParams(diameter,diameter,Gravity.START|Gravity.CENTER_VERTICAL);
         mapLayout.setMarginStart(dp(10));root.addView(plan,mapLayout);
@@ -132,9 +148,15 @@ public final class LiteActivity extends Activity {
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(9),dp(3),dp(5),dp(8));top.setBackground(Ui.round(this,Ui.GLASS,22));top.setClickable(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);top.addView(header);
-        title=label("Lite",14);title.setSingleLine(true);title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        header.addView(title,new LinearLayout.LayoutParams(0,dp(45),.70f));
+        clearView=new ImageButton(this);
+        clearView.setPadding(0,0,0,0);labelView();
+        header.addView(clearView,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        var leftSpace=Ui.share(header,new View(this),1,1);leftSpace.setVisibility(View.GONE);
+        smallClock=label("",13);smallClock.setTextColor(Ui.LIGHT);
+        smallClock.setBackground(Ui.round(this,Ui.GLASS,18));Ui.pad(smallClock,10,5);
+        smallClock.setGravity(Gravity.CENTER);smallClock.setVisibility(View.GONE);Ui.fit(smallClock,10,13);
+        header.addView(smallClock,new LinearLayout.LayoutParams(dp(90),dp(32)));
+        var rightSpace=Ui.share(header,new View(this),1,1);rightSpace.setVisibility(View.GONE);
         Button stats=headerAction(header,"Mesures");
         stats.setOnClickListener(v->{
             details=!details;boolean open=details;
@@ -152,6 +174,8 @@ public final class LiteActivity extends Activity {
         TraceMode[] modes=TraceMode.values();
         Button[] layers=new Button[modes.length];
         for(var mode:modes)layers[mode.ordinal()]=headerAction(filters,mode.label);
+        title=label("",13);title.setGravity(Gravity.CENTER);Ui.fit(title,9,13);
+        Ui.share(filters,title,44,.90f);
         filters.setVisibility(View.GONE);
         key=label("",11);
         key.setVisibility(View.GONE);top.addView(key);
@@ -175,7 +199,7 @@ public final class LiteActivity extends Activity {
             plan.setVisibility(enabled&&guideMode.map?View.VISIBLE:View.GONE);
             renderer.indicator.invalidate();
             ui.removeCallbacks(clock);
-            if(enabled)clock.run();else title.setText(R.string.mode_lite);
+            if(enabled)clock.run();
             traces.setText(enabled?"Masquer":"Tracés");
             updateLegend();
             status.requestLayout();
@@ -224,6 +248,25 @@ public final class LiteActivity extends Activity {
         var indicator=new LiteDirectionView(top,bottom,plan);
         root.addView(indicator,1,new FrameLayout.LayoutParams(-1,-1));
         renderer.indicator=indicator;
+        clearView.setOnClickListener(v->{
+            clear=!clear;
+            labelView();
+            int normal=clear?View.GONE:View.VISIBLE;
+            stats.setVisibility(normal);traces.setVisibility(normal);menu.setVisibility(normal);
+            messages.setVisibility(normal);bottom.setVisibility(normal);
+            filters.setVisibility(!clear&&showGuides?View.VISIBLE:View.GONE);
+            top.setBackground(clear?null:Ui.round(this,Ui.GLASS,22));
+            top.setClickable(!clear);
+            leftSpace.setVisibility(clear?View.VISIBLE:View.GONE);
+            rightSpace.setVisibility(clear?View.VISIBLE:View.GONE);
+            smallClock.setVisibility(clear&&showGuides?View.VISIBLE:View.GONE);
+            updateLegend();
+            ui.removeCallbacks(clock);clock.run();indicator.invalidate();
+            // The camera surface, recording button and existing draw state
+            // stay mounted. Do not pause or change tracking for a UI toggle.
+            SessionLog.event("lite.clearView","enabled",clear,"traces",showGuides,"mode",guideMode.code,
+                "measurements",details,"settings",panel.expanded());
+        });
         setContentView(root);root.requestApplyInsets();
     }
     private void recenter(){
@@ -244,6 +287,7 @@ public final class LiteActivity extends Activity {
         }
     }
     @Override public void onBackPressed(){
+        if(clear){clearView.performClick();return;}
         if(panel!=null&&panel.expanded()){panel.expand(false);return;}
         if(showGuides||details){
             showGuides=details=false;
@@ -264,7 +308,10 @@ public final class LiteActivity extends Activity {
     }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
-    private void show(String s){if(status!=null)status.setText(s);}
+    private void show(String s){
+        if(clear&&(!hasCamera()||!camera.running()||s.startsWith("Aperçu interrompu")))clearView.performClick();
+        if(status!=null)status.setText(s);
+    }
     private boolean hasCamera(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
     private void openSettings(){
         startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

@@ -35,7 +35,7 @@ public final class TraceModeTest {
         }
         for(int top:new int[]{108,210,311,365})for(int bottom:new int[]{408,489,620}){
             var d=TraceMode.dial(top,bottom,132,6);
-            check(d.size()==Math.min(132,bottom-top-12)&&d.top()>=top+6&&d.top()+d.size()<=bottom-6,
+            check(d.size()==Math.min(132,bottom-top-12)&&d.top()>=top+6&&d.top()+d.size()==bottom-6,
                 "Cadran superposé aux commandes");
         }
         check(TraceMode.dial(420,420,132,6).size()==0,"Cadran sans place");

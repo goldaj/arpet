@@ -18,10 +18,37 @@ final class HeightBridge {
     private int intervals;
     private boolean ready;
     private double lastMean;
+    // Only the axes and crop of the last accepted measurement survive.
+    // A turn that removes almost every original floor ray invalidates the
+    // old optical speed. A tilt down during a crouch retains common rays.
+    private float[] basis;
+    private LiteGeometry.Crop crop;
+    void observe(GroundFlow.Frame frame,double h){
+        observe(frame.time(),h);
+        basis=frame.view();crop=frame.crop();
+    }
+    double overlap(GroundFlow.Frame frame){
+        if(basis==null||!GroundFlow.validCrop(crop)||!GroundFlow.validCrop(frame.crop()))return Double.NaN;
+        var m=frame.view();
+        int n=0,visible=0;
+        for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++){
+            double u=i*.28*crop.tanX(),v=j*.28*crop.tanY();
+            double y=basis[4]*u+basis[5]*v-basis[6];
+            if(y>-.36)continue;
+            double x=basis[0]*u+basis[1]*v-basis[2];
+            double z=basis[8]*u+basis[9]*v-basis[10];
+            double depth=-(m[2]*x+m[6]*y+m[10]*z);
+            n++;
+            if(depth>0&&Math.abs(m[0]*x+m[4]*y+m[8]*z)<depth*frame.crop().tanX()
+                    &&Math.abs(m[1]*x+m[5]*y+m[9]*z)<depth*frame.crop().tanY())visible++;
+        }
+        return n==0?0:visible/(double)n;
+    }
     HeightBridge(VerticalMotion imu){this.imu=imu;}
-    void reset(){anchor=-1;intervals=0;speed=lastMean=0;ready=false;}
+    void reset(){basis=null;crop=null;anchor=-1;intervals=0;speed=lastMean=0;ready=false;}
 
     void observe(long time,double h){
+        basis=null;crop=null;
         long span=time-anchor;
         var motion=span>0&&span<=360*MS?imu.integral(anchor,time):null;
         if(motion==null||span<45*MS){

@@ -31,7 +31,8 @@ final class TrackingLoop {
     private InterruptedRise rise;
     long lateRiseNs(){return rise==null?-1:rise.time();}
     HeightBridge.Estimate heightPrediction;
-    boolean bridging;
+    boolean bridging,bridgeTurn;
+    double bridgeOverlap;
     boolean inertialSupport;
     final ObstacleMemory obstacles=new ObstacleMemory();
     final RoomMap room=new RoomMap(obstacles);
@@ -67,7 +68,8 @@ final class TrackingLoop {
         sampledPose=null;usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
-        latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
+        latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=bridgeTurn=false;
+        bridgeOverlap=Double.NaN;inertialSupport=false;
     }
     private void clearPair(){
         contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
@@ -156,6 +158,12 @@ final class TrackingLoop {
         VisualWorker.Measurement selected=m;
         if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY){
             heightPrediction=bridge.estimate(time);
+            if(heightPrediction!=null){
+                bridgeOverlap=bridge.overlap(m.next());
+                if(bridgeOverlap<.25){
+                    bridge.reset();heightPrediction=null;bridgeTurn=true;
+                }
+            }
             // A single short timeout may leave a measured rise in progress.
             // Never infer a new lift from walking, a reversal or another stream.
             if(rise!=null&&(rise.generation()!=m.generation()||time<=rise.time()
@@ -198,12 +206,13 @@ final class TrackingLoop {
                 if(registered||revisited){returns.clear();oldView.clear();}
                 if(revisited||protectedReturn){bridge.reset();room.clear();}
             }else if(registered)bridge.reset();
-            else if(heightPrediction!=null){
+            boolean freshPairs=!accepted&&!registered&&incremental!=null&&incremental.links()>=2&&incremental.quality()>=.77;
+            if(!accepted&&!registered&&!freshPairs&&heightPrediction!=null){
                 bridging=true;
                 fusion.bridgeHeight(heightPrediction.height());
                 base=new AnchoredPose.Pose(base.horizontal(),heightPrediction.height());
             }
-            if(!accepted&&!registered&&incremental!=null&&incremental.links()>=2&&incremental.quality()>=.77){
+            if(freshPairs){
                 // A missing full registration can still have contemporaneous,
                 // independently aligned pairs. Never promote these as keys.
                 var p=incremental.pose();
@@ -241,8 +250,10 @@ final class TrackingLoop {
             var checked=contact.observe(scene.contact(time),time,atCapture,base,accepted||registered,
                 protectedReturn||revisited||capturedAtRest||rest.resting());
             if(checked!=base){base=checked;fusion.floor(base,time,accepted);}
-            if(accepted)bridge.observe(time,base.height());
             boolean adjusted=contact.adjusted()||spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
+            // A correction of the reference is not vertical momentum.
+            if(adjusted){bridge.reset();vertical.reset();}
+            if(accepted)bridge.observe(m.next(),base.height());
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
             var measured=accepted&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;

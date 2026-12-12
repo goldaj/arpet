@@ -89,6 +89,43 @@ class SessionVersionTest(unittest.TestCase):
                       "motifs confirmés ×1", "motifs candidats ×1", "relais par vision rapide ×1"):
             self.assertIn(label, text)
 
+    def test_scan_compensation_on_distinct_frames(self):
+        image = {"scan": True, "scanNs": 15000000, "scanXY": .01, "scanXZ": .002, "scanYZ": 0}
+        text = self.report(self.first+member(
+            event(2, "lite.capture", {"rollingSkewNs": 23000000, "previewSkewNs": 17000000}),
+            event(3, "lite.image", {**image, "distinct": True}),
+            event(4, "lite.image", {**image, "distinct": False}),
+            event(5, "lite.luma", {"scan": True, "readNs": 1900000, "sampleNs": 1000000}),
+            event(6, "lite.luma", {"scan": False, "scanPaused": True, "sampleNs": 300000}),
+            event(7, "lite.image", {"scan": False, "scanPaused": True, "distinct": True}),
+            event(8, "lite.image", {"scan": False, "scanPaused": True, "distinct": False}),
+            event(9, "lite.clearView", {"enabled": True}),
+            event(10, "lite.clearView", {"enabled": False}),
+            event(11, "session.end", {})))
+        for key in ("aperçus corrigés du balayage ×1", "images Y corrigées du balayage ×1",
+                    "Angle appliqué au bord", "Balayage capteur (ms)", "Balayage visible (ms)",
+                    "Balayage aperçu (ms)", "Copie Y avec correction (ms)", "Filtre Y corrigé (ms)",
+                    "Filtre Y simple (ms)", "aperçus sans correction pour charge élevée ×1",
+                    "images Y sans correction pour charge élevée ×1", "vues dégagées ×1", "retours aux commandes ×1"):
+            self.assertIn(key, text)
+
+    def test_motion_blur_and_first_pose(self):
+        text = self.report(self.first+member(
+            event(2, "lite.contact", {"decision": "blur"}),
+            event(3, "lite.analysis", {"blurRisk": True, "accepted": False,
+                                        "bridgeOverlap": .16, "bridgeTurn": True}),
+            event(4, "lite.contact", {"decision": "unstable"}),
+            event(5, "lite.image", {"smearPx2176": 50, "distinct": True}),
+            event(6, "lite.analysis", {"blurRisk": True, "accepted": True}),
+            event(7, "lite.contact", {"decision": "learned", "keyOffsetM": [.03, .04], "keyRatio": 1.02}),
+            event(8, "lite.mapSide", {"end": True}),
+            event(9, "session.end", {})))
+        for key in ("appuis différés pour flou ×1", "appuis différés pour écart de pose ×1",
+                    "analyses à risque de flou ×2", "solutions malgré le flou ×1", "Origine de zone XZ",
+                    "Écart d’échelle initial", "Flou de rotation (px à 2176)", "changements de côté de la carte ×1",
+                    "Sol restant après rotation (%)", "relais verticaux interrompus en rotation ×1"):
+            self.assertIn(key, text)
+
     def test_imu_without_new_optical_evidence(self):
         text = self.report(self.first+member(
             event(2, "lite.rapidGap", {"ageNs": 103000000, "historyNs": 99000000, "samples": 3,

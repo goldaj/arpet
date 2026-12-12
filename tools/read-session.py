@@ -307,6 +307,10 @@ class Mode:
                 self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
             if finite(d.get("headingDeltaRad")):
                 self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
+        elif name == "lite.mapSide":
+            self.states["changements de côté de la carte"] += 1
+        elif name == "lite.clearView":
+            self.states["vues dégagées" if d.get("enabled") else "retours aux commandes"] += 1
         elif name == "lite.image":
             self.states["images distinctes" if d.get("distinct") else "images répétées"] += 1
             if not d.get("recent"):
@@ -316,8 +320,19 @@ class Mode:
                 self.states["aperçus avec contours GPU"] += 1
             if d.get("distinct"):
                 self.add("Milieu exposition (ms)", d.get("midpointShiftNs"), 1e-6)
+                self.add("Flou de rotation (px à 2176)", d.get("smearPx2176"))
+                if d.get("scanPaused"):
+                    self.states["aperçus sans correction pour charge élevée"] += 1
+                if d.get("scan"):
+                    self.states["aperçus corrigés du balayage"] += 1
+                    self.add("Balayage visible (ms)", d.get("scanNs"), 1e-6)
+                    a = [d.get(k) for k in ("scanXY", "scanXZ", "scanYZ")]
+                    if all(map(finite, a)):
+                        self.add("Angle appliqué au bord (°)", math.degrees(math.hypot(*a)))
         elif name == "lite.capture":
             self.add("Exposition (ms)", d.get("exposureNs"), 1e-6)
+            self.add("Balayage capteur (ms)", d.get("rollingSkewNs"), 1e-6)
+            self.add("Balayage aperçu (ms)", d.get("previewSkewNs"), 1e-6)
             self.add("Mise au point (unité caméra)", d.get("focusDioptres"))
         elif name == "lite.optics":
             self.states["horloge commune" if d.get("realtime") else "horloge estimée"] += 1
@@ -397,6 +412,10 @@ class Mode:
                 self.states["candidates sans confirmation"] += 1
         elif name == "lite.contact":
             decision = d.get("decision")
+            if decision == "blur":
+                self.states["appuis différés pour flou"] += 1
+            if decision == "unstable":
+                self.states["appuis différés pour écart de pose"] += 1
             self.add("Comparaison de zone (ms)", d.get("costNs"), 1e-6)
             self.add("Zone visible (%)", d.get("pixels"), 100/(48*48))
             self.add("Contraste de zone", d.get("contrast"))
@@ -404,6 +423,10 @@ class Mode:
             self.add("Marge de corrélation", d.get("margin"))
             if decision == "learned":
                 self.states["zones d’appui mémorisées"] += 1
+                if vector(d.get("keyOffsetM"), 2):
+                    self.add("Origine de zone XZ (cm)", math.hypot(*d["keyOffsetM"]), 100)
+                if finite(d.get("keyRatio")):
+                    self.add("Écart d’échelle initial (%)", abs(d["keyRatio"]-1), 100)
             if decision in ("aligned", "corrected"):
                 self.states["appuis reconnus"] += 1
                 if vector(d.get("gapM"), 2):
@@ -421,6 +444,10 @@ class Mode:
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
         elif name == "lite.analysis":
+            if d.get("blurRisk"):
+                self.states["analyses à risque de flou"] += 1
+                if d.get("accepted"):
+                    self.states["solutions malgré le flou"] += 1
             if finite(d.get("rapidGapM")):
                 self.states["comparaisons avec le suivi rapide"] += 1
                 self.add("Écart entre suivis XZ (cm)", d["rapidGapM"], 100)
@@ -451,6 +478,9 @@ class Mode:
                 if d.get("accepted") and d.get("relative"):
                     self.states["paires retenues après retard"] += 1
             self.states["origine" if d.get("seed") else "solutions" if d.get("accepted") else "rejets"] += 1
+            self.add("Sol restant après rotation (%)", d.get("bridgeOverlap"), 100)
+            if d.get("bridgeTurn"):
+                self.states["relais verticaux interrompus en rotation"] += 1
             if d.get("bridge"):
                 self.states["relais verticaux"] += 1
                 if finite(d.get("lateRiseNs")) and d["lateRiseNs"] > 0:
@@ -503,6 +533,14 @@ class Mode:
                 self.add("Lecture GL (ms)", d.get("durationNs"), 1e-6)
         elif name == "lite.luma":
             self.add("Copie luminance (ms)", d.get("readNs"), 1e-6)
+            if d.get("scan"):
+                self.states["images Y corrigées du balayage"] += 1
+                self.add("Copie Y avec correction (ms)", d.get("readNs"), 1e-6)
+                self.add("Filtre Y corrigé (ms)", d.get("sampleNs"), 1e-6)
+            else:
+                self.add("Filtre Y simple (ms)", d.get("sampleNs"), 1e-6)
+                if d.get("scanPaused"):
+                    self.states["images Y sans correction pour charge élevée"] += 1
             self.add("Lumière (Y)", d.get("mean"))
             self.add("Zones neutres", d.get("neutral"))
         elif name == "lite.direct":

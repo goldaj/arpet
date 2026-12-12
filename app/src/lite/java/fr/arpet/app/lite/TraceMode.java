@@ -33,7 +33,7 @@ enum TraceMode {
         if(map){
             if(text.length()>0)text.append("<br>");
             text.append("<font color='#72EADC'>▲ toi</font> · <font color='#FFCF5A'>● compagnon</font> · "+
-                "<font color='#FF84C7'>● obstacle · ○ à vérifier</font> · 1 m par cercle");
+                "<font color='#FF84C7'>● obstacle · ○ à vérifier</font> · 1 m par cercle · toucher pour changer de côté");
         }
         return text.toString();
     }
@@ -43,6 +43,6 @@ enum TraceMode {
     record Dial(int top,int size){}
     static Dial dial(int top,int bottom,int preferred,int margin){
         int size=Math.min(preferred,Math.max(0,bottom-top-2*margin));
-        return new Dial(top+(bottom-top-size)/2,size);
+        return new Dial(Math.max(top,bottom-margin-size),size);
     }
 }

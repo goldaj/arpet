@@ -17,6 +17,11 @@ for file in app/src/lite/java/fr/arpet/app/lite/*.java; do
 done
 if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi,Parallaxe}.java); fi
 javac --release 17 -encoding UTF-8 -d "$tmp" "${sources[@]}"
+if [[ ${1:-} == --scan ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.ScanReplay "$@"
+  exit
+fi
 if [[ ${1:-} == --room ]]; then
   shift
   java -cp "$tmp" fr.arpet.app.lite.RoomReplay "$@"

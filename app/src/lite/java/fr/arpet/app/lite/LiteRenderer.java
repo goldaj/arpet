@@ -30,7 +30,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final CameraLuma luma;
     private long lastLuma,lastDirectStamp;
     private record Waiting(LitePoseSource.Estimate pose,LiteGeometry.Crop crop,LivePoseFusion.Pose camera,
-                           long capture,long stamp,int stream){}
+                           long capture,long stamp,int stream,double smear){}
     private Waiting latest,previous;
     private final SceneLighting lighting=new SceneLighting();
     private final CoatBudget budget=new CoatBudget();
@@ -279,14 +279,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
     }
     private void analyse(LitePoseSource.Estimate framePose,LiteGeometry.Crop crop,
-                         LivePoseFusion.Pose camera,long capture,long now,long stamp){
+                         LivePoseFusion.Pose camera,long capture,long now,long stamp,double smear){
         if(!visualEnabled)return;
         long displayedTime=capture;
         luma.prepare(stream,new EarlyFrame(tracking.direct,tracking.direct.generation(),poseSource,
             exposures,crop,displayDegrees,heightMetres,tracking.floor.yaw(),now,
             VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT));
         if(latest==null||latest.stamp()!=stamp){
-            previous=latest;latest=new Waiting(framePose,crop,camera,capture,stamp,stream);
+            previous=latest;latest=new Waiting(framePose,crop,camera,capture,stamp,stream,smear);
         }
         var cpu=luma.exact(stamp);
         // Some Camera2 implementations deliver the Y plane just AFTER GL
@@ -298,7 +298,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             cpu=luma.exact(previous.stamp());
             if(cpu!=null){
                 stamp=previous.stamp();capture=previous.capture();
-                framePose=previous.pose();camera=previous.camera();
+                framePose=previous.pose();camera=previous.camera();smear=previous.smear();
             }
         }
         GroundFlow.Frame snap=null;
@@ -307,7 +307,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             lighting.observe(capture,cpu.mean(),cpu.illumination(),groundView);
             snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
-                groundView.clone(),crop,heightMetres,capture,framePose.owner());
+                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear);
             tracking.direct.offer(snap,stamp);
         }
         if(!tracking.worker.canCapture()||stamp<=lastCameraTimestamp||
@@ -335,7 +335,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             readFailures=0;
             if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
-                groundView.clone(),crop,heightMetres,capture,framePose.owner());
+                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear);
             if(cpu==null)tracking.direct.offer(snap,stamp);
             tracking.offer(snap,camera);
         }catch(RuntimeException e){
@@ -392,13 +392,17 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         long now=SystemClock.elapsedRealtimeNanos();lastRender=now;
         try{
             LiteGeometry.Crop crop=LiteGeometry.crop(current,width,height,displayDegrees);
-            if(visualEnabled)luma.configure(current,crop,stream);
-            boolean valid=preview.draw(crop,visualEnabled&&showGuides&&guideMode.edges);
+            if(visualEnabled)luma.configure(current,crop,stream,exposures,poseSource,displayDegrees);
+            boolean valid=preview.acquire();
             // updateTexImage may block. The acquisition clock must be read
             // after it, otherwise a perfectly valid frame can look future-dated.
             now=SystemClock.elapsedRealtimeNanos();
             long stamp=preview.timestamp();
             lastCameraImage=preview.lastImageNanos();
+            var readout=valid&&current.realtime()&&visualEnabled?
+                exposures.scan(stamp,now,poseSource,displayDegrees,crop):null;
+            var warp=readout==null?null:readout.warp();
+            preview.draw(crop,visualEnabled&&showGuides&&guideMode.edges,warp);
             if(!valid){suspendTracking("Caméra en attente · touche le statut pour relancer");return;}
             ExposureHistory.Sample exposure=current.realtime()?exposures.lookup(stamp):null;
             long time=tracking.timing.capture(stamp,lastCameraImage,current.realtime(),
@@ -414,7 +418,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "midpointShiftNs",current.realtime()&&time>0?Math.max(0,time-stamp):0,
                 "edgePreview",preview.outlines(),"distinct",distinct,"recent",recent,"clamped",current.realtime()&&stamp>lastCameraImage&&time==lastCameraImage,"ageNs",time>0?now-time:null,
                 "cropX",crop.x(),"cropY",crop.y(),"tanX",crop.tanX(),"tanY",crop.tanY(),
-                "rotationDeg",crop.desiredRotation());
+                "rotationDeg",crop.desiredRotation(),"scan",warp!=null,"scanPaused",readout!=null&&readout.paused(),
+                "scanNs",warp==null?null:warp.spanNs,
+                "smearPx2176",readout!=null&&Double.isFinite(readout.smear())?readout.smear():null,
+                "scanXY",warp==null?null:warp.xy,"scanXZ",warp==null?null:warp.xz,"scanYZ",warp==null?null:warp.yz);
             if(!recent){
                 // If the producer clock is invalid but the preview actually advances,
                 // reproject orientation only. A repeated image keeps that same pose.
@@ -492,7 +499,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             double floorYaw=tracking.floor.yaw();
             if(floorYaw!=0)pose=new LitePoseSource.Estimate(FloorGuide.orient(rawBasis,floorYaw),pose.owner(),pose.timestampNanos());
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
-            if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp);
+            if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp,
+                readout==null?Double.NaN:readout.smear());
             tracking.obstacles.expire(now);
             Vec2 lens=camera.horizontal();
             LiteGeometry.view(pose.deviceToEnu(),displayDegrees,lens,camera.height(),view);
@@ -631,8 +639,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(sample!=null){
             var fitPatch=sample.fit();
             SessionLog.event("lite.contact","captureNs",sample.time(),"referenceNs",contact.referenceTime(),
-                "costNs",sample.costNs(),"decision",contact.decision,"pixels",sample.pixels(),
-                "contrast",sample.contrast(),"support",fitPatch==null?null:fitPatch.support(),
+                "costNs",sample.blurred()?null:sample.costNs(),"decision",contact.decision,"pixels",sample.blurred()?null:sample.pixels(),
+                "keyOffsetM",contact.keyOffset,"keyRatio",contact.keyRatio,
+                "contrast",sample.blurred()?null:sample.contrast(),"support",fitPatch==null?null:fitPatch.support(),
                 "margin",fitPatch==null?null:fitPatch.margin(),"scale",fitPatch==null?null:fitPatch.scale(),
                 "observedM",fitPatch==null?null:fitPatch.shift(),"gapM",contact.gap,
                 "riseGapM",contact.gap==null?null:contact.rise,"appliedM",contact.applied,
@@ -646,13 +655,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),
             "rightDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),0),
             "memorySize",tracking.memorySize,"revisited",tracking.revisited,
-            "memoryCandidateNs",m.probe()==null?null:m.probe().key().reference().frame().time(),
+            "smearPx2176",Double.isFinite(m.next().smear())?m.next().smear():null,
+            "blurRisk",m.next().blurred(),"memoryCandidateNs",m.probe()==null?null:m.probe().key().reference().frame().time(),
             "correction",tracking.correction,"heightCorrectionM",tracking.heightCorrection,
             "observedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.observed,
             "expectedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.expected,
             "inertialCorrectionM",tracking.relativeFit==null?null:tracking.vertical.correction,
             "localKeyNs",tracking.localKeyTime,"localSaved",tracking.localSaved,"latePairNs",tracking.latePairNs,
             "inertialSupport",tracking.inertialSupport,"bridge",tracking.bridging,"lateRiseNs",tracking.lateRiseNs(),
+            "bridgeOverlap",Double.isFinite(tracking.bridgeOverlap)?tracking.bridgeOverlap:null,
+            "bridgeTurn",tracking.bridgeTurn,
             "bridgeSinceNs",tracking.heightPrediction==null?null:tracking.heightPrediction.since(),
             "bridgeHeightM",tracking.heightPrediction==null?null:tracking.heightPrediction.height(),
             "bridgeSpeedMps",tracking.heightPrediction==null?null:tracking.heightPrediction.speed(),

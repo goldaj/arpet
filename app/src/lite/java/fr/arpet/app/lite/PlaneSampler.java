@@ -8,6 +8,8 @@ final class PlaneSampler {
     private final int width,height,stride,pixel,outputWidth,outputHeight;
     private final int[] offsets;
     private final byte[] scratch;
+    private final float[] edge=new float[2];
+    private final double xx,xy,yx,yy;
     PlaneSampler(int w,int h,int rowStride,int pixelStride,LiteGeometry.Optics preview,LiteGeometry.Crop crop,
                  int outputWidth,int outputHeight){
         if(w<2||h<2||pixelStride<1||rowStride<(w-1)*pixelStride+1||outputWidth<1||outputHeight<1)
@@ -21,6 +23,8 @@ final class PlaneSampler {
         double sx=Math.min(1,aspect/source)*w,sy=Math.min(1,source/aspect)*h;
         // At 90°, screen right is the top of the raw sensor image.
         var uv=LiteGeometry.textureCoordinates(crop,0);
+        xx=.5*(uv[2]-uv[0])*sx;xy=.5*(uv[4]-uv[0])*sx;
+        yx=-.5*(uv[3]-uv[1])*sy;yy=-.5*(uv[5]-uv[1])*sy;
         int i=0;
         for(int y=0;y<outputHeight;y++)for(int x=0;x<outputWidth;x++){
             double u=(x+.5)/outputWidth,v=(y+.5)/outputHeight;
@@ -34,10 +38,46 @@ final class PlaneSampler {
     boolean matches(int w,int h,int row,int step){
         return w==width&&h==height&&row==stride&&step==pixel;
     }
-    byte[] read(ByteBuffer input){
+    // Interpolate sub-pixel sensor positions across short segments. Only
+    // the endpoints require the perspective transform. The inner loop uses
+    // 8 fractional bits for the filter and 12 for horizontal increments.
+    private void corrected(byte[] grey,ScanWarp warp){
+        int k=0;
+        int maxX=((width-1)<<12)+2047,maxY=((height-1)<<12)+2047;
+        for(int j=0;j<outputHeight;j++){
+            double v=2.*(j+.5)/outputHeight-1;
+            warp.map(1./outputWidth-1,v,edge,0);
+            int x1=(int)((width*.5+xx*edge[0]+xy*edge[1])*4096+.5);
+            int y1=(int)((height*.5+yx*edge[0]+yy*edge[1])*4096+.5);
+            for(int i=0;i<outputWidth;i+=8){
+                int n=Math.min(8,outputWidth-i);
+                warp.map(2.*(i+n+.5)/outputWidth-1,v,edge,0);
+                int x=x1,y=y1;
+                x1=(int)((width*.5+xx*edge[0]+xy*edge[1])*4096+.5);
+                y1=(int)((height*.5+yx*edge[0]+yy*edge[1])*4096+.5);
+                int dx=(x1-x)/n,dy=(y1-y)/n;
+                for(int l=0;l<n;l++,x+=dx,y+=dy){
+                    int u=Math.min(maxX,Math.max(2048,x));
+                    int w=Math.min(maxY,Math.max(2048,y));
+                    u-=2048;w-=2048;
+                    int p=(w>>12)*stride+(u>>12)*pixel;
+                    int a=(u>>4)&255,b=(w>>4)&255;
+                    int t=(256-a)*(scratch[p]&255)+a*(scratch[p+pixel]&255);
+                    p+=stride;
+                    int z=(256-a)*(scratch[p]&255)+a*(scratch[p+pixel]&255);
+                    grey[k++]=(byte)(((256-b)*t+b*z+32768)>>16);
+                }
+            }
+        }
+    }
+    byte[] read(ByteBuffer input){return read(input,null);}
+    byte[] read(ByteBuffer input,ScanWarp warp){
         if(input.remaining()<scratch.length)throw new IllegalArgumentException("Short plane");
         input.get(scratch);
         byte[] grey=new byte[outputWidth*outputHeight];
+        if(warp!=null&&width>=2&&height>=2){
+            corrected(grey,warp);return grey;
+        }
         for(int i=0;i<grey.length;i++){
             int p=offsets[i];
             int value=(scratch[p]&255)+(scratch[p+pixel]&255)+(scratch[p+stride]&255)+(scratch[p+stride+pixel]&255);

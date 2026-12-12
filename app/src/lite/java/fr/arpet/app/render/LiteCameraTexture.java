@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import fr.arpet.app.lite.LiteGeometry;
+import fr.arpet.app.lite.ScanMesh;
+import fr.arpet.app.lite.ScanWarp;
 import java.nio.FloatBuffer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -14,6 +16,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LiteCameraTexture {
     private static final float[] QUAD={-1,-1,1,-1,-1,1,1,1};
     private final FloatBuffer vertices=Gl.buffer(QUAD),uv=Gl.buffer(new float[8]);
+    private final ScanMesh mesh=new ScanMesh();
+    private final FloatBuffer grid=Gl.buffer(ScanMesh.positions()),gridUv=Gl.buffer(new float[ScanMesh.size()*2]);
+    private boolean corrected;
+    private ScanWarp cached;
+    private int cachedProducer;
     private final float[] transform=new float[16];
     private final AtomicBoolean pending=new AtomicBoolean();
     private final SurfaceTexture surfaceTexture;
@@ -70,17 +77,27 @@ public final class LiteCameraTexture {
         return edgeProgram>0;
     }
     public boolean outlines(){return outlines;}
-    public boolean draw(LiteGeometry.Crop crop,boolean contours){
+    public boolean acquire(){
         if(pending.getAndSet(false)){
             surfaceTexture.updateTexImage();
             long next=surfaceTexture.getTimestamp();
             if(next!=0&&next!=timestamp){timestamp=next;surfaceTexture.getTransformMatrix(transform);lastFrameNanos=SystemClock.elapsedRealtimeNanos();}
         }
-        if(timestamp==0)return false;
+        return fresh(SystemClock.elapsedRealtimeNanos());
+    }
+    public void draw(LiteGeometry.Crop crop,boolean contours,ScanWarp warp){
+        if(timestamp==0)return;
+        corrected=warp!=null;
+        if(corrected){
+            int producer=LiteGeometry.producerRotation(transform);
+            if(cached!=warp||producer!=cachedProducer){
+                mesh.textureCoordinates(warp,crop,producer,gridUv);
+                cached=warp;cachedProducer=producer;
+            }
+        }
         outlines=contours&&enableEdges();
         if(outlines)render(crop,edgeProgram,edgePosition,edgeUv,edgeSampler,edgeTransform);
         else drawCurrent(crop);
-        return fresh(SystemClock.elapsedRealtimeNanos());
     }
     /** Draw the same real camera image, with no companion, into the current framebuffer. */
     public void drawCurrent(LiteGeometry.Crop crop){
@@ -88,17 +105,21 @@ public final class LiteCameraTexture {
     }
     private void render(LiteGeometry.Crop crop,int program,int position,int texCoord,int sampler,int transformUniform){
         if(timestamp==0)return;
-        int producer=LiteGeometry.producerRotation(transform);
-        uv.clear();uv.put(LiteGeometry.textureCoordinates(crop,producer)).position(0);
+        var points=corrected?grid:vertices;
+        var coords=corrected?gridUv:uv;
+        if(!corrected){
+            int producer=LiteGeometry.producerRotation(transform);
+            uv.clear();uv.put(LiteGeometry.textureCoordinates(crop,producer)).position(0);
+        }
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);
         GLES20.glUseProgram(program);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
         GLES20.glUniform1i(sampler,0);GLES20.glUniformMatrix4fv(transformUniform,1,false,transform,0);
-        vertices.position(0);uv.position(0);
-        GLES20.glVertexAttribPointer(position,2,GLES20.GL_FLOAT,false,0,vertices);
-        GLES20.glVertexAttribPointer(texCoord,2,GLES20.GL_FLOAT,false,0,uv);
+        points.position(0);coords.position(0);
+        GLES20.glVertexAttribPointer(position,2,GLES20.GL_FLOAT,false,0,points);
+        GLES20.glVertexAttribPointer(texCoord,2,GLES20.GL_FLOAT,false,0,coords);
         GLES20.glEnableVertexAttribArray(position);GLES20.glEnableVertexAttribArray(texCoord);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,corrected?ScanMesh.size():4);
         GLES20.glDisableVertexAttribArray(position);GLES20.glDisableVertexAttribArray(texCoord);
         GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
     }

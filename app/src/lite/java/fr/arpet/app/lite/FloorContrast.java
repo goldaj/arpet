@@ -74,6 +74,6 @@ final class FloorContrast {
                 total+=columns[Math.min(w-1,x+R+1)]-columns[Math.max(0,x-R)];
             }
         }
-        return new GroundFlow.Frame(w,h,image,frame.view(),frame.crop(),frame.heightMetres(),frame.time(),frame.steps());
+        return new GroundFlow.Frame(w,h,image,frame.view(),frame.crop(),frame.heightMetres(),frame.time(),frame.steps(),frame.smear());
     }
 }

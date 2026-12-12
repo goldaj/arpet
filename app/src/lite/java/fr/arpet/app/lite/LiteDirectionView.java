@@ -50,7 +50,7 @@ final class LiteDirectionView extends View {
         var direction = bearing;
         if (direction == null) return;
         var spot = LiteDirection.place(direction, getWidth(), top.getBottom()-getTop(),
-            bottom.getTop()-getTop(), 24*unit, map.getLeft()-getLeft()+map.getWidth()*.5f,
+            bottom.getVisibility()==GONE?getHeight():bottom.getTop()-getTop(), 24*unit, map.getLeft()-getLeft()+map.getWidth()*.5f,
             map.getTop()-getTop()+map.getHeight()*.5f, map.getVisibility() == VISIBLE ? map.getWidth()*.5f : 0);
         if (spot == null) return;
         int save = canvas.save();

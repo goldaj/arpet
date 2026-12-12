@@ -147,6 +147,7 @@ final class LiteCamera {
                 if(selected!=null)builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,selected);
             }
             SessionLog.event("lite.cameraPolicy","calibration",calibration,"focusDioptres",focus,
+                "intrinsics",c.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION),
                 "fpsMin",selected==null?null:selected.getLower(),"fpsMax",selected==null?null:selected.getUpper());
             return focus==null&&selected==null?fallback:builder.build();
         }catch(RuntimeException error){
@@ -196,6 +197,7 @@ final class LiteCamera {
                 @Override public void onConfigured(CameraCaptureSession s){
                     if(config!=configurations||token!=generation||!running){s.close();return;}
                     session=s;
+                    var sensor=choice.characteristics().get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
                     var callback=new CameraCaptureSession.CaptureCallback(){
                         private int consecutiveFailures;
                         private boolean auto=floor==fallback;
@@ -220,16 +222,19 @@ final class LiteCamera {
                                                                  TotalCaptureResult result){
                             if(token!=generation||current!=session||!running)return;
                             consecutiveFailures=0;
-                            exposures.add(result.get(CaptureResult.SENSOR_TIMESTAMP),result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
-                                result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW));
                             Float focal=result.get(CaptureResult.LENS_FOCAL_LENGTH);
                             Rect crop=result.get(CaptureResult.SCALER_CROP_REGION);
+                            var skew=result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW);
+                            long rows=sensor==null||crop==null?0:ScanWarp.streamSpan(skew,sensor.height(),
+                                crop.width(),crop.height(),choice.size().getWidth(),choice.size().getHeight());
+                            exposures.add(result.get(CaptureResult.SENSOR_TIMESTAMP),
+                                result.get(CaptureResult.SENSOR_EXPOSURE_TIME),skew,rows);
                             SessionLog.event("lite.capture","number",result.getFrameNumber(),
                                 "stampNs",result.get(CaptureResult.SENSOR_TIMESTAMP),"focalMm",focal,
                                 "crop",crop==null?null:new int[]{crop.left,crop.top,crop.right,crop.bottom},
                                 "exposureNs",result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                                 "durationNs",result.get(CaptureResult.SENSOR_FRAME_DURATION),
-                                "rollingSkewNs",result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW),
+                                "rollingSkewNs",skew,"previewSkewNs",rows,
                                 "iso",result.get(CaptureResult.SENSOR_SENSITIVITY),
                                 "afMode",result.get(CaptureResult.CONTROL_AF_MODE),"af",result.get(CaptureResult.CONTROL_AF_STATE),"ae",result.get(CaptureResult.CONTROL_AE_STATE),
                                 "focusDioptres",result.get(CaptureResult.LENS_FOCUS_DISTANCE),

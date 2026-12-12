@@ -20,7 +20,7 @@ final class AnchorTrack {
     }
     private final List<Key> keys=new ArrayList<>();
     private Key active,root;
-    private long nextId,lastRootAttempt=-1;
+    private long nextId,lastRootAttempt=-1,firstSmear=-1;
     private int cursor;
     private boolean retryAlternative,deferred;
 
@@ -44,6 +44,7 @@ final class AnchorTrack {
     }
     /** An unsuccessful search can advance the retry order but never replace a reference. */
     void adoptSearchProgress(AnchorTrack attempt){
+        firstSmear=attempt.firstSmear;
         cursor=attempt.cursor;
         retryAlternative=attempt.retryAlternative;
         lastRootAttempt=attempt.lastRootAttempt;
@@ -62,6 +63,12 @@ final class AnchorTrack {
     Observation observe(GroundFlow.Frame frame,LocalWindow nearby,LongSupplier elapsedNs,LivePoseFusion.Pose guide){
         deferred=false;
         if(active==null){
+            // Prefer a clearer first view, without blocking acquisition
+            // during a continuous pan. The rapid tracker still sees every Y.
+            if(frame.blurred()){
+                if(firstSmear<0)firstSmear=frame.time();
+                if(frame.time()-firstSmear<300_000_000L)return null;
+            }
             Key key=make(frame);if(key==null)return null;
             keys.add(key);active=root=key;
             return new Observation(key.id,true,null,false);
@@ -109,7 +116,8 @@ final class AnchorTrack {
         boolean renew=fit.translation().length()>.23||Math.abs(fit.heightRatio()-1)>.11
             ||GroundFlow.dotAxis(k.reference.frame().view(),frame.view(),0)<.97
             ||GroundFlow.dotAxis(k.reference.frame().view(),frame.view(),2)<.97;
-        return new Observation(k.id,false,fit,renew);
+        boolean clearer=k.reference.frame().blurred()&&frame.smear()<15&&LocalWindow.strong(fit);
+        return new Observation(k.id,false,fit,clearer||renew&&!frame.blurred());
     }
     private Key make(GroundFlow.Frame frame){
         var candidate=LocalGroundAnchor.reference(frame);

@@ -15,7 +15,8 @@ import java.util.ArrayDeque;
  * Buffer lookup always matches the camera timestamp. GLES is a fallback. */
 final class CameraLuma {
     record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination){}
-    private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){}
+    private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream,
+                        ExposureHistory history,LitePoseSource sensors,int display){}
     private record Prepared(View layout,EarlyFrame early){}
     private volatile Prepared prepared;
     private volatile View view;
@@ -23,12 +24,13 @@ final class CameraLuma {
     private HandlerThread thread;
     private final ArrayDeque<Sample> recent=new ArrayDeque<>(6);
     private volatile long last;
-    void configure(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream){
+    void configure(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream,
+                   ExposureHistory history,LitePoseSource sensors,int display){
         var old=view;
-        if(old==null||old.stream!=stream||!old.crop.equals(crop)||!old.optics.equals(optics)){
+        if(old==null||old.stream!=stream||old.display!=display||!old.crop.equals(crop)||!old.optics.equals(optics)){
             synchronized(recent){
                 recent.clear();last=0;
-                view=new View(optics,crop,stream);
+                view=new View(optics,crop,stream,history,sensors,display);
             }
         }
     }
@@ -86,7 +88,15 @@ final class CameraLuma {
                             VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT);
                         layout=current;
                     }
-                    var grey=sampler.read(plane.getBuffer());
+                    var plan=prepared;
+                    long stamp=image.getTimestamp();
+                    var choice=current.optics.realtime()?current.history.scan(stamp,start,current.sensors,
+                        current.display,current.crop):null;
+                    var warp=choice==null?null:choice.warp();
+                    long copyStart=SystemClock.elapsedRealtimeNanos();
+                    var grey=sampler.read(plane.getBuffer(),warp);
+                    long copyNs=SystemClock.elapsedRealtimeNanos()-copyStart;
+                    if(warp!=null)current.history.sampled(choice,copyNs);
                     int light=0;
                     for(int i=0;i<grey.length;i+=8)light+=grey[i]&255;
                     var u=planes[1];var v=planes[2];
@@ -102,7 +112,6 @@ final class CameraLuma {
                         if(recent.size()==6)recent.removeFirst();
                         recent.addLast(s);last=done;
                     }
-                    var plan=prepared;
                     if(plan!=null&&plan.layout==current){
                         // Prefer the latest complete sample. Metadata or a
                         // bracketing IMU reading may still be in flight.
@@ -111,6 +120,7 @@ final class CameraLuma {
                     }
                     failures=0;
                     SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream,
+                        "scan",warp!=null,"scanPaused",choice!=null&&choice.paused(),"sampleNs",copyNs,
                         "warmth",colour.warmth(),"blue",colour.blue(),"side",colour.side(),"neutral",colour.colors());
                 }catch(RuntimeException failure){
                     if(reader==source&&failures++<3)

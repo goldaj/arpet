@@ -25,7 +25,8 @@ class Incomplete(Exception):
 
 def button(tree, label):
     for node in tree.iter("node"):
-        if (node.get("package") != PACKAGE or node.get("text", "").casefold() != label.casefold()
+        names = {node.get(k, "").casefold() for k in ("text", "content-desc")}
+        if (node.get("package") != PACKAGE or label.casefold() not in names
                 or node.get("enabled") != "true" or node.get("clickable") != "true"):
             continue
         bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
@@ -120,6 +121,31 @@ class Emulator:
                 return point
         return None
 
+    def clear_view(self, tree):
+        point = button(tree, "Dégager la vue")
+        if not point:
+            raise RuntimeError("Commande de vue dégagée introuvable.")
+        self.tap(LITE, point)
+        time.sleep(.45)
+        clear = self.screen(LITE)
+        if clear is None:
+            raise Incomplete("Vue dégagée non observée.")
+        if (button(clear, "Menu") or button(clear, "Réglages")
+                or not button(clear, "Rétablir les commandes")
+                or not button(clear, "Enregistrer l’écran sans son")):
+            raise RuntimeError("Commandes inattendues en vue dégagée.")
+        if not self.focused(LITE):
+            raise Incomplete("Changement de fenêtre en vue dégagée.")
+        self.shell("input", "keyevent", "KEYCODE_BACK")
+        time.sleep(.45)
+        restored = self.screen(LITE)
+        if restored is None:
+            raise Incomplete("Retour de la vue dégagée non observé.")
+        if not all(button(restored, label) for label in ("Menu", "Dégager la vue", "Réglages")):
+            raise RuntimeError("Commandes non rétablies après Retour.")
+        print("Vue dégagée vérifiée, accès à la vidéo conservé, retour aux commandes.")
+        return button(restored, "Menu")
+
     def visit(self, label, activity):
         point = self.menu_target(label)
         if point is None:
@@ -148,6 +174,8 @@ class Emulator:
                     "Emplacement", "Nouvelle session", "Capteurs", "hors champ", "Téléphone immobile · compagnon à"
                     )) or re.search(r"\b\d+ obstacles?\b", labels)):
                 note = "état de caméra ou d’orientation non confirmé"
+            if activity == LITE and not note:
+                back = self.clear_view(tree)
             self.tap(activity, back)
         if not self.menu_target(label):
             raise RuntimeError("Retour au tableau de bord non confirmé.")
