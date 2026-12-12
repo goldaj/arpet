@@ -235,3 +235,13 @@ Voir [AP-LITE-015 et les résultats](CARTE_LITE.md). Couverture limitée aux éc
 - **16:12:59 · Assistant.** Retenir une première version Android solo, avec priorité à la présence sur le téléphone existant, aux interactions, à la progression locale et à une interface soignée. Vidéo et journal identifiés ensemble. Serveur inchangé.
 
 Le [cadrage V1](VERSION_1.md) distingue demande et choix de réalisation. Couverture partielle à l’ouverture du chantier.
+
+### Révision sur le serveur
+
+- **16:15:06 · Assistant.** Relever un déplacement autonome d’environ 84 cm pendant une flexion en Libre.
+- **16:16:48 · Assistant.** Identifier deux cadences différentes entre caméra et recherche visuelle.
+- **16:20:34 · Assistant.** Annoncer la réussite de la première simulation d’approche et de passage du marcheur.
+- **16:21:05 · Propriétaire.** Préciser que le traitement sur le serveur doit être pris en compte dès maintenant.
+- **16:21:16 · Assistant.** Intégrer le recalage horodaté et conserver un suivi local indépendant du réseau. Vérifier le cloisonnement sans supprimer d’autre service.
+
+Cette décision remplace le report indiqué au début de la V1. La protection des autres services et des données personnelles reste en vigueur.

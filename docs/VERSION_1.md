@@ -14,7 +14,11 @@ La V1 vise un compagnon individuel sur Android, utilisable hors ligne et au prem
 - **Usage quotidien.** La scène s’ouvre sans écran de diagnostic couvrant le compagnon. Les instruments, les journaux et la capture restent disponibles. Les préférences et le vécu subsistent à la relance. La pose physique se construit dans la nouvelle scène. Les images de travail restent en mémoire volatile.
 - **Diffusion.** Nouvelle version installable en mise à jour privée. Vérification du paquet signé, de l’APK unique, des droits, des tests et des parcours de bout en bout avant remise. L’évaluation en émulation et le niveau de preuve sur le téléphone sont indiqués séparément.
 
-Ce choix de première version conserve les services sur le poste, le serveur et les autres projets intacts. Le recalage distant, la collecte pour apprentissage, les interactions entre propriétaires, la présence partagée en arrière-plan et la publication sur une boutique restent des pistes distinctes. Aucun envoi de données, service distant ou droit supplémentaire n’est déduit du changement de version.
+### Révision du 12 décembre 2026 à la demande du propriétaire
+
+Le propriétaire précise que le serveur doit être pris en compte immédiatement. La V1 intègre donc aussi le recalage distant en cours d’utilisation. Le téléphone conserve son suivi local, y compris si le serveur est hors ligne. Pour la livraison privée, utiliser le réseau privé déjà commun au téléphone et au serveur, limiter les ressources et isoler le traitement des autres services. N’envoyer que des mesures géométriques et inertielles temporaires, sans image, profil, vidéo, coordonnées géographiques ou journal. Indiquer l’état et permettre de désactiver l’aide. L’historique précédent est conservé dans le journal des échanges.
+
+La collecte pour apprentissage, les interactions entre propriétaires, la présence partagée en arrière-plan et la publication sur une boutique restent des pistes distinctes. Les autres services du serveur doivent rester intacts.
 
 ## Critères de livraison
 
