@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -245,3 +245,16 @@ Le [cadrage V1](VERSION_1.md) distingue demande et choix de réalisation. Couver
 - **16:21:16 · Assistant.** Intégrer le recalage horodaté et conserver un suivi local indépendant du réseau. Vérifier le cloisonnement sans supprimer d’autre service.
 
 Cette décision remplace le report indiqué au début de la V1. La protection des autres services et des données personnelles reste en vigueur.
+
+## Recalage et suivi rapide
+
+**12 décembre 2026 · UTC · Assistant**. Suite du cadrage V1 et de la demande d’intégration immédiate du serveur. Synthèses des interventions disponibles, sans reproduire les médias ou les identifiants.
+
+- **16:23:15 et 16:26:58.** Confirmer la présence des appareils sur le réseau privé et les premières corrections sur des trajectoires de contrôle.
+- **16:28:34.** Annoncer la mise en service isolée et la première série de mesures depuis le PC. Rappeler que le trajet depuis le téléphone reste à vérifier.
+- **16:31:44 et 16:35:53.** Tester le client Java et les échanges entre Android émulé et le serveur, y compris les refus. Identifier une reconnexion après inactivité.
+- **16:41:28 et 16:42:54.** Séparer le traitement de la luminance de la boucle de rendu. Contrôler quatre orientations et les horodatages du second flux sous Android.
+- **16:44:14 et 16:46:06.** Présenter les premiers essais synthétiques de flexion, de rotation autour du compagnon, d’obstruction et de surfaces sans détail.
+- **16:47:54.** Utiliser le déplacement intermédiaire pour orienter la recherche de motifs. Garder les vérifications avant mémorisation.
+- **16:49:16 et 16:50:36.** Mesurer une interruption simulée du calcul principal, puis empêcher le retour vers une pose ancienne si les deux calculs s’arrêtent.
+- **16:52:37.** Réemployer les rotations et dates d’exposition de trois extraits sur des scènes synthétiques. Réduire les rejets en cas de masquage partiel. Distinguer ces mesures d’une observation physique.

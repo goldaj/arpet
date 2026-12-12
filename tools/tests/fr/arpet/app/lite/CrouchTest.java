@@ -24,7 +24,7 @@ public final class CrouchTest {
         LiteGeometry.projection(CROP,PROJECTION,.04f,30f);
     }
 
-    private record Camera(double advance,double height,double pitch){
+    record Camera(double advance,double height,double pitch){
         float[] view(Vec2 position,double h){
             float c=(float)Math.cos(pitch),s=(float)Math.sin(pitch);
             float[] view=new float[16];
@@ -61,7 +61,7 @@ public final class CrouchTest {
         double a=u-i,b=v-j;
         return (1-b)*((1-a)*TEXTURE[k]+a*TEXTURE[k+1])+b*((1-a)*TEXTURE[k+512]+a*TEXTURE[k+513]);
     }
-    private static GroundFlow.Frame image(Camera p,long stamp,boolean noise){
+    static GroundFlow.Frame image(Camera p,long stamp,boolean noise){
         Random sensor=new Random(340+stamp/MS);
         byte[] grey=new byte[W*H];
         double c=Math.cos(p.pitch),s=Math.sin(p.pitch);
@@ -84,7 +84,7 @@ public final class CrouchTest {
         double u=Math.max(0,Math.min(1,Math.min(t-.48,5.88-t)/2.40));
         return .5-.5*Math.cos(Math.PI*u);
     }
-    private static Camera scene(double t,double tiltDegrees){
+    static Camera scene(double t,double tiltDegrees){
         double u=progress(t),h=BASE-DROP*u,d=TRAVEL*u;
         return new Camera(d,h,Math.atan2(h-.18,RANGE-d)+Math.toRadians(tiltDegrees)*u);
     }
@@ -100,6 +100,12 @@ public final class CrouchTest {
     private static final int[] OFFSETS={0,27,54,80,105};
     // Le temps virtuel reste identique quelle que soit la vitesse de la machine.
     private static boolean replay(boolean local,double tilt,boolean noise,boolean verbose)throws InterruptedException{
+        return replay(local,tilt,noise,verbose,false);
+    }
+    private static boolean replay(boolean local,double tilt,boolean noise,boolean verbose,boolean rapid)throws InterruptedException{
+        DirectFloor direct=new DirectFloor();
+        DirectFloor.Delta last=null;
+        long lastRapid=0;
         TrackingLoop loop=new TrackingLoop();
         loop.reset(BASE);
         LiteWorld world=new LiteWorld(new Random(5));
@@ -130,13 +136,19 @@ public final class CrouchTest {
                     double a=-DROP*(progress(s+.005)-2*progress(s)+progress(s-.005))/.000025;
                     loop.vertical.sample((3000L+sensor)*MS,9.80665+a);
                 }
+                GroundFlow.Frame snap=phase==0||rapid?image(p,stamp,noise):null;
+                if(rapid){
+                    if(lastRapid>0)loop.rapid.add(lastRapid,last);
+                    last=direct.track(snap);
+                    lastRapid=stamp;
+                }
                 if(phase==3){
                     poll(loop,now);
                     analyses++;
                     if(loop.accepted){accepted++;if(loop.relative)relative++;}
                 }
-                var camera=loop.fusion.update(ZERO,stamp,now);
-                if(phase==0&&i<250)loop.offer(image(p,stamp,noise),camera);
+                var camera=rapid?loop.fusion.updateImage(ZERO,stamp,now,loop.rapid.estimate(stamp,true)):loop.fusion.update(ZERO,stamp,now);
+                if(phase==0&&i<250)loop.offer(snap,camera);
                 var pet=world.step((ms-previous)*.001,loop.owner(camera,0,now),null,true,loop.obstacles);
                 previous=ms;
                 if(!PET.equals(pet.position())||pet.heading()!=heading||!pet.visible())
@@ -160,10 +172,11 @@ public final class CrouchTest {
         System.out.printf(Locale.ROOT,
             "Accroupissement %s | %d/%d solutions (%d locales) | écarts max hauteur %.1f cm, avance %.1f cm | "+
             "appui max %.0f px, en bas %.0f px, retour %.0f px | diamètre en bas %.0f/%.0f px (×%.2f/×%.2f)%n",
-            noise?"local bruité":local?"local +15°":"initial +15°",accepted,analyses,relative,100*maxHeight,100*maxAdvance,
+            (rapid?"rapide ":"")+(noise?"local bruité":local?"local +15°":"initial +15°"),accepted,analyses,relative,100*maxHeight,100*maxAdvance,
             maxPx,lowPx,backPx,lowWidth,low,lowWidth/start,low/start);
         // Tolérances de cette scène déterministe uniquement. Contrôler aussi
         // l'erreur au milieu du parcours, que la mémoire peut effacer au retour.
+        if(rapid)return Math.abs(lowWidth/low-1)<.025&&maxHeight<.027&&maxAdvance<.027&&maxPx<15&&lowPx<11&&backPx<11;
         return Math.abs(lowWidth/low-1)<=.07&&maxPx<35&&lowPx<16&&backPx<16;
     }
     public static void main(String[] args)throws InterruptedException{
@@ -174,6 +187,9 @@ public final class CrouchTest {
         boolean ok=replay(false,15,false,verbose);
         ok&=replay(true,15,false,verbose);
         ok&=replay(true,0,true,verbose);
+        ok&=replay(false,15,false,verbose,true);
+        ok&=replay(true,15,false,verbose,true);
+        ok&=replay(true,0,true,verbose,true);
         if(!ok&&!measurements)throw new AssertionError("Dérive de l'appui ou du diamètre en plongée");
     }
 }

@@ -65,6 +65,10 @@ final class LocalGroundAnchor {
         return new Reference(frame,java.util.Collections.unmodifiableList(features),enhanced);
     }
 
+    /** A direct solve only supplies a centre. Retain all the reverse checks. */
+    static Fit near(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scale){
+        return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,prior,scale,3);
+    }
     static Fit estimate(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior){
         if(reference==null||frame==null)return null;
         GroundFlow.Frame old=reference.frame();

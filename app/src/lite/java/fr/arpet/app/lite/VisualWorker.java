@@ -53,6 +53,9 @@ final class VisualWorker {
     synchronized boolean canCapture(){return running&&pending==null;}
     synchronized void offer(GroundFlow.Frame frame){offer(frame,null,null);}
     synchronized void offer(GroundFlow.Frame frame,LocalWindow window,LocalWindow.Key candidate){
+        offer(frame,window,candidate,null);
+    }
+    synchronized void offer(GroundFlow.Frame frame,LocalWindow window,LocalWindow.Key candidate,LivePoseFusion.Pose guide){
         if(!canCapture())return;
         offered=committed=null;
         GroundFlow.Frame old=previous;
@@ -68,7 +71,7 @@ final class VisualWorker {
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
                 // Root and active references always precede the local window.
                 LocalWindow.Match local=!valid&&observation!=null&&!observation.seed()&&window!=null
-                    ?window.search(frame):null;
+                    ?window.search(frame,guide):null;
                 MatchTrace trace=MatchTrace.finish();
                 LocalMemory.Probe probe=null;
                 if(candidate!=null&&local!=null&&LocalWindow.strong(local.fit())

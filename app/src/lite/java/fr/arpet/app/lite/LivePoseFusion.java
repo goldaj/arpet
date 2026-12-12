@@ -12,6 +12,7 @@ final class LivePoseFusion {
     final HorizontalMotion motion=new HorizontalMotion();
     HorizontalMotion.Prediction projection;
     private long paidThrough=-1,lastFrame=-1;
+    private long directOrigin=-1,lastDirect=-1;
     private Vec2 paidRaw;
     boolean continued,edgeConfirmed;
     private Vec2 position=ZERO, target=ZERO, rawLast=ZERO, visual, velocity=ZERO;
@@ -39,6 +40,7 @@ final class LivePoseFusion {
     }
     void loseVision(){
         fallbackTravel=0;fallbackLimited=false;
+        directOrigin=lastDirect=-1;
         motion.reset();projection=null;lastFrame=-1;paidRaw=null;paidThrough=-1;continued=edgeConfirmed=false;
         bridgedHeight=Double.NaN;
         target=position;targetHeight=height;lastCapture=-1;inliers=0;
@@ -166,12 +168,14 @@ final class LivePoseFusion {
     }
     Pose update(Vec2 raw,long now){return update(raw,now,now);}
     /** Hold both axes on repeated GL draws of the same camera texture. */
-    Pose updateImage(Vec2 raw,long frame,long now){
+    Pose updateImage(Vec2 raw,long frame,long now){return updateImage(raw,frame,now,null);}
+    Pose updateImage(Vec2 raw,long frame,long now,RapidTrack.Estimate direct){
         if(frame<=lastFrame||now<=lastUpdate)return at(raw);
         lastFrame=frame;
-        return update(raw,frame,now);
+        return update(raw,frame,now,direct);
     }
-    Pose update(Vec2 raw,long frame,long now){
+    Pose update(Vec2 raw,long frame,long now){return update(raw,frame,now,null);}
+    private Pose update(Vec2 raw,long frame,long now,RapidTrack.Estimate direct){
         if(now<=lastUpdate)return at(raw);
         double dt=lastUpdate<0?0:Math.min(.06,(now-lastUpdate)*1e-9);
         Vec2 stride=lastUpdate<0?ZERO:raw.minus(rawLast);
@@ -180,14 +184,26 @@ final class LivePoseFusion {
         // The image on screen may be ~100 ms older than the GL callback.
         // Do not pay a stride in front of an image still covered by vision.
         long imageAge=frame-lastCapture;
-        boolean trusted=fresh(now)||lastCapture>=0&&imageAge>=0&&imageAge<=FRESH_NS
+        boolean trusted=direct!=null||fresh(now)||lastCapture>=0&&imageAge>=0&&imageAge<=FRESH_NS
             &&frame<=now&&now-frame<=200_000_000L;
         projection=null;
         boolean expiring=!trusted&&rawAtFix!=null;
         Vec2 desired;
         double y;
         boolean coupled=Math.abs(verticalVelocity)>.075&&Math.abs(verticalVelocity)>.55*velocity.length();
-        if(trusted){
+        boolean hold=direct==null&&lastDirect>lastCapture&&directOrigin>=lastCapture;
+        if(direct!=null){
+            directOrigin=direct.origin();lastDirect=frame;
+            bridgedHeight=Double.NaN;
+            // The visual chain spans the complete interval. Consume any stride
+            // inside it once, without feeding an extrapolation into the anchor.
+            desired=direct.pose().horizontal();y=direct.pose().height();
+            paidThrough=frame;paidRaw=raw;rawAtFix=raw;
+        }else if(trusted&&hold){
+            // The last full solution predates the end of the chain. After
+            // a visual outage it must not drag the lens back to that solution.
+            desired=position;y=height;
+        }else if(trusted){
             // Only project a short, observed motion to the time of the displayed
             // image. Foot pulses covered by an optical fix have already been spent.
             double lead=predictionWeight*Math.min(.14,Math.max(0,(frame-lastCapture)*1e-9));
@@ -223,7 +239,7 @@ final class LivePoseFusion {
             desired=target;y=targetHeight;
         }
         boolean closing=trusted&&now<smoothingUntil;
-        double a=1-Math.exp(-dt*(closing?10:trusted?28:17));
+        double a=1-Math.exp(-dt*(closing?10:direct!=null?95:trusted?28:17));
         double horizontal=trusted&&!closing&&projection!=null?1-Math.exp(-dt*57):a;
         Vec2 advance=limit(desired.minus(position).times(horizontal),dt*(closing?1.35:trusted?2.45:1.75));
         if(trusted||expiring)fallbackTravel=0;
@@ -241,9 +257,9 @@ final class LivePoseFusion {
             fallbackTravel+=advance.length();
         }
         position=position.plus(advance);
-        if(Double.isFinite(bridgedHeight))y=bridgedHeight;
+        if(direct==null&&Double.isFinite(bridgedHeight))y=bridgedHeight;
         double dh=(y-height)*a;
-        height=Math.max(.4,Math.min(2.4,height+Math.copySign(Math.min(Math.abs(dh),dt*1.1),dh)));
+        height=Math.max(.4,Math.min(2.4,height+Math.copySign(Math.min(Math.abs(dh),dt*(direct==null?1.1:1.75)),dh)));
         return at(raw);
     }
     Pose at(Vec2 raw){return new Pose(position,height);}

@@ -160,6 +160,13 @@ public final class OrbitSlipTest {
     }
 
     private static Result replay(int degrees, Run run, boolean verbose) throws InterruptedException {
+        return replay(degrees,run,verbose,false);
+    }
+
+    private static Result replay(int degrees, Run run, boolean verbose, boolean quick) throws InterruptedException {
+        var align=new DirectFloor();
+        DirectFloor.Delta last=null;
+        long lastRapid=0;
         boolean noise = run == Run.NOISY || run == Run.INERTIAL;
         TrackingLoop loop = new TrackingLoop();
         loop.reset(BASE);
@@ -196,6 +203,13 @@ public final class OrbitSlipTest {
                     accelerometer(loop, sensor, degrees, noise, run, acceleration);
 
                 // Une image analysée sur cinq. Sa solution arrive 160 ms après sa capture.
+                if(quick){
+                    if(lastRapid>0)loop.rapid.add(lastRapid,last);
+                    int seed=phase==0?ms/ANALYSE_MS:10000+i;
+                    byte[] light=run==Run.BLANK&&ms==1760?new byte[W*H]:image(actual,seed,noise);
+                    last=align.track(frame(light,new Camera(ZERO,BASE,pitch,yaw).view(),stamp));
+                    lastRapid=stamp;
+                }
                 boolean response = phase + IMAGE_MS == ANALYSE_MS;
                 if (response) {
                     poll(loop, now);
@@ -212,7 +226,7 @@ public final class OrbitSlipTest {
                         maxFixPx = Math.max(maxFixPx, projected(fixed.view(), PET).distance(offered.contact()));
                     } else if (analyses > 1) longest = Math.max(longest, ++miss);
                 }
-                var camera = loop.fusion.updateImage(ZERO, stamp, now);
+                var camera = loop.fusion.updateImage(ZERO, stamp, now,quick?loop.rapid.estimate(stamp,true):null);
                 if (phase == 0 && i < end) {
                     offered = actual;
                     measured = new Camera(ZERO, BASE, pitch, yaw);
@@ -256,7 +270,7 @@ public final class OrbitSlipTest {
             "Orbite %d° %s | %d/%d solutions (locales %d, vues retrouvées %d, série de pertes %d) | " +
             "erreurs max mesure %.1f cm/%.1f px, sol %.1f cm, hauteur %.1f cm | " +
             "appui p95 %.0f px, max %.0f px, pause %.0f px, retour %.0f px%n",
-            degrees, label, accepted, analyses, relative, returns, longest, 100 * maxFix, maxFixPx,
+            degrees, (quick?"rapide ":"")+label, accepted, analyses, relative, returns, longest, 100 * maxFix, maxFixPx,
             100 * maxXZ, 100 * maxHeight, p95, peak, mid, back);
         return new Result(p95, peak, mid, back);
     }
@@ -278,6 +292,10 @@ public final class OrbitSlipTest {
         ok &= replay(90, Run.WALK, verbose).within(65, 105, 25, 20);
         ok &= replay(180, Run.WALK, verbose).within(65, 120, 30, 30);
         ok &= replay(360, Run.WALK, verbose).within(80, 140, 50, 50);
+        ok &= replay(90,Run.LOCAL,verbose,true).within(27,45,20,20);
+        ok &= replay(90,Run.BLANK,verbose,true).within(30,72,25,24);
+        ok &= replay(90,Run.INERTIAL,verbose,true).within(54,85,40,44);
+        ok &= replay(360,Run.WALK,verbose,true).within(32,60,30,30);
         if (!ok && !measurements) throw new AssertionError("Glisse de l'appui pendant l'orbite");
     }
 }

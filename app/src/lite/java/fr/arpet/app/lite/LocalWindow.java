@@ -29,12 +29,14 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
     /** A run of direct local displacements compounds height and translation
      * errors. Prefer measuring against one fixed, already solved pose. Use
      * the previous solution only to narrow the patch search around it. */
-    Match search(GroundFlow.Frame next){
+    Match search(GroundFlow.Frame next){return search(next,null);}
+    Match search(GroundFlow.Frame next,LivePoseFusion.Pose guide){
         if(!fresh(next)||Thread.currentThread().isInterrupted())return null;
         if(saved!=null&&next.time()-lastSeen<=MAX_GAP){
             var origin=saved.pose();
             Vec2 prior=pose.horizontal().minus(origin.horizontal()).times(next.heightMetres()/origin.height());
-            var fit=LocalGroundAnchor.estimate(saved.reference(),next,prior,pose.height()/origin.height());
+            var fit=guided(saved,next,guide);
+            if(fit==null)fit=LocalGroundAnchor.estimate(saved.reference(),next,prior,pose.height()/origin.height());
             if(fit!=null)return new Match(saved,fit,true);
         }
         if(backup!=null&&next.time()-backup.time()<=370_000_000L
@@ -46,8 +48,22 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
         }
         if(!GroundFlow.compatible(image,next)||Thread.currentThread().isInterrupted())return null;
         var ref=LocalGroundAnchor.reference(image);
-        var fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
-        return fit==null?null:new Match(new Key(ref,pose),fit,false);
+        var key=new Key(ref,pose);
+        var fit=guided(key,next,guide);
+        if(fit==null)fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
+        return fit==null?null:new Match(key,fit,false);
+    }
+
+    private static LocalGroundAnchor.Fit guided(Key key,GroundFlow.Frame frame,LivePoseFusion.Pose guide){
+        if(guide==null)return null;
+        var origin=key.pose();
+        Vec2 guess=guide.horizontal().minus(origin.horizontal()).times(frame.heightMetres()/origin.height());
+        double ratio=guide.height()/origin.height();
+        if(guess.length()>.98||ratio<.58||ratio>1.65)return null;
+        var ref=key.reference();
+        if(!GroundFlow.compatible(ref.frame(),frame)||ref.features().size()<8)return null;
+        var candidate=LocalGroundAnchor.near(ref,frame,guess,ratio);
+        return strong(candidate)?candidate:null;
     }
 
     /** Called only after fusion. A failed view may be used for a subsequent

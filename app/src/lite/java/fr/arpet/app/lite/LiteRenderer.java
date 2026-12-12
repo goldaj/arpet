@@ -28,7 +28,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private final LitePoseSource poseSource;
     private final ExposureHistory exposures;
     private final CameraLuma luma;
-    private long lastLuma;
+    private long lastLuma,lastDirectStamp;
+    private record Waiting(LitePoseSource.Estimate pose,LiteGeometry.Crop crop,LivePoseFusion.Pose camera,
+                           long capture,long stamp,int stream){}
+    private Waiting latest,previous;
     private double sceneLuma=120;
     private final Consumer<SurfaceTexture> surfaceReady;
     private final Consumer<String> message;
@@ -96,8 +99,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         active=value;
         assist.active(value);
         if(!value)luma.disable();
-        if(value){tracking.worker.start();tracking.scene.start();}
-        else{displayed=null;tracking.worker.stop();tracking.scene.stop();}
+        if(value){tracking.direct.start();tracking.worker.start();tracking.scene.start();}
+        else{displayed=null;tracking.direct.stop();tracking.worker.stop();tracking.scene.stop();}
     }
     void displayDegrees(int degrees){displayDegrees=degrees;}
     long lastCameraImage(){return lastCameraImage;}
@@ -112,7 +115,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void diagnostics(boolean value){details=value;lastReport=0;}
     void cameraStreamRestarted(){
         SessionLog.event("lite.stream","next",stream+1,"worldPlaced",world.placed());
-        stream++;lastLuma=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
+        latest=previous=null;
+        stream++;lastLuma=lastDirectStamp=0;firstImage=0;lastOwner=null;lastCameraImage=-1;lastCameraTimestamp=lastVisualTime=lastObservedStamp=0;
         lastOrientation=null;lastOrientationTime=-1;
         displayed=null;lastFrame=lastReport=0;readFailures=0;nextReaderAttempt=0;
         if(preview!=null)preview.resetFrames();
@@ -126,7 +130,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         world.reset();lastOwner=null;fixedAnchor=fixedCamera=previousPet=null;sessionNumber++;
         needsCentre=!world.movementEnabled();maxPetStep=0;
         lastRevisit=lastLift=-1;revisits=0;
-        assist.reset();tracking.reset(heightMetres);displayed=null;
+        assist.reset();tracking.reset(heightMetres);displayed=null;latest=previous=null;
         if(guides!=null)guides.clear();
         previousMessage="";noticeUntil=0;lastFrame=lastReport=0;
         event="nouvelle session";rechecking=false;
@@ -140,7 +144,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(visualEnabled==value)return;
         SessionLog.event("lite.vision","enabled",value);
         if(guides!=null)guides.clear();
-        visualEnabled=value;assist.reset();if(!value)luma.disable();
+        visualEnabled=value;assist.reset();latest=previous=null;if(!value)luma.disable();
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
@@ -198,6 +202,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);}}
     private void suspendTracking(String text){
         if(guides!=null)guides.clear();
+        latest=previous=null;
         if(!suspended){assist.reset();world.suspend();tracking.interrupt("interruption du flux");suspended=true;}
         displayed=null;lastFrame=0;status(text);
     }
@@ -219,11 +224,49 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(guides!=null)guides.clear();
         this.width=width;this.height=height;displayed=null;stream++;GLES20.glViewport(0,0,width,height);
     }
+    private void pollDirect(long now){
+        for(DirectWorker.Result r;(r=tracking.direct.poll())!=null;){
+            var d=r.delta();
+            tracking.rapid.add(r.time(),d);
+            SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
+                "skipped",r.skipped(),"failed",r.failed(),"ageNs",now-r.time(),"usable",d!=null,
+                "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
+                "heightRatio",d==null?null:d.ratio(),"samples",d==null?0:d.samples(),
+                "bins",d==null?0:d.bins(),"correlation",d==null?null:d.correlation(),
+                "error",d==null?null:d.error(),"spread",d==null?null:d.spread());
+        }
+    }
     private void analyse(LitePoseSource.Estimate framePose,LiteGeometry.Crop crop,
                          LivePoseFusion.Pose camera,long capture,long now,long stamp){
-        if(!visualEnabled||!tracking.worker.canCapture()||stamp==lastCameraTimestamp||
-            now<nextReaderAttempt||readFailures>=3&&!luma.recent(now)||now-lastVisualTime<tracking.stats.interval())return;
+        if(!visualEnabled)return;
+        long displayedTime=capture;
+        if(latest==null||latest.stamp()!=stamp){
+            previous=latest;latest=new Waiting(framePose,crop,camera,capture,stamp,stream);
+        }
         var cpu=luma.exact(stamp);
+        // Some Camera2 implementations deliver the Y plane just AFTER GL
+        // sampled its matching preview. Pair it with its own cached IMU pose
+        // on the next draw, never with the orientation of a newer exposure.
+        if(cpu==null&&previous!=null&&previous.stream()==stream&&previous.crop().equals(crop)
+                &&previous.stamp()>lastCameraTimestamp&&previous.capture()<capture
+                &&capture-previous.capture()<=78*MS&&now-previous.capture()<=245*MS){
+            cpu=luma.exact(previous.stamp());
+            if(cpu!=null){
+                stamp=previous.stamp();capture=previous.capture();
+                framePose=previous.pose();camera=previous.camera();
+            }
+        }
+        GroundFlow.Frame snap=null;
+        if(cpu!=null&&stamp>lastDirectStamp){
+            lastDirectStamp=stamp;
+            sceneLuma+=.08*(cpu.mean()-sceneLuma);
+            LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
+            snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
+                groundView.clone(),crop,heightMetres,capture,framePose.owner());
+            tracking.direct.offer(snap);
+        }
+        if(!tracking.worker.canCapture()||stamp<=lastCameraTimestamp||
+            cpu==null&&(now<nextReaderAttempt||readFailures>=3)||now-lastVisualTime<tracking.stats.interval())return;
         // The GL callback and the Y plane may be delivered in either order.
         // Allow one more draw, then use GLES if the two streams do not match.
         if(cpu==null&&luma.recent(now)){
@@ -238,17 +281,18 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             byte[] grey=cpu==null?reader.capture(preview,crop):cpu.grey();
             long duration=SystemClock.elapsedRealtimeNanos()-now;
             tracking.stats.read(duration);
-            if(cpu!=null)sceneLuma+=.12*(cpu.mean()-sceneLuma);
             if(SessionLog.enabled()){
                 int n=grey.length,sum=0,square=0;
                 for(byte value:grey){int x=value&255;sum+=x;square+=x*x;}
                 double mean=sum/(double)n;
-                SessionLog.event("lite.read","captureNs",capture,"durationNs",duration,
+                SessionLog.event("lite.read","captureNs",capture,"pairDelayNs",displayedTime-capture,"durationNs",duration,
                     "path",cpu==null?"gl":"camera","sourceNs",cpu==null?duration:cpu.duration(),"mean",mean,"lumaStd",Math.sqrt(Math.max(0,square/(double)n-mean*mean)));
             }
             readFailures=0;
-            tracking.offer(new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
-                groundView.clone(),crop,heightMetres,capture,framePose.owner()),camera);
+            if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
+                groundView.clone(),crop,heightMetres,capture,framePose.owner());
+            if(cpu==null)tracking.direct.offer(snap);
+            tracking.offer(snap,camera);
         }catch(RuntimeException e){
             if(reader!=null){reader.release();reader=null;}
             SessionLog.event("lite.readError","type",e.getClass().getSimpleName());
@@ -359,6 +403,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(scene!=null&&guides!=null)guides.scene(scene,stream);
             var edges=tracking.scene.preview();
             if(edges!=null&&guides!=null)guides.preview(edges,stream);
+            pollDirect(now);
             var measurement=tracking.poll(now);
             if(measurement!=null){
                 if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
@@ -374,7 +419,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
             if(tracking.fusion.fresh(now))rechecking=false;
-            var localCamera=tracking.fusion.updateImage(pose.owner(),time,now);
+            var rapid=visualEnabled&&aligned?tracking.rapid.estimate(time,true):null;
+            var localCamera=tracking.fusion.updateImage(pose.owner(),time,now,rapid);
+            if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
+                "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
+                "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
             var camera=visualEnabled?assist.render(localCamera,time,now):localCamera;
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
             if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp);
@@ -510,7 +559,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "filteredResidualM",tracking.relativeFit==null?null:tracking.relativeFit.residual(),
             "recoveredDelta",tracking.recoveredDelta,"protectedReturn",tracking.protectedReturn,
             "returnMatches",tracking.returns.count(),"continued",tracking.accepted&&tracking.fusion.continued,
-            "horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,"edgeConfirmed",tracking.edgeConfirmed,
+            "directBase",tracking.usedDirect,"horizontalConfidence",tracking.fusion.motion.confidence(),"sceneUsed",tracking.sceneUsed,"edgeConfirmed",tracking.edgeConfirmed,
             "oldAgreement",tracking.oldAgreement,"oldChecks",tracking.oldChecks,
             "oldAngleDeg",tracking.oldAngle,"oldGain",tracking.oldGain,
             "relative",m.relative()!=null,"accepted",tracking.accepted,"cause",tracking.cause(),

@@ -5,6 +5,9 @@ import fr.arpet.core.Vec2;
 /** The GL thread owns this state. Measurements refer to a particular camera
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
+    final DirectWorker direct=new DirectWorker();
+    final RapidTrack rapid=new RapidTrack();
+    boolean usedDirect;
     final SceneWorker scene=new SceneWorker();
     final OldViewCheck oldView=new OldViewCheck();
     boolean oldAgreement,sceneUsed,edgeConfirmed;
@@ -45,12 +48,13 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        sampledPose=null;
+        sampledPose=null;usedDirect=false;
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
+        direct.clear();rapid.reset();
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
@@ -79,7 +83,8 @@ final class TrackingLoop {
         if(retryGeneration>=0&&!continuous(frame,current)){window=null;retryGeneration=-1;}
         atCapture=current;capture=frame.time();
         scene.offer(frame,current);
-        worker.offer(frame,window,memory.suggest(frame,window));
+        var guide=rapid.estimate(frame.time(),true);
+        worker.offer(frame,window,memory.suggest(frame,window),guide==null?null:guide.pose());
     }
     /** A timeout can leave the next exposure close enough for a single
      * relative observation. Never span a clock break, full stride or lift. */
@@ -162,7 +167,14 @@ final class TrackingLoop {
                 fusion.bridgeHeight(heightPrediction.height());
                 base=new AnchoredPose.Pose(base.horizontal(),heightPrediction.height());
             }
-            if(!accepted&&!registered){
+            var incremental=rapid.estimate(time,false);
+            if(!accepted&&!registered&&incremental!=null&&incremental.links()>=2&&incremental.quality()>=.77){
+                // A missing full registration can still have contemporaneous,
+                // independently aligned pairs. Never promote these as keys.
+                var p=incremental.pose();
+                base=new AnchoredPose.Pose(p.horizontal(),p.height());
+                usedDirect=true;
+            }else if(!accepted&&!registered){
                 var estimate=fusion.estimatedBase(time,base.horizontal());
                 // Only help a missing floor interval, never override an optical
                 // fix or learn a reference from the proposed correction.
@@ -179,6 +191,7 @@ final class TrackingLoop {
             // must never reach saved, previous or the session memory.
             var measured=accepted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
+            if(accepted||registered)rapid.anchor(time,sampledPose);
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
             // A candidate return may reveal that the provisional local pose

@@ -1,0 +1,215 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.core.Vec2;
+
+/** Short baseline alignment on a horizontal plane. The gyroscope supplies rotation.
+ * Translation is expressed in units of the earlier camera height. The photometric
+ * solve also fits an additive exposure change. No reference survives reset. */
+final class DirectFloor {
+    record Delta(long from,long time,Vec2 motion,double ratio,int samples,int bins,
+                 double correlation,double error,double spread){
+        LivePoseFusion.Pose apply(LivePoseFusion.Pose a){
+            return new LivePoseFusion.Pose(a.horizontal().plus(motion.times(a.height())),a.height()*ratio);
+        }
+    }
+    private static final int LEVELS=4;
+    private static final class Pyramid {
+        final byte[][] buffers=new byte[LEVELS][];
+        GroundFlow.Frame frame;
+        void load(GroundFlow.Frame source){
+            frame=source;
+            buffers[0]=source.grey();
+            int w=source.width(),h=source.height();
+            for(int i=1;i<LEVELS;i++){
+                byte[] input=buffers[i-1];
+                int n=(w/2)*(h/2);
+                if(buffers[i]==null||buffers[i].length<n)buffers[i]=new byte[n];
+                byte[] output=buffers[i];
+                int k=0;
+                for(int y=0;y+1<h;y+=2)for(int x=0;x+1<w;x+=2){
+                    int j=y*w+x;
+                    int avg=(input[j]&255)+(input[j+1]&255)+(input[j+w]&255)+(input[j+w+1]&255);
+                    output[k++]=(byte)((avg+2)>>2);
+                }
+                w/=2;h/=2;
+            }
+        }
+        void clear(){frame=null;java.util.Arrays.fill(buffers,null);}
+    }
+    private Pyramid previous=new Pyramid(),current=new Pyramid();
+    // Translation components in the destination camera basis and luminance bias.
+    private double bx,by,bz,bias;
+    private static final class Tile {
+        int n;
+        double a,b,aa,bb,ab,loss;
+        void clear(){n=0;a=b=aa=bb=ab=loss=0;}
+        void add(double x,double y,double diff){
+            n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y;
+            loss+=Math.min(3,Math.sqrt(diff));
+        }
+        boolean agrees(){
+            if(n<9||loss>n*.91)return false;
+            double vx=aa-a*a/n,vy=bb-b*b/n;
+            return vx>9*n&&vy>9*n&&ab-a*b/n>.74*Math.sqrt(vx*vy);
+        }
+    }
+    private final Tile[] tiles=new Tile[16];
+    private int mask;
+    DirectFloor(){for(int i=0;i<tiles.length;i++)tiles[i]=new Tile();}
+    private double quality,error,spread;
+    private int used,bins;
+    private Delta prior;
+    void reset(){previous.clear();current.clear();prior=null;}
+    Delta track(GroundFlow.Frame next){
+        Delta last=prior;
+        Delta result=align(next);
+        if(result==null&&last!=null&&last.time()<next.time()&&next.time()-last.time()<=95_000_000L
+                &&previous.frame!=null&&previous.frame.time()==last.time()
+                &&previous.frame.crop().equals(next.crop())){
+            // A blurred/blank acquisition can break two consecutive pairs.
+            // Retain the last verified endpoint for a short direct re-match.
+            // No motion is published until the new pixels have been checked.
+            Pyramid bad=current;current=previous;previous=bad;prior=last;
+        }
+        return result;
+    }
+    private Delta align(GroundFlow.Frame next){
+        Pyramid swap=previous;previous=current;current=swap;
+        current.load(next);
+        var old=previous.frame;
+        if(old==null||old.time()>=next.time()||next.time()-old.time()>158_000_000L
+                ||old.width()!=next.width()||old.height()!=next.height()||!old.crop().equals(next.crop())
+                ||next.width()<96||next.height()<96||GroundFlow.dotAxis(old.view(),next.view(),2)<.92
+                ||GroundFlow.dotAxis(old.view(),next.view(),0)<.91||next.view()[6]<.21)return prior=null;
+        double dt=(next.time()-old.time())*1e-9;
+        float[] v=next.view();
+        bx=by=bz=bias=0;mask=-1;
+        if(prior!=null&&prior.time()==old.time()&&prior.correlation()>.84){
+            double weight=.82*Math.min(2.,(next.time()-old.time())/(double)(prior.time()-prior.from()))/prior.ratio();
+            double a=prior.motion().x()*weight,h=(prior.ratio()-1)*weight,b=prior.motion().z()*weight;
+            bx=v[0]*a+v[4]*h+v[8]*b;
+            by=v[1]*a+v[5]*h+v[9]*b;
+            bz=v[2]*a+v[6]*h+v[10]*b;
+        }
+        for(int level=LEVELS-1;level>=0;level--){
+            int max=level>1?6:4;
+            for(int i=0;i<max;i++){
+                double step=iterate(level,false);
+                if(step<.018||!Double.isFinite(step))break;
+            }
+        }
+        for(Tile tile:tiles)tile.clear();
+        if(!Double.isFinite(iterate(0,true)))return prior=null;
+        // A table edge, moving foot or a wall can disagree with the floor.
+        // Re-estimate on independently correlated tiles only when they cover
+        // most of the textured field and more than a narrow vertical strip.
+        int keep=0,supported=0,active=0;
+        for(int i=0;i<tiles.length;i++){
+            if(tiles[i].n>=9)active++;
+            if(tiles[i].agrees()){keep|=1<<i;supported+=tiles[i].n;}
+        }
+        int count=Integer.bitCount(keep),columns=(keep|keep>>4|keep>>8|keep>>12)&15;
+        if(count>=6&&count>=.55*active&&count<active&&supported>.50*used
+                &&Integer.bitCount(columns)>=3&&(keep&255)!=0){
+            mask=keep;
+            for(int i=0;i<3;i++)if(iterate(0,false)<.014)break;
+            if(!Double.isFinite(iterate(0,true)))return prior=null;
+        }
+        double x=v[0]*bx+v[1]*by+v[2]*bz,y=v[4]*bx+v[5]*by+v[6]*bz,z=v[8]*bx+v[9]*by+v[10]*bz;
+        if(used<72||bins<6||quality<.70||error>1.16||spread<.007||Math.abs(bias)>65
+                ||Math.abs(y)>.009+2.35*dt||Math.hypot(x,z)>.012+3.1*dt
+                ||!Double.isFinite(x+y+z+quality+error+spread))return prior=null;
+        return prior=new Delta(old.time(),next.time(),new Vec2(x,z),1+y,used,bins,quality,error,spread);
+    }
+
+    /** At unit source height a ray intersects the floor at inverse depth q.
+     * Its destination projection is (R ray - q t) divided by forward depth.
+     * A 3x3 Schur complement eliminates the unknown global exposure change. */
+    private double iterate(int level,boolean check){
+        var old=previous.frame;
+        int w=old.width()>>level,h=old.height()>>level;
+        byte[] source=previous.buffers[level],dest=current.buffers[level];
+        float[] a=old.view(),b=current.frame.view();
+        double fx=w/(2*old.crop().tanX()),fy=h/(2*old.crop().tanY());
+        double cx=(w-1)*.5,cy=(h-1)*.5;
+        int spacing=level==0?4:level==1?3:level==2?2:1;
+        double hxx=0,hxy=0,hxz=0,hyy=0,hyz=0,hzz=0,hx=0,hy=0,hz=0,sw=0;
+        double gx=0,gy=0,gz=0,gb=0;
+        int count=0,area=0;
+        double cross=0,v1=0,v2=0,s1=0,s2=0,abs=0;
+        for(int j=1;j<h-1&&j<h*.90;j+=spacing){
+            double ny=(j-cy)/fy;
+            for(int i=1;i<w-1;i+=spacing){
+                int cell=4*(4*j/h)+4*i/w;
+                if((mask&(1<<cell))==0)continue;
+                double nx=(i-cx)/fx;
+                double q=a[6]-a[4]*nx-a[5]*ny;
+                if(q<.36)continue;
+                double rx=a[0]*nx+a[1]*ny-a[2],rz=a[8]*nx+a[9]*ny-a[10];
+                double d=-b[2]*rx-b[10]*rz+q*(b[6]+bz);
+                if(d<.45)continue;
+                double u=(b[0]*rx+b[8]*rz-q*(b[4]+bx))/d;
+                double v=(b[1]*rx+b[9]*rz-q*(b[5]+by))/d;
+                double x=cx+u*fx,y=cy+v*fy;
+                if(x<1||y<1||x>=w-2||y>=h-2)continue;
+                int k=(int)y*w+(int)x,r=j*w+i;
+                double sx=x-(int)x,sy=y-(int)y;
+                double p00=dest[k]&255,p10=dest[k+1]&255,p01=dest[k+w]&255,p11=dest[k+w+1]&255;
+                double observed=(1-sy)*(p00+sx*(p10-p00))+sy*(p01+sx*(p11-p01));
+                double ref=source[r]&255;
+                double ix=(p10-p00)*(1-sy)+(p11-p01)*sy;
+                double iy=(p01-p00)*(1-sx)+(p11-p10)*sx;
+                // The reference gradient reduces bias towards integer samples.
+                double ux=.5*((source[r+1]&255)-(source[r-1]&255));
+                double uy=.5*((source[r+w]&255)-(source[r-w]&255));
+                ix=ix*.60+ux*.40;iy=iy*.60+uy*.40;
+                double norm=ix*ix+iy*iy;
+                if(norm<(level==0?5:1.6))continue;
+                double residual=observed-ref-bias;
+                double scale=25+norm*(level>1?1.8:.65);
+                double weight=1/(1+residual*residual/scale);
+                weight*=weight*64/(64+norm);
+                double kx=ix*fx*q/d,ky=iy*fy*q/d,kz=kx*u+ky*v;
+                if(check){
+                    double variance=16+norm;
+                    double diff=residual*residual/variance;
+                    abs+=Math.min(3,Math.sqrt(diff));
+                    if(mask<0)tiles[cell].add(ref,observed,diff);
+                    if(diff<1.6)area|=1<<cell;
+                    v1+=ref*ref;v2+=observed*observed;cross+=observed*ref;
+                    s1+=ref;s2+=observed;
+                }
+                double wx=kx*weight,wy=ky*weight,wz=kz*weight;
+                hxx+=wx*kx;hxy+=wx*ky;hxz+=wx*kz;hyy+=wy*ky;hyz+=wy*kz;hzz+=wz*kz;
+                hx+=wx;hy+=wy;hz+=wz;sw+=weight;
+                gx+=wx*residual;gy+=wy*residual;gz+=wz*residual;gb+=weight*residual;
+                count++;
+            }
+        }
+        if(count<22||sw<.6)return Double.NaN;
+        hxx-=hx*hx/sw;hxy-=hx*hy/sw;hxz-=hx*hz/sw;hyy-=hy*hy/sw;hyz-=hy*hz/sw;hzz-=hz*hz/sw;
+        gx-=hx*gb/sw;gy-=hy*gb/sw;gz-=hz*gb/sw;
+        double ax=hyy*hzz-hyz*hyz,ay=hxz*hyz-hxy*hzz,az=hxy*hyz-hxz*hyy;
+        double byy=hxx*hzz-hxz*hxz,byz=hxy*hxz-hxx*hyz,bzz=hxx*hyy-hxy*hxy;
+        double determinant=hxx*ax+hxy*ay+hxz*az;
+        double trace=hxx+hyy+hzz;
+        if(!(determinant>1e-6*trace*trace*trace))return Double.NaN;
+        if(check){
+            used=count;bins=Integer.bitCount(area);
+            double aa=v1-s1*s1/count,bb=v2-s2*s2/count;
+            if(aa<20*count||bb<16*count)return Double.NaN;
+            quality=(cross-s1*s2/count)/Math.sqrt(aa*bb);
+            error=abs/count;
+            spread=determinant/(trace*(ax+byy+bzz));
+            return quality;
+        }
+        double dx=(ax*gx+ay*gy+az*gz)/determinant;
+        double dy=(ay*gx+byy*gy+byz*gz)/determinant;
+        double dz=(az*gx+byz*gy+bzz*gz)/determinant;
+        double db=(gb-hx*dx-hy*dy-hz*dz)/sw;
+        double step=Math.sqrt(dx*dx+dy*dy+.08*dz*dz)*fy;
+        double rate=Math.min(.94,1.3/Math.max(.01,step));
+        bx+=dx*rate;by+=dy*rate;bz+=dz*rate;bias+=Math.max(-20,Math.min(20,db*rate));
+        return step;
+    }
+}
