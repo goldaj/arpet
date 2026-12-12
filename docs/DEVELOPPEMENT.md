@@ -1,4 +1,10 @@
-# État de développement — première implémentation
+# Développement du POC
+
+## Version du 12 décembre 2026
+
+Sur `develop`, l’[application unifiée](UNIFIED.md) 0.8.0-dev donne la priorité à Lite. Consulter le [guide de construction](../README.md#construire-et-vérifier) et les [preuves de reprise](REPRISE.md). Les procédures par branche et par variante des sections antérieures sont archivées.
+
+## Première implémentation
 
 9 décembre 2026. Branche `feat/poc-foundation`, cible de PR `develop`. Ne pas confondre code présent, build réussi et recette physique.
 

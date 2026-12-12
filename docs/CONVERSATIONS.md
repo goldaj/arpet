@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc) demandé dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc) puis [reprise des corrections](#reprise-des-corrections) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -33,3 +33,25 @@ Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures 
 - **2026-12-12 10:02:09 UTC · Assistant.** Relier les [28 tickets de reprise](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) aux travaux antérieurs et vérifier les références de [l'audit](audit/README.md) et les six vues avant publication.
 
 Couverture arrêtée à la préparation du commit. Les résultats ultérieurs de publication et de CI sont vérifiables dans l'historique Git et GitHub Actions.
+
+## Reprise des corrections
+
+- **2026-12-12 10:03:15 UTC · Assistant.** Publication de l'audit sur `develop` et vérification des 28 tickets. Contrôles JVM réussis, compilation Android alors en cours.
+- **2026-12-12 10:07:56 UTC · Assistant.** Livrer le bilan et le tableau P0 à P2. La [CI de l'audit](https://github.com/goldaj/arpet/actions/runs/48960968506) a réussi. Le logiciel est encore inchangé à ce stade. Distinguer les résultats de simulation de ceux sur appareil.
+- **2026-12-12 10:15:18 UTC · Utilisateur.** Autoriser la mise en œuvre de toutes les corrections possibles de la file de reprise. Poursuivre tant que des travaux peuvent être traités.
+- **2026-12-12 10:15:23 UTC · Assistant.** Traiter les 28 sous-tickets sur `develop`, vérifier les appareils disponibles et séparer preuves locales et validation physique.
+- **2026-12-12 10:17:44 UTC · Assistant.** Constater l’absence de téléphone connecté et chercher les moyens de tester localement.
+- **2026-12-12 10:20:15 UTC · Utilisateur.** Autoriser les outils locaux pour accélérer la correction en préservant l’usage simultané du poste.
+- **2026-12-12 10:20:19 UTC · Assistant.** Privilégier les traitements à faible priorité et les essais sans fenêtre ni son.
+- **2026-12-12 10:21:47 UTC · Utilisateur.** Demander confirmation de la priorité donnée à Lite tant que le nouveau téléphone est indisponible.
+- **2026-12-12 10:21:52 UTC · Assistant.** Confirmer la priorité Lite et le rôle de comparaison de la simulation. Maintenir les corrections communes et la validation ARCore séparée.
+- **2026-12-12 10:28:55 UTC · Assistant.** Constater 46 vues reconnues sur un tour synthétique. Poursuivre la vérification de la pose affichée.
+- **2026-12-12 10:32:32 UTC · Assistant.** Signaler la perte possible du dernier pas et le décalage entre image et orientation au toucher. Vérifier le gel de la caméra.
+- **2026-12-12 10:35:17 UTC · Assistant.** Rapporter la réduction des chutes lors des 74 arrêts et la première inspection à douze vues.
+- **2026-12-12 10:39:21 UTC · Assistant.** Rapporter les premiers essais Android émulés et les 3,8 cm d’écart maximal sur deux orbites synthétiques avec pas contradictoires.
+- **2026-12-12 10:43:04 UTC · Assistant.** Signaler les 119 premiers contrôles réussis, la correction du regard en plongée et la grille de simulation.
+- **2026-12-12 10:45:54 UTC · Assistant.** Distinguer invariance du point et du cap et déplacement de caméra estimé de 10 cm après reprise sur fond animé. Ajouter une confirmation des corrections peu étayées.
+- **2026-12-12 10:49:20 UTC · Assistant.** Confirmer le parcours automatisé entre les modes accessibles, le test en grande police et la série de vingt gestes sur émulateur.
+- **2026-12-12 10:52:03 UTC · Assistant.** Rapporter 121 contrôles JVM réussis, la vérification de signature et le test de la localisation facultative en simulation. Fermer l’émulateur et préparer le contrôle GitHub.
+
+Couverture de la reprise arrêtée à la préparation de la publication. Les [preuves et réserves](REPRISE.md) intègrent les contrôles complémentaires. Les résultats de publication et de CI ultérieurs sont à vérifier dans Git et GitHub Actions.

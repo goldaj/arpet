@@ -1,5 +1,19 @@
 # AR Lite — mode expérimental pour appareil non certifié ARCore
 
+## Version actuelle · 12 décembre 2026
+
+[APK unifié 0.8.0-dev](UNIFIED.md) · [Preuves et limites](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+
+Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les observations et références restent en mémoire pendant la session.
+
+En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
+
+**Mesures** sépare déplacement brut, position corrigée, centre de marche, hauteur et âge. Les distances brutes et corrigées sont des normes depuis l’origine locale. Les variations d’ancre et de cap décrivent le compagnon dans cette scène. Pour vérifier le calage physique, comparer son point d’appui au même détail réel du sol. Le panneau se replie pour dégager la vue.
+
+La caméra reste active en cas de perte visuelle. Sans texture ou sans variation observable, les pas seuls ne permettent pas de déduire le sens de marche. Le système privilégie la dernière direction observée pendant un court délai et limite ensuite le déplacement estimé. Revenir vers une vue connue peut restaurer la correction. La reprise de l’orientation du téléphone reste incertaine après une interruption. Une image périmée ne peut pas servir au placement.
+
+## Historique des versions V1 à V5.1
+
 Décision du 9 décembre 2026 : réaliser par incréments, sans remplacer ni dégrader l'APK ARCore et sans prétendre valider le POC principal sur l'ancien appareil. Partager l'avatar, le rendu et les comportements existants. V1 : branche `feat/ar-lite-v1` et PR #2. V2 : branche `feat/ar-lite-v2` (PR #3) empilée sur V1. V3 : branche `feat/ar-lite-v3` empilée sur V2. V4 : branche `feat/ar-lite-v4` empilée sur V3, suite aux retours utilisateur du 10 décembre. Les APK historiques restent inchangés.
 
 ## Trois étapes initiales et itérations

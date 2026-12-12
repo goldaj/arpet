@@ -2,6 +2,8 @@
 
 **12 décembre 2026** · [Backlog prioritaire](../BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Code audité sur develop](https://github.com/goldaj/arpet/tree/6442529868bc50b76fe6b8c90ca1b7abfa441a6d) · APK 0.7.0-dev, code 9 · [CI de référence réussie](https://github.com/goldaj/arpet/actions/runs/48489841368)
 
+**État antérieur aux corrections.** Les constats et résultats de cette page décrivent le logiciel de départ. Consulter [la reprise et les mesures comparées](../REPRISE.md) pour la version 0.8.0-dev.
+
 ## Verdict
 
 Le premier chantier est de rendre une position placée **observable et stable sur le téléphone déjà utilisé**. La position du compagnon peut rester constante dans le logiciel pendant que le sol défile sous lui à l’écran. En Lite, quand la vision perd le sol, le système suppose que l’utilisateur marche vers ce qu’il filme. C’est précisément l’hypothèse qui devient fausse quand il recule ou tourne autour du compagnon. En plus, le corps se réoriente vers l’utilisateur même en Fixe.
@@ -16,8 +18,8 @@ Deux constats justifient d’agir dès maintenant. Sur une même orbite synthét
 | --- | --- |
 | Retour propriétaire du 12 décembre | Glissements, perte de repères en approche, en recul et autour du pet, sauts perçus près du décor. Le mode statique identifie le parcours Lite. Version exacte installée, état des permissions et horodatages de l’incident inconnus. |
 | Lecture de la version `6442529` | Application unique, menu, trois modes, caméra, capteurs, GPS, contrôleur, navigation, modèle, shaders, tests, compilation et documentation. Les liens de code visent la révision examinée. |
-| Vérifications JVM | Les 87 contrats annoncés par les 11 suites existantes passent avec Java 17. Les sondes complémentaires [Suivi](Suivi.java) et [Présence](Presence.java) reproduisent les effets ci-dessous. Elles exercent des composants réels avec des entrées contrôlées. |
-| Contrôle visuel sur PC | [Planche WebGL](planche.mjs) issue des sommets et shaders du dépôt, vue et poses imposées. Ni flux Camera2, ni écran du téléphone, ni comparaison pixel à pixel avec la planche artistique originale absente de Git. |
+| Vérifications JVM | Les 87 contrats annoncés par les 11 suites existantes passent avec Java 17. Les sondes complémentaires [Suivi](https://github.com/goldaj/arpet/blob/b7f1d81ac852cbbd0ebbb81a02d385a15b6a4414/docs/audit/Suivi.java) et [Présence](https://github.com/goldaj/arpet/blob/b7f1d81ac852cbbd0ebbb81a02d385a15b6a4414/docs/audit/Presence.java) reproduisent les effets ci-dessous. Elles exercent des composants réels avec des entrées contrôlées. |
+| Contrôle visuel sur PC | [Planche WebGL](https://github.com/goldaj/arpet/blob/b7f1d81ac852cbbd0ebbb81a02d385a15b6a4414/docs/audit/planche.mjs) issue des sommets et shaders du dépôt, vue et poses imposées. Ni flux Camera2, ni écran du téléphone, ni comparaison pixel à pixel avec la planche artistique originale absente de Git. |
 | À vérifier | Cause exacte de chaque saut ou écran noir, capacités réelles du Redmi, consommation, chauffe, qualité perçue et essai Pixel 8a. Aucune installation ni promenade physique réalisée pour cet audit. |
 
 ### Périmètre et acquis
@@ -160,20 +162,5 @@ Comparer des mesures agrégées anonymes. Ne déposer dans le dépôt public ni 
 
 ## Reproduire sur PC
 
-Les exemples de ce dossier sont indépendants du build Android et de la CI. Ils impriment des mesures descriptives sur le code de l’application au commit `6442529`. Pour retrouver la base, utiliser la révision Git de cet audit contenant aussi les exemples, avant toute correction applicative. JDK 17.0.6 et Git Bash utilisés le 12 décembre 2026. À la racine du dépôt avec sources LF, lancer `bash tools/check-core.sh` pour les 11 suites historiques. En cas de conversion CRLF sous Windows, exécuter la version LF via `git show HEAD:tools/check-core.sh | sed 's@^cd .*@pwd@' | bash -s` depuis la racine. Le bloc suivant lance les deux sondes supplémentaires.
-
-~~~bash
-set -euo pipefail
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-lite=app/src/lite/java/fr/arpet/app/lite
-render=app/src/main/java/fr/arpet/app/render
-javac --release 17 -encoding UTF-8 -d "$tmp" core/src/main/java/fr/arpet/core/*.java \
-  "$lite"/{StepOdometer,StepPulseDetector,LiteGeometry,LiteWorld,GroundFlow,ObstacleInference,ObstacleMemory}.java \
-  "$lite"/{AnchorTrack,LocalGroundAnchor,PlanarPatchMatcher,AnchoredPose,LivePoseFusion,VisualWorker}.java \
-  "$render"/{FurQuality,FurGeometry}.java docs/audit/{Suivi,Presence}.java
-java -cp "$tmp" fr.arpet.app.lite.Suivi
-java -cp "$tmp" fr.arpet.app.render.Presence
-~~~
-
-Pour la planche seule, avec Java 17 et Node.js, lancer `node docs/audit/planche.mjs` à la racine puis ouvrir le fichier HTML temporaire indiqué dans un navigateur WebGL. Aucun téléchargement de modèle. Le générateur utilise `FurGeometry` et la géométrie des yeux de `Mesh`, extrait les shaders de `PetRenderer` et rejoue les paramètres de l’audit dans une scène neutre. Il faudra revoir les transformations et les constantes copiées si le rendu évolue. Les six panneaux ont été vérifiés sur PC. Aucun binaire ni image caméra dans Git.
+- Base mesurée 0.7.0-dev. Utiliser la [révision de l’audit et ses instructions figées](https://github.com/goldaj/arpet/blob/b7f1d81ac852cbbd0ebbb81a02d385a15b6a4414/docs/audit/README.md#reproduire-sur-pc) pour retrouver le code, les sondes d’origine et la planche à six vues.
+- Candidat 0.8.0-dev. Depuis la racine sur `develop`, exécuter `bash tools/check-core.sh --audit` puis `node tools/planche.mjs`. Les deux sondes de ce répertoire ciblent désormais les classes livrées dans le candidat. La planche courante utilise les géométries et shaders du dépôt. Voir les [conditions et limites](../REPRISE.md).
