@@ -9,6 +9,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
 | 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate), [caméra et remise de la troisième candidate](#caméra-et-remise-de-la-troisième-candidate), [meubles et reprise du suivi](#meubles-et-reprise-du-suivi), [appui a4 et livraison de la rc4](#appui-a4-et-livraison-de-la-rc4), [parallaxe et livraison de la rc5](#parallaxe-et-livraison-de-la-rc5) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 13 décembre 2026, heure de Paris | [Suite de la RC5](#suite-de-la-rc5). Retour qualitatif, priorités proposées et demande de passage de relais dans le fil accessible. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -393,3 +394,16 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 **22:52:56 · Propriétaire**. Demande de terminer la tâche en cours, livrer et déployer la version puis arrêter le travail pour une pause.
 
 **22:53:01 · Assistant**. Confirme que le paquet est disponible et que le service est actif. Termine les contrôles et les documents de livraison. Aucune itération suivante ni surveillance programmée.
+
+**22:57:31 · Propriétaire**. Réitère la demande de s’arrêter dès que la tâche en cours est terminée.
+
+**22:58:20 · Assistant**. Confirme la livraison et le déploiement, puis la pause.
+
+## Suite de la RC5
+
+**13 décembre 2026 à Paris · 12 décembre 2026 en UTC.** Les heures suivantes sont en UTC, comme dans la section précédente. Synthèse du fil accessible. Le ressenti sur la version actuelle ne quantifie ni la dérive au sol ni l’apport du serveur.
+
+- **23:02:27 · Propriétaire**. Juge la version actuelle nettement meilleure que la précédente qu’il a essayée et demande une liste succincte du travail restant.
+- **23:03:04 · Assistant**. Propose six rubriques de P0 à P4, avec deux volets en P1. Recommande de préserver la RC5 comme référence et de privilégier la compréhension de la pièce en 3D, l’intégration visuelle de Moka et la crédibilité de son comportement autonome.
+- **23:04:34 · Propriétaire**. Demande d’enregistrer et de documenter cette liste dans le dépôt pour le prochain agent.
+- **23:04:38 à 23:07:53 · Assistant**. Corrige le décompte initial de 48 à 50 points et relie la [backlog de reprise](BACKLOG.md#suite-de-la-rc5) aux travaux et essais antérieurs. La demande porte sur la documentation. La pause reste en vigueur.

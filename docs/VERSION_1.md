@@ -26,4 +26,8 @@ Choix de réalisation de l’assistant dans le périmètre délégué, à vérif
 
 ## Critères de livraison
 
-Mesurer séparément le déplacement du téléphone, le déplacement décidé par le compagnon et la dérive apparente sur des points du décor. Vérifier les retours sur une zone, les pertes courtes, les reprises Android, les gestes et les limites des obstacles. Tester le nouveau parcours depuis une installation précédente et sur un profil vierge. L’acceptation physique du Redmi et les essais sur appareil compatible ARCore restent distincts. Les résultats des [essais V1](ESSAIS_V1.md), de la [RC3](ESSAIS_RC3.md), de la [RC4](ESSAIS_RC4.md) et de la [RC5](ESSAIS_RC5.md) séparent l’essai sur téléphone de la version précédente, les scènes générées et les contrôles d’installation. Voir la [backlog active](BACKLOG.md#première-version-android).
+Mesurer séparément le déplacement du téléphone, le déplacement décidé par le compagnon et la dérive apparente sur des points du décor. Vérifier les retours sur une zone, les pertes courtes, les reprises Android, les gestes et les limites des obstacles. Tester le nouveau parcours depuis une installation précédente et sur un profil vierge. L’acceptation physique du Redmi et les essais sur appareil compatible ARCore restent distincts. Les résultats des [essais V1](ESSAIS_V1.md), de la [RC3](ESSAIS_RC3.md), de la [RC4](ESSAIS_RC4.md) et de la [RC5](ESSAIS_RC5.md) séparent l’essai sur téléphone de la version précédente, les scènes générées et les contrôles d’installation. Voir la [backlog de la première version](BACKLOG.md#première-version-android).
+
+## Suite de la RC5
+
+Le 13 décembre 2026, le propriétaire demande de conserver les [50 propositions classées par priorité](BACKLOG.md#suite-de-la-rc5) pour une reprise ultérieure. Le cadrage ci-dessus reste celui de la candidate livrée. La sélection des évolutions pour la version stable reste ouverte.

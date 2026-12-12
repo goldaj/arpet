@@ -4,7 +4,9 @@
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore une zone de 2 m autour du marcheur, revient et se repose. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés.
 
-[Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Backlog](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
+[Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Tickets V1](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
+
+**[Après la RC5 · 50 points prioritaires et passage de relais](docs/BACKLOG.md#suite-de-la-rc5)** · 13 décembre 2026 · Développement en pause.
 
 ## Essayer sur le téléphone actuel
 
