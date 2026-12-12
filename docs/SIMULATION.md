@@ -1,5 +1,7 @@
 # Livrable de test sans ARCore
 
+**Version courante · 12 décembre 2026.** Ouvrir Simulation dans le menu de [l’APK unifié](UNIFIED.md) sur `develop`. Les indications de package et d’installation séparée ci-dessous sont historiques. Voir aussi la [comparaison du pelage et des poses](audit/README.md#modele-et-animations).
+
 9 décembre 2026. Décision : une variante de diagnostic Android pour les tests avant réception du Pixel 8a. Ce n'est pas une nouvelle fonctionnalité du produit AR.
 
 ## Installation

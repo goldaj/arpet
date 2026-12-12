@@ -1,5 +1,7 @@
 # Recette POC — exécution et preuves
 
+Complément du 12 décembre 2026 pour [l’APK unifié](UNIFIED.md) · [Parcours A à F, mesures et état des vérifications](audit/README.md#recette-sur-appareil). La suspension et le masquage de T09 visent ARCore. En Lite, la perte des repères visuels seule conserve le flux et le compagnon dans son repère estimé. La preuve sur un mode ne valide pas les autres.
+
 9 décembre 2026. La recette physique reste différée jusqu'à réception du Google Pixel 8a. Ne pas confondre compilation, simulation et résultat réel.
 
 ## Conditions

@@ -1,5 +1,9 @@
 # AR Pet
 
+**Point d’entrée actuel · 12 décembre 2026** — [Backlog prioritaire de reprise, 28 tickets](docs/BACKLOG.md#backlog-prioritaire-de-reprise-du-poc) · [Audit et résultats reproductibles](docs/audit/README.md) · [Journal](docs/CONVERSATIONS.md).
+
+La branche de travail est `develop`. [L’application unifiée](docs/UNIFIED.md) livre **un APK** `arpet-unified.apk` avec Lite, Simulation et ARCore optionnel. Construire avec `gradle :core:check :app:lintDebug :app:assembleDebug` et exécuter `bash tools/check-core.sh`. Le fichier local `app/build/outputs/apk/debug/app-debug.apk` est renommé par la CI. Les branches, commandes par variante et APK séparés décrits plus bas documentent les étapes antérieures.
+
 Compagnons numériques en 3D, visibles et animés en réalité augmentée dans le monde réel.
 
 ## Vision
@@ -23,13 +27,13 @@ Périmètre révisable : une boule de poils noire 3D de grande qualité, en réa
 
 Voir le [cadrage du POC](docs/POC.md) pour les limites, critères de réussite, questions ouvertes et risques. Le propriétaire autorise à avancer les développements avant réception du téléphone, sans préjuger de la validation réelle.
 
-## État du projet
+## Historique du projet avant unification
 
 - Idée formulée le 8 décembre 2026 ; projet autonome lancé le 9 décembre 2026.
 - Phase actuelle : première implémentation sur `feat/poc-foundation`, PR vers `develop`. Architecture Android native Java + ARCore + OpenGL ES, logique dans `core` indépendante. Aucun essai Pixel 8a ni modèle final de qualité validé ; le compagnon procédural est un candidat de travail.
 - Ce dépôt est la source de vérité du projet, qui ne doit plus figurer parmi les idées actives de Notepad.
 
-## Développement
+## Développement historique par variante
 
 Branche de travail : `feat/poc-foundation` ; intégration : `develop` ; référence stable : `main`.
 

@@ -1,5 +1,7 @@
 # AGENTS.md — AR Pet
 
+- Lire et tenir à jour le [journal des échanges](docs/CONVERSATIONS.md) avec les décisions datées, les rôles et les limites des sources. Conserver uniquement des synthèses publiables.
+
 - Lire [README.md](README.md), [docs/CONCEPTION.md](docs/CONCEPTION.md), [docs/POC.md](docs/POC.md), [docs/DIRECTION_ARTISTIQUE_POC.md](docs/DIRECTION_ARTISTIQUE_POC.md) et [docs/BACKLOG.md](docs/BACKLOG.md) avant de travailler.
 - Projet en réalisation du premier POC (cadrage révisable). Distinguer strictement vision, décisions du propriétaire, propositions ouvertes, faisabilité démontrée et fonctionnalités implémentées.
 - Les réponses du propriétaire au questionnaire du 9 décembre 2026 sont des orientations datées et révisables, jamais des exigences immuables. Toute modification ultérieure explicitement décidée actualise le cadrage courant et est tracée dans le journal ; ne pas trancher les questions ouvertes ni interpréter une option non sélectionnée comme une exclusion définitive. Distinguer vision cible, ambition de première version et périmètre détaillé encore à arbitrer.
