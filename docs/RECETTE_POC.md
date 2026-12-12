@@ -1,6 +1,6 @@
 # Recette POC — exécution et preuves
 
-> Pour la [version candidate Android](ESSAIS_RC4.md), voir aussi la [séquence de contrôle](DIAGNOSTIC.md#campagne-100-rc4-du-12-décembre-2026). Les critères du POC ci-dessous restent historiques.
+> Pour la [version candidate Android](ESSAIS_RC5.md), voir aussi la [séquence de contrôle](DIAGNOSTIC.md#campagne-100-rc5-du-12-décembre-2026). Les critères du POC ci-dessous restent historiques.
 
 Complément du 12 décembre 2026 pour [l’APK unifié](UNIFIED.md) · [Parcours A à F, mesures et état des vérifications](audit/README.md#recette-sur-appareil). La suspension et le masquage de T09 visent ARCore. En Lite, la perte des repères visuels seule conserve le flux et le compagnon dans son repère estimé. La preuve sur un mode ne valide pas les autres.
 

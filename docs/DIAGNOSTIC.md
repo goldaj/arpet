@@ -2,11 +2,13 @@
 
 <a id="campagne-100-rc3-du-12-décembre-2026"></a>
 
-## Campagne 1.0.0-rc.4 du 12 décembre 2026
+<a id="campagne-100-rc4-du-12-décembre-2026"></a>
 
-[Résultats RC4](ESSAIS_RC4.md) · [Résultats RC3](ESSAIS_RC3.md) · [Essais antérieurs](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
+## Campagne 1.0.0-rc.5 du 12 décembre 2026
 
-Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.4-c22-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
+[Résultats RC5](ESSAIS_RC5.md) · [Résultats RC4](ESSAIS_RC4.md) · [Résultats RC3](ESSAIS_RC3.md) · [Essais antérieurs](ESSAIS_V1.md) · [Aide du VPS](RECALAGE_DISTANT.md) · [Tickets](BACKLOG.md#première-version-android)
+
+Le nom commun de la vidéo et de son journal commence par `ARPet-v1.0.0-rc.5-c23-`. Un journal du lancement peut contenir plusieurs vidéos. La copie associée à une prise va jusqu’à sa finalisation. L’original peut continuer à enregistrer d’autres événements. Le bouton rouge et la confirmation de capture Android sont nécessaires pour la vidéo. **Ouvrir Drive avec les 2 fichiers** transmet la sélection au client Drive. La synchronisation dépend du fournisseur. Pour conserver une copie groupée, choisir le dossier de copie ou l’archive ZIP.
 
 **Séquence courte à comparer.** Garder un repère physique précis, par exemple une intersection de joints. Régler la hauteur une fois, activer Fixe puis toucher ce repère. Filmer quelques secondes immobile. Avancer sans toucher l’écran, descendre l’objectif, se relever, reculer et faire un demi-tour autour du point. Revenir au point de départ. Dans une seconde séquence, refaire le trajet avec la même hauteur et changer uniquement l’interrupteur **Aide du VPS**. Pour mesurer la différence, noter la dérive au sol et le diamètre apparent aux mêmes positions. Un passage en Libre sert à observer séparément le comportement du compagnon.
 
@@ -29,14 +31,16 @@ Le [contrôle de l’appui](../tools/check-ground.py) retrouve la première pose
 | --- | --- |
 | `lite.paperMode`, `lite.paper` | Activation ou sortie, temps de calcul, âge de l’observation, centre, rayon, hauteur, angle, proportions, contrastes, contour, confirmations et motifs de rejet. |
 | `lite.paperPose`, `lite.frame` | Échelle, dernière observation, appui en mémoire, correction horizontale et verticale, poids du suivi naturel, projections inertielles, reprise amortie, visée et fraîcheur du repère. |
-| `lite.foregroundMotion` | Écart des vitesses, seuil de cohérence, espacement des observations, correction du biais, sens du déplacement, plan surélevé probable et interruption du relais. |
+| `geometry` | Les segments de `parallax.flow` montrent le mouvement local restant après retrait de la rotation. Les tirets de `parallax.candidate` et `parallax.used` marquent les cellules lentes candidates et retenues sur l’image de départ. Le point d’appui reste indépendant de ces traits. Le champ `hidden` indique les couches non affichées. |
+| `lite.direction` | Coût et nombre de zones, dispersion, résidu, axe et poids de la direction mesurée. `turnSamples`, `turnSpanNs`, `turnRank`, `turnResidualMps` et `turnGain` décrivent l’estimation de vitesse en virage. `closeAligned` indique un accord de direction sur une surface trop proche pour en déduire une distance. |
+| `lite.foregroundMotion` | Écart des vitesses, seuil de cohérence, espacement des observations, correction du biais, sens du déplacement, plan surélevé probable et interruption du relais. Le poids du second mouvement et le résidu de vitesse indiquent si les cellules lentes ont servi. |
 | `lite.luma`, `lite.read` | Délais de lecture Y, horodatage associé, éclairage, chemin caméra ou OpenGL. Le journal conserve les statistiques de luminance sans enregistrer les pixels. |
 | `lite.cameraPolicy`, `lite.capture` | Paramètres intrinsèques si disponibles, temps d’exposition et de balayage, part des lignes dans l’aperçu. |
 | `lite.image`, `lite.luma` | Décision de correction par image, coefficients de rotation et durée visible. `scanPaused` identifie une surcharge. `sampleNs` isole la lecture du petit plan Y. `smearPx2176` évalue le mouvement du centre pendant l’exposition, en pixels pour une hauteur de 2 176 px. |
 | `lite.clearView`, `lite.mapSide` | Activation ou sortie de la vue dégagée, état des panneaux et changement de côté de la carte. |
-| `lite.direct`, `lite.rapid` | Paires retenues, coût, rejets, saut de tâche, durée et qualité de chaîne. `early` signale le calcul lancé depuis le canal caméra. |
+| `lite.direct`, `lite.rapid` | Paires retenues, coût, rejets, saut de tâche, durée et qualité de chaîne. `early` signale le calcul lancé depuis le canal caméra. `profileNs` et `profileDeferred` mesurent le temps ou le report de la recherche. `layerCells` code en hexadécimal les 64 cellules. `layerFactor` est le rapport des vitesses. `parallaxExtension` signale un prolongement au-delà de 3,48 s. |
 | `lite.rapidGap` | Mouvement estimé pendant une brève perte de vue. Temps depuis la dernière paire, historique optique, nombre de mesures, avance et variation de hauteur. Ce relais inertiel reste distinct des images mesurées. |
-| `lite.edges`, `lite.analysis` | Durée du calcul de répétitions, espacement, membres et résidu. `floorUse` distingue proposition seule, hauteur et pose. `floorShiftM` est une proposition. Elle n’est utilisable en XZ que pour `pose`. |
+| `lite.edges`, `lite.analysis` | Durée du calcul de répétitions, espacement, membres et résidu. `floorUse` distingue une proposition seule (`none`), la hauteur (`height`), une pose (`pose`) et une trajectoire raccourcie (`trajectory`). Les deux derniers cas peuvent appliquer `floorShiftM` en XZ. `raisedRejected` signale le refus d’un raccord local probablement lié à une surface surélevée. |
 | `lite.analysis` avec `bridgeOverlap` | Fraction des directions du sol encore dans le champ par rotation seule. `bridgeTurn` signale un arrêt du relais vertical long. `blurRisk` indique une précaution pour les références. |
 | `lite.analysis` avec `rapidGapM` | Écarts horizontal et vertical entre le recalage proposé et la chaîne optique à la même exposition. `rapidReference` distingue la référence protégée, `rapidLimitM` donne le seuil et `rapidConflict` le désaccord. |
 | `lite.contact` | Temps d’observation et de référence, coût de comparaison, couverture, contraste, score, marge sur le second choix, échelle, écarts et corrections de caméra. `blur` et `unstable` retardent l’apprentissage. `learned` indique une mémorisation. `keyOffsetM` et `keyRatio` décrivent le décalage et l’échelle de la première grille par rapport à la pose retenue. `pending` attend une seconde vue. `aligned` et `corrected` indiquent une confirmation. Aucun pixel de la référence n’est écrit. |

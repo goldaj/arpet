@@ -1,6 +1,6 @@
 # Assistance au suivi Lite sur serveur privé
 
-**12 décembre 2026 · AP-V1-09 · [résultats et limites](ESSAIS_V1.md) · [service et protocole au commit 4ba2a41](https://github.com/goldaj/arpet/tree/4ba2a41943f4ea070defb991a860dd207c8f6234/server)**
+**12 décembre 2026 · AP-V1-09 · [Comparaison de la RC5 avec le service actif](ESSAIS_RC5.md#comparaison-avec-le-vps-réel) · [résultats et limites](ESSAIS_V1.md) · [service et protocole au commit 4ba2a41](https://github.com/goldaj/arpet/tree/4ba2a41943f4ea070defb991a860dd207c8f6234/server)**
 
 ## Utilisation
 

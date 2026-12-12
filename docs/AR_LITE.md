@@ -2,7 +2,7 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 1.0.0-rc.4](UNIFIED.md) · [Mobilier et feuille A4](ESSAIS_RC4.md) · [Balayage et premier appui](ESSAIS_RC3.md) · [Essais V1](ESSAIS_V1.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets V1](BACKLOG.md#première-version-android)
+[APK unifié 1.0.0-rc.5](UNIFIED.md) · [Flexion et virages](ESSAIS_RC5.md) · [Mobilier et feuille A4](ESSAIS_RC4.md) · [Balayage et premier appui](ESSAIS_RC3.md) · [Essais V1](ESSAIS_V1.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets V1](BACKLOG.md#première-version-android)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
@@ -19,6 +19,9 @@ Si le sol offre peu de points, déposer une seule feuille A4 blanche non imprim�
 Une page brillante, pliée ou peu contrastée peut rester introuvable. Un autre rectangle de mêmes proportions peut donner une échelle fausse. Laisser la feuille immobile. Pour changer de repère après le placement, toucher un autre point du sol, utiliser **Replacer** ou désactiver l’option. Le passage en Libre, la modification de la hauteur, la désactivation du suivi visuel et une nouvelle session quittent le suivi A4. Le réglage initial de l’appareil reste indépendant de la feuille.
 
 ## Présence pendant une flexion
+
+- **Approche en diagonale.** Une correction de hauteur seule peut faire glisser le point de contact si le téléphone se rapproche en même temps. En présence d’une surface proche confirmée, la RC5 peut raccourcir la translation qui vient d’être mesurée sur les trois axes. Deux observations de cette surface sont nécessaires. La répétition des joints du sol ne crée aucun déplacement à elle seule.
+- **Tour et remontée.** La RC5 recherche deux vitesses dans plusieurs zones de l’image, puis confronte la plus lente au mouvement mesuré par les capteurs. Elle utilise aussi la direction du mouvement des détails d’un mur ou d’un meuble, après retrait de la rotation. Si le téléphone est chargé, ces calculs deviennent moins fréquents. Les [résultats par scène](ESSAIS_RC5.md) séparent l’erreur d’appui de l’erreur de taille.
 
 - **Mobilier.** Une surface surélevée peut défiler plus vite que le sol. La RC4 confronte le déplacement aux capteurs et contrôle les variations d’échelle. Une face proche peut confirmer le sens du mouvement, sans donner la vitesse de marche. [Protocole, mesures et limites](ESSAIS_RC4.md#suivi-habituel-en-présence-de-mobilier).
 
