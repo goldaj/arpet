@@ -13,6 +13,8 @@ final class CompanionEffects extends View {
     private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path heart=new Path(),star=new Path();
     private volatile PetTouch current;
+    private PetTouch drawn;
+    PetTouch drawn(){return drawn;}
     CompanionEffects(Context context){
         super(context);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -44,7 +46,7 @@ final class CompanionEffects extends View {
         c.restoreToCount(saved);
     }
     @Override public void onDraw(Canvas c){
-        PetTouch spot=current;
+        PetTouch spot=current;drawn=spot;
         if(spot==null)return;
         float r=spot.starRadius(),t=spot.phase();
         if(spot.playing()&&spot.ready()){

@@ -48,11 +48,15 @@ final class LiteInteraction {
         }
     }
     /** Returns true whenever the gesture must not become a ground placement. */
-    boolean touch(PetTouch captured,int stream,float x,float y,float endX,float endY,float minimum){
-        if(play.playing()||captured!=null&&captured.playing()){
-            if(captured!=null&&captured.current(SystemClock.elapsedRealtimeNanos(),stream)
-                    &&(captured.hitStar(x,y,minimum)||captured.hitStar(endX,endY,minimum))
-                    &&play.catchStar(captured.target())){
+    boolean touch(PetTouch pressed,PetTouch captured,long released,int stream,float x,float y,float endX,float endY,float minimum){
+        if(play.playing()||captured!=null&&captured.playing()||pressed!=null&&pressed.playing()){
+            // A glint belongs to a game generation, not a physical anchor.
+            // Test the actually drawn target on DOWN before the newer one.
+            var hit=PetTouch.pickStar(pressed,captured,released,stream,x,y,endX,endY,minimum);
+            boolean success=hit!=null&&play.catchStar(hit.target());
+            SessionLog.event("lite.starTouch","drawn",pressed==null?-1:pressed.target(),
+                "latest",captured==null?-1:captured.target(),"hit",hit!=null,"success",success);
+            if(success){
                 SessionLog.event("lite.star","caught",play.caught(),"complete",!play.playing());
                 if(!play.playing()){
                     if(listener!=null)listener.reward(Bond.Reward.GAME);
@@ -63,7 +67,7 @@ final class LiteInteraction {
             return true;
         }
         if(captured==null||!captured.hitPet(x,y,minimum)&&!captured.hitPet(endX,endY,minimum))return false;
-        if(captured.current(SystemClock.elapsedRealtimeNanos(),stream)&&world.snapshot().visible())cuddle();
+        if(captured.current(released,stream)&&world.snapshot().visible())cuddle();
         return true;
     }
     private void cuddle(){

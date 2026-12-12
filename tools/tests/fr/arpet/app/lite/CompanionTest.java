@@ -39,6 +39,11 @@ public final class CompanionTest {
             check(spot!=null&&spot.hitPet(spot.cx(),spot.cy(),48)&&!spot.hitPet(0,0,48),"Toucher projeté");
             check(!spot.current(1001,4)&&!spot.current(500000000,3),"Vue périmée");
             check(spot.hitStar(spot.starX(),spot.starY(),48),"Cible");
+            var moved=spot.confine(1270,1600);
+            check(PetTouch.pickStar(spot,moved,400000000,3,spot.starX(),spot.starY(),0,0,48)==spot,"Étoile déjà dessinée");
+            check(PetTouch.pickStar(spot,moved,400000000,4,spot.starX(),spot.starY(),0,0,48)==null,"Flux périmé");
+            check(PetTouch.pickStar(spot,null,900000000,3,spot.starX(),spot.starY(),0,0,48)==null,"Étoile trop ancienne");
+            check(moved.starY()>1270&&moved.starY()<1600,"Panneaux en jeu");
             check(play.catchStar(spot.target())&&!play.catchStar(spot.target()),"Étoile obsolète");
             for(int j=0;j<20;j++)world.step(.033,OWNER,null,true);
         }

@@ -167,6 +167,16 @@ final class LivePoseFusion {
         return n>radius?d.times(radius/n):d;
     }
     Pose update(Vec2 raw,long now){return update(raw,now,now);}
+    /** A supported device has no unspent hand, visual or stride motion.
+     * Keep the local origin, render orientation and all sensor samples. */
+    Pose supported(Vec2 raw,long frame,long now){
+        if(frame<=lastFrame||now<=lastUpdate)return at(raw);
+        if(visual!=null||lastCapture>=0||tentative!=null||lastDirect>=0)loseVision();
+        lastFrame=frame;lastUpdate=now;
+        velocity=ZERO;verticalVelocity=0;bridgedHeight=Double.NaN;
+        rawLast=raw;target=position;targetHeight=height;
+        return at(raw);
+    }
     /** Hold both axes on repeated GL draws of the same camera texture. */
     Pose updateImage(Vec2 raw,long frame,long now){return updateImage(raw,frame,now,null);}
     Pose updateImage(Vec2 raw,long frame,long now,RapidTrack.Estimate direct){

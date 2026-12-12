@@ -5,6 +5,8 @@ import fr.arpet.core.Vec2;
 /** The GL thread owns this state. Measurements refer to a particular camera
  * image and a particular stream. Losing the camera never places the pet. */
 final class TrackingLoop {
+    final RestEvidence rest=new RestEvidence();
+    private boolean capturedAtRest;
     final DirectWorker direct=new DirectWorker();
     final RapidTrack rapid=new RapidTrack();
     boolean usedDirect;
@@ -54,7 +56,7 @@ final class TrackingLoop {
         latePairNs=-1;correction=null;heightCorrection=0;heightPrediction=null;bridging=false;inertialSupport=false;
     }
     private void clearPair(){
-        direct.clear();rapid.reset();
+        direct.clear();rapid.reset();rest.reset();capturedAtRest=false;
         atCapture=null;capture=retryGeneration=-1;window=measuredWindow=null;relative=false;clearResult();
         rise=null;
         scene.clear();room.clear();oldView.clear();returns.clear();memory.interrupt();memorySize=memory.size();vertical.reset();bridge.reset();
@@ -81,7 +83,7 @@ final class TrackingLoop {
     void offer(GroundFlow.Frame frame, LivePoseFusion.Pose current){
         if(!worker.canCapture())return;
         if(retryGeneration>=0&&!continuous(frame,current)){window=null;retryGeneration=-1;}
-        atCapture=current;capture=frame.time();
+        atCapture=current;capture=frame.time();capturedAtRest=rest.resting();
         scene.offer(frame,current);
         var guide=rapid.estimate(frame.time(),true);
         worker.offer(frame,window,memory.suggest(frame,window),guide==null?null:guide.pose());
@@ -113,6 +115,19 @@ final class TrackingLoop {
         long time=m.next().time();
         if(atCapture==null||time!=capture)return null;
         clearResult();
+        if((rest.resting()||capturedAtRest)&&(m.anchor()==null||!m.anchor().seed())){
+            // The camera is supported. A person, television or moving
+            // object can still generate excellent optical correspondences.
+            // Retain a current pairing endpoint only, never learn that motion.
+            retryGeneration=-1;rise=null;relative=false;
+            bridge.reset();vertical.reset();oldView.clear();returns.clear();
+            measuredWindow=null;
+            window=LocalWindow.advance(m.next(),new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height()),null,null);
+            scene.resolve(m.next(),null,false,false);
+            cause="téléphone immobile";
+            capture=-1;atCapture=null;
+            return m;
+        }
         if(retryGeneration>=0){
             if(m.generation()!=retryGeneration)window=null;
             else if(m.anchor()!=null&&!m.anchor().seed()&&m.anchor().fit()==null)

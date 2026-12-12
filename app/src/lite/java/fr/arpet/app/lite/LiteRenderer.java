@@ -90,7 +90,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
 
     LiteRenderer(LitePoseSource poseSource,ExposureHistory exposures,CameraLuma luma,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
-        if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion);
+        if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion,tracking.rest);
         this.luma=luma;this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
     void optics(LiteGeometry.Optics optics){
@@ -148,11 +148,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         interaction.command(command,lastOwner,displayed,stream,tracking.room);
         lastReport=0;
     }
-    Runnable gesture(float x,float y,float endX,float endY,int width,int height,int slop,int minimum){
+    Runnable gesture(PetTouch pressed,float x,float y,float endX,float endY,int width,int height,int slop,int minimum){
         var touch=interaction.displayed();
+        long released=SystemClock.elapsedRealtimeNanos();
         var image=displayed;
         return ()->{
-            if(interaction.touch(touch,stream,x,y,endX,endY,minimum))return;
+            if(interaction.touch(pressed,touch,released,stream,x,y,endX,endY,minimum))return;
             if(width>0&&height>0&&Math.hypot(endX-x,endY-y)<=slop&&!world.movementEnabled()
                     &&endX>=0&&endY>=0&&endX<=width&&endY<=height){
                 place(image,new FixedPlacement.Target(endX/width,endY/height));
@@ -252,6 +253,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         for(DirectWorker.Result r;(r=tracking.direct.poll())!=null;){
             var d=r.delta();
             tracking.rapid.add(r.time(),d);
+            tracking.rest.optical(d);
             if(d!=null)directSolved++;
             directSkipped+=r.skipped();
             SessionLog.event("lite.direct","captureNs",r.time(),"costNs",r.costNs(),
@@ -432,6 +434,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             var edges=tracking.scene.preview();
             if(edges!=null&&guides!=null)guides.preview(edges,stream);
             pollDirect(now);
+            var motion=poseSource.motionStatus();
+            boolean wasResting=tracking.rest.resting();
+            boolean still=tracking.rest.update(time,pose.deviceToEnu(),motion.steps(),aligned&&visualEnabled);
+            if(still!=wasResting){
+                tracking.rapid.reset();lastRapid=-1;
+                lastReport=0;
+                SessionLog.event("lite.supported","captureNs",time,"held",still,"noiseMs2",tracking.rest.noise());
+            }
             var measurement=tracking.poll(now);
             if(measurement!=null){
                 if(tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
@@ -447,13 +457,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             tracking.stats.tracking(now,visualEnabled,tracking.fusion.fresh(now));
             if(tracking.fusion.fresh(now))rechecking=false;
-            var rapid=visualEnabled&&aligned?tracking.rapid.estimate(time,true):null;
-            var localCamera=tracking.fusion.updateImage(pose.owner(),time,now,rapid);
+            var rapid=visualEnabled&&aligned&&!still?tracking.rapid.estimate(time,true):null;
+            var localCamera=still?tracking.fusion.supported(pose.owner(),time,now):tracking.fusion.updateImage(pose.owner(),time,now,rapid);
             if(rapid!=null)lastRapid=now;
             if(distinct&&rapid!=null)SessionLog.event("lite.rapid","captureNs",time,"originNs",rapid.origin(),
                 "endNs",rapid.end(),"ageNs",time-rapid.end(),"links",rapid.links(),"quality",rapid.quality(),
                 "proposed",rapid.pose().horizontal(),"heightM",rapid.pose().height());
-            var camera=visualEnabled?assist.render(localCamera,time,now):localCamera;
+            var camera=visualEnabled?assist.render(localCamera,time,now,still):localCamera;
             boolean opticsReady=current.calibrated()||now-firstImage>=240*MS;
             if(aligned&&opticsReady)analyse(pose,crop,localCamera,time,SystemClock.elapsedRealtimeNanos(),stamp);
             tracking.obstacles.expire(now);
@@ -462,10 +472,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             LiteGeometry.projection(crop,projection,.04f,30f);
             displayed=aligned&&opticsReady?new PlacementView(view.clone(),crop,lens,camera.height(),time,stream):null;
             Vec2 hit=LiteGeometry.groundHit(view,lens,camera.height());
-            var motion=poseSource.motionStatus();
             var advance=tracking.fusion.projection;
             SessionLog.event("lite.pose","captureNs",time,"aligned",aligned,"sensorNs",pose.timestampNanos(),
                 "deviceToEnu",pose.deviceToEnu(),"camera",lens,"heightM",camera.height(),"nominalM",heightMetres,
+                "supported",still,"noiseMs2",tracking.rest.noise(),
                 "localCamera",localCamera.horizontal(),"localHeightM",localCamera.height(),
                 "remoteAppliedM",lens.minus(localCamera.horizontal()),"remoteAppliedHeightM",camera.height()-localCamera.height(),
                 "hit",hit,"yawDeg",Math.toDegrees(yaw()),"raw",pose.owner(),"steps",motion.steps(),
@@ -647,7 +657,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());
         boolean quick=lastRapid>0&&now-lastRapid<180*MS&&visualEnabled;
         String vision=!visualEnabled?"capteurs seuls":readFailures>=3?"lecture GL · réactive Vision":
-            !aligned?"pose estimée":quick?"suivi rapide":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
+            !aligned?"pose estimée":tracking.rest.resting()?"téléphone immobile":quick?"suivi rapide":tracking.fusion.fresh(now)?(tracking.relative?"suivi local ":"suivi ")+tracking.fusion.inliers()+" pts":
             "repères faibles · vise un sol détaillé";
         String banner=now<noticeUntil?notice+"\n":visualEnabled&&lastRevisit>=0&&now-lastRevisit<1600*MS?
             "Vue retrouvée · correction progressive\n":rechecking?"Reprise · vérifie la position\n":"";
@@ -657,10 +667,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(bearing!=null||world.together.playing()||world.called()){
                 status(state);return;
             }
-            String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":quick?"Suivi rapide":
+            String shortVision=!visualEnabled?"Capteurs":!aligned?"Pose estimée":tracking.rest.resting()?"Téléphone immobile":quick?"Suivi rapide":
                 tracking.fusion.fresh(now)?"Suivi actif":"Vise un sol détaillé";
             String range=String.format(Locale.FRANCE,"%.2f m",Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5));
-            String network=visualEnabled?assist.status(now):"Local";
+            String network=tracking.rest.resting()?"Suivi en veille":visualEnabled?assist.status(now):"Local";
             status(shortVision+"   ·   "+range+"   ·   "+network);
             return;
         }

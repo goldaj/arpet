@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -258,3 +258,17 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **16:47:54.** Utiliser le déplacement intermédiaire pour orienter la recherche de motifs. Garder les vérifications avant mémorisation.
 - **16:49:16 et 16:50:36.** Mesurer une interruption simulée du calcul principal, puis empêcher le retour vers une pose ancienne si les deux calculs s’arrêtent.
 - **16:52:37.** Réemployer les rotations et dates d’exposition de trois extraits sur des scènes synthétiques. Réduire les rejets en cas de masquage partiel. Distinguer ces mesures d’une observation physique.
+
+## Vie du compagnon
+
+**12 décembre 2026 · UTC · Assistant**. Suite des interventions accessibles sur la réalisation déléguée de la V1.
+
+- **16:54:23 et 16:55:29.** Quantifier les écarts sur un tour et une perte simulés, puis vérifier la reprise.
+- **16:57:13 et 16:59:34.** Introduire le profil local, les gestes et le jeu. Vérifier la réaction sans déplacement en Fixe.
+- **17:02:13 et 17:04:04.** Relever les ajustements manuels de la hauteur et rendre la calibration et les commandes accessibles en scène.
+- **17:05:56 et 17:07:45.** Essayer sous Android les gestes, les récompenses et la désactivation du recalage. Reprendre le compagnon du logo sur l’écran d’accueil.
+- **17:11:17 et 17:13:22.** Vérifier les réglages et la progression à la relance ainsi que l’usage sans réseau et sa reprise.
+- **17:14:48 et 17:16:52.** Examiner quinze vues du rendu et vérifier le parcours de navigation.
+- **17:18:19 et 17:21:23.** Adapter le niveau de pelage à la cadence. Vérifier le rendu et améliorer l’accessibilité des étoiles quand les panneaux sont déployés.
+- **17:24:50.** Confirmer les premiers contrôles GitHub et annoncer l’essai de mise à jour.
+- **17:26:41 et 17:28:32.** Étudier la répétition des lignes de sol à partir du diagnostic, constater la réussite de la mise à jour et une dérive sur une mire animée avec des capteurs immobiles. Les coordonnées privées restent hors du dépôt.

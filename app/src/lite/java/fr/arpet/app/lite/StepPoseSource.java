@@ -23,7 +23,8 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
     private final Context context;
     private VerticalMotion vertical;
     private HorizontalMotion horizontal;
-    void motion(VerticalMotion v,HorizontalMotion h){vertical=v;horizontal=h;}
+    private RestEvidence rest;
+    void motion(VerticalMotion v,HorizontalMotion h,RestEvidence r){rest=r;vertical=v;horizontal=h;}
     private final SensorManager sensors;
     private final OrientationPoseSource orientation;
     private final StepOdometer odometer=new StepOdometer();
@@ -87,6 +88,7 @@ final class StepPoseSource implements LitePoseSource,SensorEventListener {
         long now=SystemClock.elapsedRealtimeNanos();
         if(event.sensor==motionSensor&&event.values.length>=3){
             double x=event.values[0],y=event.values[1],z=event.values[2];
+            if(rest!=null)rest.sample(event.timestamp,x,y,z);
             double magnitude=Math.sqrt(x*x+y*y+z*z);
             var basis=orientation.at(event.timestamp);
             double up=Double.NaN,east=Double.NaN,south=Double.NaN;

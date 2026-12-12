@@ -66,6 +66,7 @@ public final class LiteActivity extends Activity {
         }
     };
     private float touchStartX,touchStartY;
+    private PetTouch pressed;
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -97,19 +98,19 @@ public final class LiteActivity extends Activity {
         surface.setRenderer(renderer);surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         CompanionEffects effects=new CompanionEffects(this);
-        root.addView(effects,new FrameLayout.LayoutParams(-1,-1));
         plan=new LiteMapView(this);
         int diameter=Math.min(dp(132),getResources().getDisplayMetrics().widthPixels/3);
         var mapLayout=new FrameLayout.LayoutParams(diameter,diameter,Gravity.START|Gravity.CENTER_VERTICAL);
         mapLayout.setMarginStart(dp(10));root.addView(plan,mapLayout);
+        root.addView(effects,new FrameLayout.LayoutParams(-1,-1));
         surface.setContentDescription("Caméra. Touche le compagnon pour le caresser ou le sol pour le placer en Fixe.");
         surface.setOnTouchListener((v,event)->{
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-                touchStartX=event.getX();touchStartY=event.getY();return true;
+                touchStartX=event.getX();touchStartY=event.getY();pressed=effects.drawn();return true;
             }
             if(event.getActionMasked()==MotionEvent.ACTION_UP){
                 v.performClick();
-                surface.queueEvent(renderer.gesture(touchStartX,touchStartY,event.getX(),event.getY(),
+                surface.queueEvent(renderer.gesture(pressed,touchStartX,touchStartY,event.getX(),event.getY(),
                     v.getWidth(),v.getHeight(),dp(18),dp(26)));
                 return true;
             }

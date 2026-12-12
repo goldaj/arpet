@@ -49,6 +49,16 @@ record PetTouch(long time,int stream,float cx,float cy,float rx,float ry,
     boolean hitStar(float x,float y,float minimum){
         return ready&&Math.hypot(x-starX,y-starY)<=Math.max(minimum,starRadius*1.38);
     }
+    private boolean selectable(long now,int stream){
+        return playing&&ready&&this.stream==stream&&time>0&&now>=time&&now-time<=720_000_000L;
+    }
+    static PetTouch pickStar(PetTouch pressed,PetTouch current,long now,int stream,
+                             float x,float y,float endX,float endY,float minimum){
+        if(pressed!=null&&pressed.selectable(now,stream)&&pressed.hitStar(x,y,minimum))return pressed;
+        if(pressed!=null&&pressed.playing&&current!=null&&pressed.target!=current.target)return null;
+        return current!=null&&current.selectable(now,stream)
+            &&(current.hitStar(x,y,minimum)||current.hitStar(endX,endY,minimum))?current:null;
+    }
     boolean current(long now,int stream){
         return this.stream==stream&&time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
     }
