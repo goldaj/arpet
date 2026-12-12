@@ -2,11 +2,13 @@
 
 ## Version actuelle · 12 décembre 2026
 
-[APK unifié 0.9.4-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
+[APK unifié 0.9.5-dev](UNIFIED.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets](BACKLOG.md#backlog-prioritaire-de-reprise-du-poc)
 
 Le travail se concentre sur le téléphone existant. Ouvrir **AR Lite** puis **Réglages** et ajuster la hauteur de l’objectif. Le curseur couvre 0,65 à 1,85 m. Régler la longueur des pas si elle est connue. Vision fonctionne sans autorisation de pas. Lite n’utilise ni localisation, ni service ARCore. Les références photographiques restent en mémoire pendant la scène. Le journal local conserve les mesures et la géométrie. Seule la commande vidéo explicite enregistre l’écran.
 
 En **Fixe**, choisir un appui sur le sol en touchant l’image. Le corps garde sa position et son cap. Le regard, la respiration, les paupières et la fin d’un bond restent animés. Replacer vise le centre. Un changement de hauteur réétalonne le suivi et conserve le compagnon. En **Libre**, le toucher de la scène est inactif et Replacer demande explicitement une nouvelle apparition au sol. Une pause ou une reprise du flux conserve la session tant que l’activité existe. Menu ou recréation de l’activité ouvre une nouvelle session au prochain lancement.
+
+**[Carte locale et navigation 0.9.5](CARTE_LITE.md)**. **Tracés → Carte** montre où sont estimés les montants confirmés. Le compagnon peut les contourner en mode Libre et attendre si le passage se ferme. Il reste sur son ancre en Fixe. Un retour validé, une perte longue ou une modification de la hauteur initiale invalident la carte. La reconnaissance des meubles, les volumes et l’occultation réelle restent ouverts.
 
 **[Contours et vues successives 0.9.4](SCENE_LITE.md)**. La détection explore aussi le haut et les côtés de l’image, même si le sol manque. Les tracés distinguent les bords vus en 2D et les arêtes reconstruites à partir de trois points de vue ou plus. Des arêtes déjà triangulées peuvent aider la prochaine mesure locale lors d’un rejet. La caméra reste monoculaire, sans reconnaissance sémantique ou preuve de profondeur absolue. La recette physique est ouverte.
 

@@ -2,7 +2,7 @@
 
 ## Version du 12 décembre 2026
 
-Sur `develop`, l’[application unifiée](UNIFIED.md) 0.9.4-dev donne la priorité à Lite. Voir les [contrôles des arêtes, du suivi et du coût CPU](SCENE_LITE.md). Les [tests de rotation et de reprise](ORBITE_LITE.md) comparent les poses mesurées à l’appui projeté et permettent de rejouer un journal local. Les [essais de descente et de remontée](HAUTEUR_LITE.md) contrôlent le diamètre et la tenue de l’appui pendant le trajet. La [mémoire visuelle](MEMOIRE_LITE.md) et la relecture des mesures d’exposition font suite à la recette de la 0.9.0. Consulter le [guide de construction](../README.md#construire-et-vérifier) et le [protocole de diagnostic](DIAGNOSTIC.md). Les [preuves de reprise](REPRISE.md) concernent la 0.8. Les procédures par branche et par variante des sections antérieures sont archivées.
+Sur `develop`, l’[application unifiée](UNIFIED.md) 0.9.5-dev donne la priorité à Lite. Voir [la carte locale et le rejeu des observations](CARTE_LITE.md). Voir les [contrôles des arêtes, du suivi et du coût CPU](SCENE_LITE.md). Les [tests de rotation et de reprise](ORBITE_LITE.md) comparent les poses mesurées à l’appui projeté et permettent de rejouer un journal local. Les [essais de descente et de remontée](HAUTEUR_LITE.md) contrôlent le diamètre et la tenue de l’appui pendant le trajet. La [mémoire visuelle](MEMOIRE_LITE.md) et la relecture des mesures d’exposition font suite à la recette de la 0.9.0. Consulter le [guide de construction](../README.md#construire-et-vérifier) et le [protocole de diagnostic](DIAGNOSTIC.md). Les [preuves de reprise](REPRISE.md) concernent la 0.8. Les procédures par branche et par variante des sections antérieures sont archivées.
 
 ## Première implémentation
 

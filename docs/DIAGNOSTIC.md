@@ -6,6 +6,8 @@ Le propriétaire a signalé un compagnon qui flotte et qui semble suivre l’éc
 
 **Mise à jour du 12 décembre 2026** · [Glissement en virage, relecture et test de la 0.9.3](ORBITE_LITE.md). Le journal comprend aussi les accélérations horizontales dans le repère local, l’anticipation horizontale, la correction inertielle, les déplacements récupérés et les retours sur référence protégée. Les échantillons de la 0.9.2 permettent une relecture partielle.
 
+**Carte de la 0.9.5** · [Vérifier la mémoire des obstacles et le suivi](CARTE_LITE.md). Utiliser **Tracés → Carte** pour la vue du dessus et **Tout** pour la géométrie projetée dans la caméra. Le cadran est enregistré dans la vidéo et ses données dans `lite.map`. L’export vectoriel restitue la géométrie projetée. La commande `python tools/check-scene.py journal.jsonl.gz --video 1` rejoue les pistes à partir de la 0.9.4.
+
 **Contours de la 0.9.4** · Voir [la légende, les champs de journal et le test de parallaxe](SCENE_LITE.md). Le filtre visuel sélectionné ne coupe ni les calculs ni le journal. L’export SVG réunit par défaut toutes les couches vectorielles enregistrées. Ajouter `--visible-only` pour retrouver le filtre choisi. Les variations de couleur du rendu GPU ne sont visibles que dans la vidéo.
 
 ## Filmer un essai utile

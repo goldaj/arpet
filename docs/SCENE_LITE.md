@@ -2,6 +2,8 @@
 
 **12 décembre 2026 · AP-LITE-014 · [candidat 0.9.4-dev, code 15](https://github.com/goldaj/arpet/commit/be0090dcc56dab657cb1d0f928aba5df72803b21) · [Backlog](BACKLOG.md) · [Diagnostic](DIAGNOSTIC.md)**
 
+[Retour du téléphone, carte et nouvelle campagne 0.9.5](CARTE_LITE.md)
+
 ## Essai précédent et décision
 
 Le propriétaire observe encore un glissement, notamment en tournant. Les bords de meubles et les lignes du sol restent absents des tracés de la [0.9.3](https://github.com/goldaj/arpet/commit/831ac60cedff8c42717e8544f82478df89bca1ce). Les segments de cette version représentent surtout des déplacements de points, des rejets et la projection du repère virtuel. Une ligne visible dans le décor pouvait rester entièrement ignorée.

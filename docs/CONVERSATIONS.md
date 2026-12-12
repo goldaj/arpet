@@ -8,7 +8,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | --- | --- |
 | 8–9 décembre 2026 | [Conception, §5](CONCEPTION.md), [POC, §7](POC.md), [brief](DIRECTION_ARTISTIQUE_POC.md), [backlog, §9](BACKLOG.md). Synthèses de décisions et de travaux, sans les échanges complets ni la planche originale. |
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
-| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
+| 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -161,3 +161,22 @@ Voir [AP-LITE-013](ORBITE_LITE.md). Couverture arrêtée avant les derniers cont
 - **13:44:40 · Assistant.** Signaler la lecture du journal et du MP4 de test, les échecs de caméra en émulation et la réserve sur les performances physiques.
 
 Voir [AP-LITE-014 et les preuves](SCENE_LITE.md). Couverture partielle arrêtée avant les derniers contrôles distants et la remise de la version. Les échanges privés sont synthétisés. Les fichiers de mesure, images, identifiants et liens de livraison restent hors du dépôt.
+
+## Carte en Libre
+
+12 décembre 2026, heures UTC de la conversation disponible.
+
+- **13:46:17 · Assistant.** Confirmer le dépôt du code et la vérification du transfert de la version précédente.
+- **13:48:31 · Assistant.** Livrer la 0.9.4 et proposer un essai des contours sous plusieurs angles, avec contrôle du coût et du glissement.
+- **13:55:29 · Propriétaire.** Fournir de nouvelles données et signaler la suppression d’anciennes prises pour libérer du stockage.
+- **13:55:35 · Assistant.** Prévoir une comparaison à partir des mesures déjà documentées.
+- **13:55:42 · Assistant.** Annoncer la lecture croisée de la vidéo et du journal.
+- **13:58:03 · Assistant.** Relever des observations en profondeur et 17 propositions de correction sans application.
+- **13:59:45 · Propriétaire.** Proposer une mémoire progressive de la topographie en Libre pour faciliter les déplacements, les détours et la tenue du repère.
+- **13:59:52 · Assistant.** Distinguer les hypothèses pour la marche et les mesures capables de corriger la caméra. Prévoir l’oubli des obstacles devenus incertains.
+- **14:01:46 · Assistant.** Situer deux reprises brusques après des pas pendant une perte de vision et proposer un repli progressif.
+- **14:06:01 · Assistant.** Rapporter le gain de couverture 3D en relecture et proposer une vue de dessus de la mémoire.
+- **14:08:04 · Assistant.** Décrire les contrôles de détour en simulation et l’oubli lors de mesures contradictoires.
+- **14:11:15 · Assistant.** Rapporter la vérification de l’APK en émulation et du cadran dans la vidéo.
+
+Voir [AP-LITE-015 et les résultats](CARTE_LITE.md). Couverture limitée aux échanges accessibles avant les dernières vérifications distantes et la réponse de livraison. Les anciennes prises supprimées ne sont pas reconstituées. Aucun média utilisateur, journal de mesures, identifiant privé ou lien de distribution dans le dépôt.
