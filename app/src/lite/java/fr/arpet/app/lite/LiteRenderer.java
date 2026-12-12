@@ -266,7 +266,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "visible",pet.visible(),"blocked",world.blocked(),"proximityHidden",pet.proximityHidden(),
                 "offscreen",bearing!=null,"behind",bearing!=null&&bearing.behind(),
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
-                "mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
+                "visiting",world.encounter.watching(),"mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
                 "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
                 "mapExits",tracking.room.exits(),"mapExitSteps",tracking.room.exitSteps(),"mapExitWaits",tracking.room.exitWaits(),
                 "flankStarts",tracking.room.flank.starts(),"flankProposals",tracking.room.flank.proposals(),
@@ -383,7 +383,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 captureAnchor(lens,"centre initial");
             }
             double dt=lastFrame==0?0:Math.min(.1,(now-lastFrame)*1e-9);lastFrame=now;
-            Vec2 owner=tracking.owner(camera,motion.steps(),now);
+            Vec2 owner=tracking.centre.update(lens,motion.steps(),now,heightMetres-camera.height());
             lastOwner=owner;
             Vec2 placement=hit;
             boolean startingFree=!world.placed()&&world.movementEnabled();
@@ -392,6 +392,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 placement=image==null?null:image.initialFreeHit(owner,now,stream);
             }
             tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
+            if(world.movementEnabled()){
+                world.encounter.update(world.snapshot().position(),owner,lens,camera.height(),heightMetres,view,crop,time);
+            }
             PetController.Snapshot s=world.step(dt,owner,placement,true,world.movementEnabled()?tracking.room:tracking.obstacles);
             if(startingFree)SessionLog.event("lite.spawn","centreHit",hit,"candidate",placement,
                 "adjusted",placement!=null&&!placement.equals(hit),"placed",s.position()!=null);
@@ -509,6 +512,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             case IDLE -> "Attente";case WANDER -> "Promenade";case REST -> "Repos";case CATCH_UP -> "Rattrapage";
         };
         if(!world.movementEnabled())state="Fixe · touche le sol";
+        else if(world.encounter.watching()&&!world.blocked())state="Attentif";
         else if(s.proximityHidden())state="Retrait · chevauchement";
         else if(world.blocked())state="Attend · passage incertain";
         if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());

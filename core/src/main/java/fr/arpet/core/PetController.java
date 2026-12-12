@@ -127,6 +127,12 @@ public final class PetController {
 
     /** A null owner or ground means no reliable local reference. No state time advances. */
     public Snapshot tick(double deltaSeconds, Vec2 owner, Ground ground) {
+        return tick(deltaSeconds, owner, ground, false);
+    }
+
+    /** A close observer can approach a settled pet without triggering a
+     * retreat. This is a pause, never permission to walk through the owner. */
+    public Snapshot tick(double deltaSeconds, Vec2 owner, Ground ground, boolean visiting) {
         if (owner == null || ground == null || !Double.isFinite(deltaSeconds) || deltaSeconds < 0) {
             suspend();
             return snapshot();
@@ -144,7 +150,11 @@ public final class PetController {
             moving = false;
             if (movementEnabled) {
                 updateOwner(dt, owner);
-                navigate(dt, owner, ground);
+                double clearance = position.distance(owner);
+                if (visiting && clearance >= .58 && clearance < PetTuning.CATCH_AT && ground.canOccupy(position)) {
+                    if (state == State.CATCH_UP || state == State.WANDER || blocked) idle();
+                    remaining = Math.max(remaining, 1.4);
+                } else navigate(dt, owner, ground);
                 if (!moving && !blocked && owner.distance(position) > .05) {
                     turnTowards(owner.minus(position), dt, 1.65);
                 }

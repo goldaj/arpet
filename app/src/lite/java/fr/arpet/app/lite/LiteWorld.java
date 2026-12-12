@@ -10,9 +10,10 @@ final class LiteWorld {
     private static final Ground FLAT=p->true;
     private final PetController pet;
     LiteWorld(Random random){pet=new PetController(random);}
-    void reset(){pet.reset();}
-    void suspend(){pet.suspend();}
-    void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);}
+    final CloseEncounter encounter=new CloseEncounter();
+    void reset(){pet.reset();encounter.reset();}
+    void suspend(){pet.suspend();encounter.reset();}
+    void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);encounter.reset();}
     boolean placeFixed(Vec2 point,Vec2 owner,Ground ground){return pet.placeFixed(point,owner,ground);}
     boolean movementEnabled(){return pet.movementEnabled();}
     boolean blocked(){return pet.blocked();}
@@ -22,6 +23,6 @@ final class LiteWorld {
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready,Ground ground){
         if(!ready||owner==null||ground==null){pet.suspend();return pet.snapshot();}
         if(!pet.hasPosition()&&!pet.spawnAt(owner,centreHit,ground))return pet.snapshot();
-        return pet.tick(dt,owner,ground);
+        return pet.tick(dt,owner,ground,encounter.watching());
     }
 }
