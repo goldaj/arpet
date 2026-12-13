@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 public final class DepthSweepTest {
     private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
-    private static V intersect(Camera c,V ray){
+    static V intersect(Camera c,V ray){
         V o=c.centre();
         double floor=ray.y()<-.001?-o.y()/ray.y():999,wall=(-3.0-o.z())/ray.z();
         double top=ray.y()<-.001?(.68-o.y())/ray.y():999;

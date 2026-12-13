@@ -17,7 +17,7 @@ final class SpatialDisplay {
     private final DepthMatte depth=new DepthMatte(W,H);
     private ScenePerception.Result last;
     private DepthMatte.Frame painted;
-    private DepthMatte.Layer layer;
+    private DepthMatte.Layer layer,extra;
     private int epoch;
     private long paintedAt,recorded;
     GroundFlow.Frame recent;
@@ -25,7 +25,7 @@ final class SpatialDisplay {
         this.tracking=tracking;perception=new ScenePerception(app);epoch=tracking.room.epoch;
     }
     void reset(){
-        perception.reset();recent=null;painted=null;last=null;layer=null;
+        perception.reset();recent=null;painted=null;last=null;layer=extra=null;
         epoch=tracking.room.epoch;paintedAt=0;tracking.room.terrain.clear();
     }
     void scene(SceneWorker.Result result,long now,boolean vision){
@@ -62,21 +62,26 @@ final class SpatialDisplay {
                    float[] view,int width,int height,boolean ready){
         var seg=last==null?null:last.segmentation();
         var mesh=last==null?null:last.geometry();
-        if(seg!=null&&time-seg.view().camera().time()<=850*MS&&seg.matte().covered()>0)mesh=seg.matte();
+        DepthMatte.Layer surface=null;
+        if(seg!=null&&time-seg.view().camera().time()<=850*MS&&seg.matte().covered()>0&&crop.equals(seg.view().image().crop())){
+            if(mesh!=null&&mesh.covered()>0&&crop.equals(mesh.view().image().crop()))surface=mesh;
+            mesh=seg.matte();
+        }
         if(!ready||mesh==null||epoch!=tracking.room.epoch||recent==null||
                 !crop.equals(mesh.view().image().crop())||time<=0||Math.abs(recent.time()-time)>180*MS){
-            painted=null;layer=null;renderer.clearDepth();return;
+            painted=null;layer=extra=null;renderer.clearDepth();return;
         }
-        if(mesh==layer&&time>=paintedAt&&time-paintedAt<28*MS)return;
+        if(mesh==layer&&surface==extra&&time>=paintedAt&&time-paintedAt<28*MS)return;
         long start=SystemClock.elapsedRealtimeNanos();
         var frame=new GroundFlow.Frame(W,H,recent.grey(),view,crop,lens.height(),time,lens.horizontal());
         var target=SceneTriangulation.Camera.from(frame,new AnchoredPose.Pose(lens.horizontal(),lens.height()));
-        painted=depth.project(mesh,target,recent);
-        layer=mesh;paintedAt=time;
+        painted=depth.project(mesh,surface,target,recent);
+        layer=mesh;extra=surface;paintedAt=time;
         if(painted==null)renderer.clearDepth();
         else renderer.depth(painted.texture(),W,H,width,height);
         if(SessionLog.enabled())SessionLog.event("lite.occlusion","captureNs",time,"sourceNs",mesh.view().camera().time(),
-            "meshSamples",mesh.geometry(),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
+            "secondSourceNs",surface==null?null:surface.view().camera().time(),
+            "meshSamples",mesh.geometry()+(surface==null?0:surface.geometry()),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
             "moving",painted==null?0:painted.shifted(),"rejected",painted==null?mesh.mobiles():painted.stale(),
             "projectNs",SystemClock.elapsedRealtimeNanos()-start);
     }

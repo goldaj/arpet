@@ -32,7 +32,7 @@ final class DepthMatte {
     }
     static Layer build(DepthSweep.View view,DepthSweep.Result stereo,List<ObjectRanges.Range> objects){
         int w=view.image().width(),h=view.image().height();
-        byte[] depth=new byte[w*h],moving=new byte[w*h];
+        byte[] depth=stereo.field()==null?new byte[w*h]:stereo.field().clone(),moving=new byte[w*h];
         SceneObjects.Mask mask=view.mask();
         var c=view.camera();
         int mesh=0,mobiles=0;
@@ -52,10 +52,12 @@ final class DepthMatte {
                 for(int y=0;y<6;y++)for(int x=0;x<6;x++){
                     int k=i+y*w+x;
                     double range=((a*(6-x)+b*x)*(6-y)+(d*(6-x)+e*x)*y)/36;
-                    write(depth,k,range+.05+.028*range);mesh++;
+                    if(mask==null||!SceneObjects.moving(mask.label(p.x()+x,p.y()+y)))
+                        write(depth,k,range+.05+.028*range);
                 }
             }
         }
+        for(byte d:depth)if(d!=0)mesh++;
         if(mask!=null)for(var object:objects){
             if(!object.usable())continue;
             var s=object.shape();boolean dynamic=object.mobile();
@@ -90,13 +92,41 @@ final class DepthMatte {
     /** Reproject using the *current* lens, even between segmentation passes.
      * Moving shapes additionally need matching patches on the current Y plane. */
     Frame project(Layer layer,Camera target,GroundFlow.Frame recent){
-        if(layer==null||target==null||layer.covered<10||layer.distances.length!=near.length)return null;
+        return project(layer,null,target,recent);
+    }
+    private int shifted,stale;
+    Frame project(Layer layer,Layer extra,Camera target,GroundFlow.Frame recent){
+        if(target==null)return null;
+        Arrays.fill(near,(byte)0);
+        shifted=stale=0;
+        long lastSource=accumulate(layer,target,recent);
+        // Keep the new stereo surface between predictions of a person.
+        // Each layer has its own lens, mask age and appearance check.
+        if(extra!=null&&extra!=layer&&extra.mobiles==0)
+            lastSource=Math.max(lastSource,accumulate(extra,target,recent));
+        if(lastSource<0)return null;
+        texture.clear();
+        int count=0;
+        for(int i=0;i<near.length;i++){
+            int d=near[i]&255;
+            if(d==0&&i>w&&i<near.length-w-1&&i%w!=0&&i%w!=w-1){
+                int a=near[i-w]&255,b=near[i+w]&255,c=near[i+1]&255,e=near[i-1]&255;
+                if(a>0&&b>0&&c>0&&e>0&&Math.abs(a-b)+Math.abs(c-e)<8)
+                    d=Math.max(Math.max(a,b),Math.max(c,e));
+            }
+            if(d!=0)count++;
+            texture.put((byte)d).put((byte)(d==0?0:255));
+        }
+        texture.flip();
+        return count<10?null:new Frame(w,h,texture,count,shifted,stale,lastSource);
+    }
+
+    private long accumulate(Layer layer,Camera target,GroundFlow.Frame recent){
+        if(layer==null||layer.covered<10||layer.distances.length!=near.length)return -1;
         var source=layer.view.camera();
         long age=target.time()-source.time();
         V delta=source.centre().minus(target.centre());
-        if(age<0||age>850*MS||delta.norm()>.48||source.forward().dot(target.forward())<.87)return null;
-        int stale=0,shifted=0;
-        Arrays.fill(near,(byte)0);
+        if(age<0||age>850*MS||delta.norm()>.48||source.forward().dot(target.forward())<.87)return -1;
         if(layer.mobiles>0){
             Arrays.fill(valid,false);Arrays.fill(sx,0);Arrays.fill(sy,0);
             int budget=3;
@@ -119,22 +149,16 @@ final class DepthMatte {
                 }else stale++;
             }
         }
-        double offX=delta.dot(target.right()),offY=delta.dot(target.up()),offZ=delta.dot(target.forward());
-        double xx=source.right().dot(target.right())/source.fx(),xy=source.up().dot(target.right())/source.fy();
-        double yx=source.right().dot(target.up())/source.fx(),yy=source.up().dot(target.up())/source.fy();
-        double zx=source.right().dot(target.forward())/source.fx(),zy=source.up().dot(target.forward())/source.fy();
-        double x0=source.forward().dot(target.right())-source.cx()*xx-source.cy()*xy;
-        double y0=source.forward().dot(target.up())-source.cx()*yx-source.cy()*yy;
-        double z0=source.forward().dot(target.forward())-source.cx()*zx-source.cy()*zy;
+        var map=new RayTransfer(source,target);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int i=y*w+x,n=layer.distances[i]&255;
             if(n==0)continue;
             int id=layer.moving[i]&255;
             if(id!=0&&!valid[id])continue;
-            double range=STEP*n,z=offZ+range*(z0+zx*x+zy*y);
+            double range=STEP*n,z=map.depth(x,y,range);
             if(z<.13||z>255*STEP)continue;
-            double a=target.cx()+target.fx()*(offX+range*(x0+xx*x+xy*y))/z+sx[id];
-            double b=target.cy()+target.fy()*(offY+range*(y0+yx*x+yy*y))/z+sy[id];
+            double a=map.x(x,y,range,z)+sx[id];
+            double b=map.y(x,y,range,z)+sy[id];
             if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5))continue;
             int u=(int)(a+.5),v=(int)(b+.5),p=v*w+u;
             if(id!=0&&age>50*MS&&Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>42)continue;
@@ -142,20 +166,7 @@ final class DepthMatte {
                     Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48)continue;
             write(near,p,z-1e-6);
         }
-        texture.clear();
-        int count=0;
-        for(int i=0;i<near.length;i++){
-            int d=near[i]&255;
-            if(d==0&&i>w&&i<near.length-w-1&&i%w!=0&&i%w!=w-1){
-                int a=near[i-w]&255,b=near[i+w]&255,c=near[i+1]&255,e=near[i-1]&255;
-                if(a>0&&b>0&&c>0&&e>0&&Math.abs(a-b)+Math.abs(c-e)<8)
-                    d=Math.max(Math.max(a,b),Math.max(c,e));
-            }
-            if(d!=0)count++;
-            texture.put((byte)d).put((byte)(d==0?0:255));
-        }
-        texture.flip();
-        return count<10?null:new Frame(w,h,texture,count,shifted,stale,source.time());
+        return source.time();
     }
 
     // Median of locally unique displacement estimates. Never feed object

@@ -20,9 +20,9 @@ public final class MatteReplay {
     private static final int[] DELAYS={0,65,125,200,300,415};
     private static final double[] PLANES={1.5,2.,2.5};
     private static final DepthSweep.Result EMPTY=new DepthSweep.Result(List.of(),0,0,0,0);
-    private static class Counts {
+    static class Counts {
         final double plane;
-        int inFront,precedes,behind,applied,uncertain,noTruth;
+        long inFront,precedes,behind,applied,uncertain,noTruth;
         Counts(double z){plane=z;}
         void add(double far,double actual){
             if(actual<.15){noTruth++;return;}

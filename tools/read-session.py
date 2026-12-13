@@ -350,6 +350,8 @@ class Mode:
                 self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
                 self.add("Relief, base (cm)", d.get("baselineM"), 100)
                 self.add("Relief, points vérifiés", d.get("checked"))
+                self.add("Relief, pixels géométriques", d.get("mesh"))
+                self.add("Relief, pixels revalidés", d.get("revalidated"))
             if finite(d.get("inferenceNs")) and d["inferenceNs"] > 0:
                 self.add("Segmentation (ms)", d["inferenceNs"], 1e-6)
                 self.add("Pixels du masque proposé", d.get("matte"))
@@ -374,6 +376,8 @@ class Mode:
             self.add("Silhouettes mobiles rejetées", d.get("rejected"))
             if finite(d.get("captureNs")) and finite(d.get("sourceNs")):
                 self.add("Occultation, âge du masque (ms)", d["captureNs"] - d["sourceNs"], 1e-6)
+            if finite(d.get("captureNs")) and finite(d.get("secondSourceNs")):
+                self.add("Occultation, âge du second masque (ms)", d["captureNs"] - d["secondSourceNs"], 1e-6)
         elif name == "lite.mapSide":
             self.states["changements de côté de la carte"] += 1
         elif name == "lite.clearView":
@@ -605,6 +609,8 @@ class Mode:
             self.add("Résidu visuel (cm)", d.get("residualM"), 100)
             for key, label in (("latencyNs", "Latence"), ("searchNs", "Recherche"), ("flowNs", "Flux optique")):
                 self.add(label+" (ms)", d.get(key), 1e-6)
+        elif name == "lite.placeError":
+            self.states["échecs de lecture des lieux" if d.get("read") else "échecs d’écriture des lieux"] += 1
         elif name in ("lite.readError", "lite.spatialError", "lite.lumaError", "lite.segmentError"):
             self.states["interruptions de perception"] += 1
         elif name == "lite.read":

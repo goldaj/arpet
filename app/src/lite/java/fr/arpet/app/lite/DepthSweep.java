@@ -12,7 +12,14 @@ import java.util.List;
 final class DepthSweep {
     record View(GroundFlow.Frame image,Camera camera,SceneObjects.Mask mask){}
     record Point(int x,int y,V world,double depth,double score,int label,boolean checked){}
-    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime){}
+    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field){
+        Result(List<Point> points,int tested,int checked,double baseline,long keyTime){
+            this(points,tested,checked,baseline,keyTime,null);
+        }
+    }
+    private final ReliefHistory history=new ReliefHistory();
+    private final ReliefFill fill=new ReliefFill();
+    private int[] witness=new int[0];
     private final ArrayList<View> keys=new ArrayList<>(7);
     private static final double LOW=1/5.,HIGH=1/.32;
     private static final int R=2,WIDTH=R*2+1;
@@ -20,12 +27,13 @@ final class DepthSweep {
     private final double[] patch=new double[WIDTH*WIDTH];
     private final double[] offX=new double[WIDTH*WIDTH],offY=new double[WIDTH*WIDTH];
 
-    void clear(){keys.clear();}
+    void clear(){keys.clear();history.clear();}
+    int restored(){return history.restored();}
     Result measure(View now){
         var f=now.image;
         var c=now.camera;
         if(f.blurred()||c==null)return new Result(Collections.emptyList(),0,0,0,-1);
-        View key=null,check=null;
+        View key=null;
         double best=1e6,span=0;
         for(int i=keys.size()-1;i>=0;i--){
             View v=keys.get(i);
@@ -39,20 +47,22 @@ final class DepthSweep {
             double cost=Math.abs(distance-.225)+.83*(1-cos)+age*2.7e-11;
             if(cost<best){key=v;span=distance;best=cost;}
         }
+        var checks=new View[keys.size()];
+        int available=0;
         if(key!=null){
-            double separation=.062;
             for(var k:keys)if(k!=key&&c.forward().dot(k.camera.forward())>.86){
                 double d=c.centre().minus(k.camera.centre()).norm();
-                if(d>.54)continue;
-                double gap=Math.min(d,k.camera.centre().minus(key.camera.centre()).norm());
-                if(gap>separation){check=k;separation=gap;}
+                if(d>.54||Math.min(d,k.camera.centre().minus(key.camera.centre()).norm())<=.062)continue;
+                checks[available++]=k;
             }
         }
         if(keys.isEmpty()||different(keys.get(keys.size()-1).camera,c)){
             if(keys.size()>=7)keys.remove(0);
             keys.add(now);
         }
-        if(key==null)return new Result(Collections.emptyList(),0,0,0,-1);
+        if(key==null)return new Result(Collections.emptyList(),0,0,0,-1,history.merge(now,null));
+        int capacity=((f.width()+5)/6)*((f.height()+5)/6);
+        if(witness.length<capacity)witness=new int[capacity];
         ArrayList<Point> cloud=new ArrayList<>();
         int count=0,checked=0;
         var other=key.camera;
@@ -103,36 +113,56 @@ final class DepthSweep {
                 if(inv*shift<4.2||depth>5||!Double.isFinite(depth))continue;
                 V p=c.centre().plus(ray.times(depth));
                 if(p.y()<-.115||p.y()>3.)continue;
-                boolean verified=false;
-                if(check!=null){
-                    V delta=p.minus(check.camera.centre());
-                    double zz=delta.dot(check.camera.forward());
-                    if(zz>.30){
-                        double u=check.camera.cx()+check.camera.fx()*delta.dot(check.camera.right())/zz;
-                        double v=check.camera.cy()+check.camera.fy()*delta.dot(check.camera.up())/zz;
-                        if(u>6&&v>6&&u<f.width()-7&&v<f.height()-7){
-                            double decision=triple(c,ray,key,check,inv,step,power,type);
-                            if(decision<=0)continue;
-                            depth=1/decision;
-                            p=c.centre().plus(ray.times(depth));
-                            if(depth>5||p.y()<-.115||p.y()>3.)continue;
-                            // Carry only a corroborated, static class into
-                            // frames processed in between inference passes.
-                            if(now.mask==null&&key.mask!=null&&check.mask!=null){
-                                int kind=classAt(key,p);
-                                if(SceneObjects.fixed(kind)&&classAt(check,p)==kind)type=kind;
-                            }
-                            checked++;verified=true;
-                        }
+                int index=bestThird(p,c,other,f.width(),f.height(),checks,available);
+                boolean verified=index>=0;
+                if(verified){
+                    var check=checks[index];
+                    double decision=triple(c,ray,key,check,inv,step,power,type);
+                    if(decision<=0)continue;
+                    depth=1/decision;
+                    p=c.centre().plus(ray.times(depth));
+                    if(depth>5||p.y()<-.115||p.y()>3.)continue;
+                    // Carry only a corroborated, static class into frames
+                    // processed in between inference passes.
+                    if(now.mask==null&&key.mask!=null&&check.mask!=null){
+                        int kind=classAt(key,p);
+                        if(SceneObjects.fixed(kind)&&classAt(check,p)==kind)type=kind;
                     }
+                    witness[cloud.size()]=index;
+                    checked++;
                 }
                 if(!verified&&match<.9)continue;
                 cloud.add(new Point(x,y,p,depth,match,type,verified));
             }
         }
-        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time());
+        byte[] field=checked==0?null:fill.build(now,key,checks,available,cloud,witness);
+        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field));
     }
 
+    // A wide baseline can miss the whole left or right side. Pick one
+    // witness per hypothesis, before reading any of its intensities. It
+    // must see the point at a different angle from both original rays.
+    private int bestThird(V point,Camera origin,Camera first,int w,int h,View[] checks,int n){
+        if(n==0)return -1;
+        int best=-1;
+        double score=-1;
+        V a=point.minus(origin.centre()).unit(),b=point.minus(first.centre()).unit();
+        for(int i=0;i<n;i++){
+            var eye=checks[i].camera;
+            V ray=point.minus(eye.centre());
+            double z=ray.dot(eye.forward());
+            if(!(z>.30))continue;
+            double u=eye.cx()+eye.fx()*ray.dot(eye.right())/z;
+            double v=eye.cy()+eye.fy()*ray.dot(eye.up())/z;
+            if(u<=6||v<=6||u>=w-7||v>=h-7)continue;
+            V axis=ray.unit();
+            double q=1-Math.max(axis.dot(a),axis.dot(b));
+            if(q<(origin.forward().dot(eye.forward())>.996?.00054:.0013))continue;
+            double value=Math.min(.007,q)-.035*(1-origin.forward().dot(eye.forward()));
+            if(value>score){best=i;score=value;}
+        }
+        return best;
+    }
     private static int classAt(View image,V point){
         Camera c=image.camera();
         V v=point.minus(c.centre());
@@ -185,8 +215,11 @@ final class DepthSweep {
             }
         }
         offsets(c,key.camera);
-        if(best<1||best>5||high<.81||Math.min(keyScore[best],testScore[best])<.70||
-                alt>testScore[best]+.005)return -1;
+        // Near-parallel optical axes need less tolerance for deformation
+        // than oblique views. Insist on stronger matches for the latter.
+        boolean close=c.forward().dot(key.camera.forward())>.996&&c.forward().dot(check.camera.forward())>.996;
+        if(best<1||best>5||high<(close?.815:.875)||Math.min(keyScore[best],testScore[best])<(close?.73:.825)||
+                alt>testScore[best]-(close?.006:.033))return -1;
         double previous=merit[best-1],next=merit[best+1];
         double denom=high*2-previous-next;
         double sub=denom<.005||previous<0||next<0?0:.5*(next-previous)/denom;

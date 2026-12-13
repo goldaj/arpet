@@ -204,7 +204,7 @@ final class ScenePerception {
             var matte=DepthMatte.build(view,stereo,ranges);
             semantic=new Semantic(view,ranges,matte,reuse?semantic.elapsed:inference);
             if(places&&!reuse)familiar=shelf.observe(view);
-        }else if(!stereo.points().isEmpty()){
+        }else if(stereo.field()!=null||!stereo.points().isEmpty()){
             mesh=DepthMatte.build(view,stereo,Collections.emptyList());
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
@@ -227,7 +227,9 @@ final class ScenePerception {
                 "waiting",model.waiting(),"retired",model.retired(),"contradictions",model.conflicts(),
                 "floor",model.floor().size(),"blocks",model.blocks().size(),"shelves",model.shelves().size(),
                 "shelfData",patches(model),"objectData",mask==null?null:objects(semantic),
-                "matte",mask==null?null:semantic.matte.covered(),"mesh",mesh==null?0:mesh.geometry(),
+                "matte",mask==null?null:semantic.matte.covered(),
+                "mesh",mask!=null?semantic.matte.geometry():mesh==null?0:mesh.geometry(),
+                "revalidated",measured?sweep.restored():0,
                 "placeCount",familiar==null?0:familiar.places(),"views",familiar==null?0:familiar.views(),
                 "agreement",familiar==null?0:familiar.score(),"second",familiar==null?0:familiar.next(),
                 "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known(),

@@ -54,7 +54,9 @@ public final class WalkingSceneTest {
         var furniture=new Scores();
         var sweep=new DepthSweep();
         var atlas=new SurfaceAtlas();
-        int nPeople=0,nStatic=0,nDepth=0;
+        int nPeople=0,nStatic=0,nDepth=0,nMeasured=0;
+        boolean room="room".equals(InstrumentationRegistry.getArguments().getString("sceneKind"));
+        int[] counts=new int[SceneObjects.CLASSES];
         var times=new ArrayList<Long>();
         boolean export="true".equals(InstrumentationRegistry.getArguments().getString("walkDiagnostics"));
         try(var in=new DataInputStream(new BufferedInputStream(assets.open(archive)));
@@ -84,6 +86,8 @@ public final class WalkingSceneTest {
                 var model=atlas.update(camera,stereo,Collections.emptyList());
                 var ranges=ObjectRanges.solve(view,stereo,model);
                 var layer=DepthMatte.build(view,stereo,ranges);
+                if(stereo.checked()>0)nMeasured++;
+                for(var s:mask.objects())counts[s.label()]++;
                 if(diagnostics!=null){
                     byte[] labels=new byte[SIZE];
                     for(int j=0;j<SIZE;j++)labels[j]=(byte)mask.label(j%W,j/W);
@@ -111,12 +115,17 @@ public final class WalkingSceneTest {
                 }
             }
             Collections.sort(times);
-            Log.i("ARPet-test","walking scenes="+count+" framesWithPerson="+nPeople+
+            if(room)Log.i("ARPet-test","room views="+nMeasured+" objects="+Arrays.toString(counts));
+            Log.i("ARPet-test","scenes="+count+" framesWithPerson="+nPeople+
                 " mobileMatte="+nDepth+" falseStatic="+nStatic+" inferenceMs p50="+times.get(count/2)+" p95="+times.get(19*count/20));
         }
         people.report("person");furniture.report("furniture");
         assertEquals(0,nStatic);
-        assertTrue(nPeople>0&&nDepth>0);
-        assertTrue(people.depths>100);
+        if(room){
+            assertTrue(nMeasured>0);
+        }else{
+            assertTrue(nPeople>0&&nDepth>0);
+            assertTrue(people.depths>100);
+        }
     }
 }
