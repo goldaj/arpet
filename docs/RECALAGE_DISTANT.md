@@ -1,5 +1,56 @@
 # Assistance au suivi Lite sur serveur privé
 
+## RC6 · Mesures du 13 décembre 2026
+
+AP-SUITE-29, 30 et 31. Le [service ARP3](https://github.com/goldaj/arpet/tree/5ee5b170559a4cc8aa9b3ac52ba622495bae0126/server) est actif sur le VPS privé. Il accepte aussi les clients ARP1 et ARP2. Installation après contrôle d’empreinte, douze tests sur l’hôte et [CI](https://github.com/goldaj/arpet/actions/runs/49087772828) réussie. Seule l’unité AR Pet a été relancée pour le déploiement. Ressources vérifiées après les échanges, 12 % d’un cœur au maximum, seuil mémoire à 48 Mio, limite à 80 Mio et huit tâches. Le service utilisait environ 12,5 Mio au dernier contrôle.
+
+Le calcul supplémentaire déporté cherche une rupture durable entre la trajectoire déduite des accélérations et plusieurs mesures visuelles successives. Il réestime les trajectoires avant et après la rupture. Une mesure isolée, un mouvement progressif ou une solution ambiguë ne suffisent pas à déclencher cette correction. Le téléphone compare la réponse à sa base d’exposition, puis la pondère selon son âge et l’incertitude. Un retard supérieur à 480 ms à l’affichage ou à 650 ms à réception rend la réponse inutilisable. Le suivi local continue en l’absence du service.
+
+La fenêtre conserve les mesures locales même lorsque le client espace les émissions. Une innovation au-dessus de 1,9 cm ou une perte de confiance relance les contrôles rapprochés. En période stable, l’intervalle cible maximal est de 250 ms en translation et de 370 ms à l’arrêt. Ces valeurs sont des réglages de la candidate. La charge ne contient ni image, ni coordonnées absolues, ni identification du lieu, ni données d’apprentissage.
+
+### Comparaison du calcul déporté
+
+Essai au commit `5ee5b17`, neuf profils, huit phases et sept délais, soit 504 combinaisons par stratégie. Le tableau donne la moyenne des erreurs quadratiques moyennes par trajectoire, exprimées en centimètres après extraction de la racine carrée et arrondies au centième avant agrégation. Cinq délais sont retenus pour ce bilan, 32, 83, 120, 172 et 240 ms. La colonne ARP2 utilise l’ancien estimateur à cadence pleine et le même filtrage client du bruit pour isoler l’apport du nouveau calcul et de la cadence. Le cas à 600 ms vérifie l’absence d’effet à l’écran.
+
+| Profil synthétique | Local | ARP2 | ARP3 |
+| --- | ---: | ---: | ---: |
+| Décalage persistant de forte confiance | 4,361 | 4,361 | 3,470 |
+| Confiance moyenne | 3,260 | 3,132 | 2,949 |
+| Petit décalage | 1,640 | 1,611 | 1,604 |
+| Décalage marqué | 6,620 | 4,620 | 4,629 |
+| Dérive douce | 3,970 | 3,899 | 3,901 |
+| Neuf profils | 3,206 | 2,944 | 2,825 |
+
+Deux profils se dégradent de 0,009 et 0,002 cm en moyenne. Le signal propre, l’écart bref, le bruit et la perte ponctuelle sont identiques à la précision du banc. Sur sept scènes synthétiques distinctes et un délai de 120 ms, le nombre de demandes passe de 642 à 521 (−18,8 %). Pour la scène 24, l’erreur passe de 7,709 cm en local et 7,753 cm avec la référence à 7,597 cm avec ARP3. Au 95e centile, l’écart d’appui de cette scène est de 17,86 pixels avec ARP3 et en local. Aucun gain général d’ancrage physique ne se déduit de ces chiffres.
+
+Le client de test a ensuite joué les scènes 24, 526, 405, 602, 37, 183 et 101 à travers **la liaison réelle PC–VPS**. 511 réponses mesurées sur 513 demandes, dix corrections admises, les autres réponses étant neutres ou écartées. Les médianes de trajet aller-retour vont de 21,53 à 21,93 ms et les 95es centiles de 23,72 à 53,38 ms. Les retards du banc lui-même ont atteint 2,55 s sous charge. L’âge effectif de la réponse à l’affichage est supérieur au temps réseau. Le [contrôle ciblé](https://github.com/goldaj/arpet/blob/1deb1a151fd0d4ce57a6de3b752376f72575e35b/tools/tests/fr/arpet/app/lite/RemotePoseTest.java) obtient −6,8 cm pour un saut artificiel de +6,8 cm maintenu pendant trois observations avec une confiance de 0,95. Ce calcul a pris 393 µs côté serveur et 21,7 ms aller-retour. La première connexion de cette série a pris 702,4 ms.
+
+Le gain mesuré justifie le déport de cette recherche temporelle sur le service existant. La segmentation, la carte, le rendu et la décision finale restent sur l’appareil. Aucun bénéfice de leur déport n’a été démontré. Les résultats réseau sur téléphone restent à mesurer.
+
+Les commandes suivantes reproduisent la partie publique avec Java 17 et Python. Les lancer sous Bash à la racine du dépôt, en définissant `TMPDIR` sur un répertoire temporaire privé.
+
+```bash
+ARPET_BASELINE=1 bash tools/check-core.sh --relay > "$TMPDIR/arpet-arp2.log"
+bash tools/check-core.sh --relay > "$TMPDIR/arpet-arp3.log"
+python -B tools/evaluate-relay.py "$TMPDIR/arpet-arp2.log" "$TMPDIR/arpet-arp3.log"
+python -B -m unittest discover -s server/tests
+```
+
+### Prédiction locale du risque
+
+Le [programme d’entraînement](../tools/train-forecast.py) apprend le risque que **la prochaine analyse visuelle soit rejetée**, à partir de mesures déjà connues à la date courante. Deux mesures successives doivent être séparées de 35 à 380 ms. Le programme exclut les paires entre sessions et refuse qu’un même lancement apparaisse dans les deux ensembles. Le modèle commande la répartition des calculs et la cadence réseau. Il ne propose aucune coordonnée de caméra ou du compagnon.
+
+Neuf lancements privés historiques examinés, huit exploitables et 9 773 paires d’entraînement. Apprentissage hors ligne sur PC, sans transfert au serveur. Seuls les [coefficients agrégés](../app/src/lite/java/fr/arpet/app/lite/ForecastWeights.java) sont intégrés au dépôt et à l’APK. Les deux lancements de comparaison ont été exclus de l’ajustement des coefficients. Ils ont guidé le choix du mélange adaptatif, qui n’utilise en exécution que les erreurs passées. Un nouvel essai indépendant reste nécessaire.
+
+| Lancement | Paires | Rejets | Brier historique | Appris fixe | Adaptatif | AUC historique → adaptative |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.9.7 | 1 469 | 516 | 0,17060 | 0,14850 | 0,14861 | 0,8150 → 0,8417 |
+| RC5 | 1 433 | 87 | 0,05266 | 0,06320 | 0,05058 | 0,8188 → 0,7951 |
+
+Une baisse du score de Brier traduit une meilleure estimation des probabilités. La capacité à classer les risques, mesurée par l’AUC, recule sur la RC5. L’historique récent conserve donc un rôle dans la décision. Les journaux, chemins locaux et paramètres de connexion ne sont jamais publiés.
+
+## Historique de la RC5
+
 **12 décembre 2026 · AP-V1-09 · [Comparaison de la RC5 avec le service actif](ESSAIS_RC5.md#comparaison-avec-le-vps-réel) · [résultats et limites](ESSAIS_V1.md) · [service et protocole au commit 4ba2a41](https://github.com/goldaj/arpet/tree/4ba2a41943f4ea070defb991a860dd207c8f6234/server)**
 
 ## Utilisation
