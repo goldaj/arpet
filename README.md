@@ -1,12 +1,12 @@
 # AR Pet
 
-**12 décembre 2026 · Android 1.0.0-rc.5 (23) · `develop`**
+**13 décembre 2026 · Android 1.0.0-rc.6 (24) · `develop`**
 
-Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore une zone de 2 m autour du marcheur, revient et se repose. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés.
+Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore les environs, observe la pièce et choisit ses pauses. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés. Le jardin conserve ses activités entre deux rencontres.
 
 [Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Tickets V1](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
 
-**[Reprise du 13 décembre 2026 · Vingt priorités](docs/BACKLOG.md#vingt-priorités-du-13-décembre)** · [Liste d’origine et référence RC5](docs/BACKLOG.md#suite-de-la-rc5).
+**[Essais et limites de la RC6](docs/ESSAIS_RC6.md)** · [Mise à jour privée vérifiée](docs/ESSAIS_RC6.md#livraison-du-13-décembre-2026) · [Quatre prises sur téléphone](docs/DIAGNOSTIC.md#quatre-prises-courtes-pour-le-redmi) · [Vingt priorités](docs/BACKLOG.md#vingt-priorités-du-13-décembre) · [Liste d’origine et référence RC5](docs/BACKLOG.md#suite-de-la-rc5).
 
 ## Essayer sur le téléphone actuel
 
@@ -16,6 +16,13 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 4. **Ouvrir AR Lite.** Autoriser la caméra. En Fixe, viser une surface texturée, toucher un repère au sol, s’approcher, fléchir puis tourner autour. Le point d’appui est estimé. Le message **Sol reconnu** indique que deux comparaisons du sol se confirment. Un sol uniforme, une occultation, le flou ou un changement de pièce peuvent faire dériver la pose.
 5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
 6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
+
+## Découvrir la RC6
+
+- **Libre → Rayon** règle la promenade de 1,50 à 6 m par pas de 25 cm. Le réglage initial est 2 m. Si le rayon diminue, Moka rentre dès qu’il trouve un passage. La carte montre cette limite en pointillés. Il peut aussi rester près d’une assise ou aller sous une table quand la hauteur et le sol sont confirmés.
+- **Réglages → Objets, relief et occultations** active le calcul sur l’appareil. Le modèle détecte des catégories courantes. Les déplacements de la caméra aident à estimer les distances. Les contours et les masques restent imparfaits en mouvement rapide. Désactiver cette option permet de comparer la fluidité sur le même trajet.
+- **Réglages → Mémoriser ce lieu** lance douze secondes d’observation. Déplacer doucement le téléphone devant des détails fixes. **Gérer mes lieux** permet de voir les visites, de compléter ou d’oublier un lieu. Aucun repère de pièce n’est partagé avec le VPS. Une nouvelle scène conserve son propre repère de sol.
+- **Sur l’accueil**, toucher l’activité sous Moka pour ouvrir le carnet et ajouter le widget du jardin si le lanceur le permet. Le temps écoulé fait avancer le jardin, sans caméra ni suivi en arrière-plan.
 
 | Mode dans le même APK | Usage |
 | --- | --- |
@@ -29,7 +36,7 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 
 ## Construire et vérifier
 
-JDK 17, Gradle 8.11.1, SDK Android 35, build-tools 35.0.0, Python 3.10+ et Bash. Depuis la racine du dépôt, avec `ANDROID_HOME` configuré, exécuter les contrôles suivants.
+JDK 17, Gradle 8.11.1, SDK Android 35, build-tools 35.0.0, Python 3.10+ et Bash. La première compilation Android télécharge aussi le [modèle de segmentation](docs/ESSAIS_RC6.md#objets-et-occultations) et en vérifie l’empreinte. Une fois les dépendances en cache, la construction fonctionne avec `--offline`. Depuis la racine du dépôt, avec `ANDROID_HOME` configuré, exécuter les contrôles suivants.
 
 ~~~sh
 bash tools/check-core.sh --audit

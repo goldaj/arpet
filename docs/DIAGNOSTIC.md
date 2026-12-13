@@ -1,5 +1,40 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.6 du 13 décembre 2026
+
+[Vingt priorités](BACKLOG.md#vingt-priorités-du-13-décembre) · [Protocole, preuves et limites](ESSAIS_RC6.md) · [Recalage privé](RECALAGE_DISTANT.md)
+
+Rechercher le préfixe `ARPet-v1.0.0-rc.6-c24-`. Les commandes de capture et d’export de la RC5 restent valables. L’analyse se fait avec `python -B tools/read-session.py chemin/prise.jsonl.gz`. Pour corréler deux événements, utiliser le temps d’exposition `captureNs` quand il est disponible. Un résultat livré tardivement peut décrire une photo plus ancienne que celle affichée.
+
+| Événement | Ce qu’il faut comparer |
+| --- | --- |
+| `lite.read`, `lite.supported` | Origine de la luminance, présence de couleur, seconde lecture du même instant, bruit inertiel et repos. Contrôler aussi les événements `lite.readError`. |
+| `lite.analysis` | `riskModel` et `riskNext` décrivent un risque de rejet à la prochaine mesure. La pose estimée, son acceptation et le retour à une référence ont leurs propres valeurs. |
+| `lite.spatial` | `measured` distingue la pose visuelle de l’aperçu. `supportedView` indique une continuité de la vue au repos. Vérifier la base spatiale, points calculés puis contrôlés, stockés ou retirés, sol, obstacles, plateaux, objets et masques. `mesh` compte les pixels de relief géométrique avant l’ajout des objets. `revalidated` indique combien de pixels d’origine ont été retrouvés dans la vue en cours. `stereoStride` vaut 1, 2, 4 ou 8 pour une grille complète ou réduite à la moitié, au quart ou au huitième des groupes de points. Zéro indique une vue sans recherche stéréo. `sourceAgeNs` donne l’âge maximal des profondeurs originales réutilisées. Mesurer le retard, le temps processeur, l’intervalle entre calculs et les demandes écartées. |
+| `lite.spatial`, façades | `verticals` compte les contours verticaux estimés sur les vues où la recherche est possible. `verticalData` regroupe quatre valeurs par verticale reconstruite, en mètres, dans l’ordre X, Z, hauteur basse, hauteur haute. `panels` et `panelPixels` comptent les intervalles utilisés et les pixels de profondeur ajoutés avant projection. Ils ne mesurent pas la fraction visible du personnage. |
+| `lite.recheck` | À l’arrêt, le contrôle du relief dispose de son propre fil de calcul. Comparer les temps `elapsedNs`, `cpuNs`, `latencyNs`, le nombre de pixels retrouvés `revalidated` et l’âge du plus ancien appui `sourceAgeNs`. Un résultat nul provoque l’abandon. Cette opération ne crée aucun point ni date de mesure supplémentaire. |
+| `lite.occlusion` | `sourceNs` et éventuellement `secondSourceNs` situent les couches par rapport à la caméra. `pixels` compte des pixels candidats du petit masque de profondeur. Le test de profondeur sur chaque fragment du pelage détermine la partie réellement occultée. `moving` et `rejected` permettent de repérer une silhouette décalée ou périmée. |
+| `lite.spatial`, `lite.placeError` | `placeCount`, `views`, `agreement`, `second`, `repeat`, `known`, `learning` et `placeTimeout` aident à suivre l’apprentissage et à distinguer deux lieux proches. Les noms et les descripteurs de lieu restent hors du journal. |
+| `lite.world` | En Libre, comparer `roamM`, `focus`, `observer`, `encounterPause`, `speedMps`, `discoveries`, `diversions`, `refuge` et `refugeVisits`. En Fixe, comparer les variations d’ancre, de cap et de caméra avec la taille projetée. |
+| `pet.draw` | Position et cap, hauteur, rayons et base, pause, respiration, cible du regard, poids de l’observateur, paupières, lumière, exposition, contraste et coûts de soumission. Le temps de soumission ne mesure pas à lui seul la durée GPU. |
+
+Dans **Tout**, les constructions `surface.point`, `surface.upright`, `surface.block` et `surface.occlusion` complètent la carte. Elles sont échantillonnées pour limiter le coût. Les erreurs `lite.segmentError` et `lite.spatialError` signalent une dégradation locale. Une image sans objet reconnu, un manque de parallaxe, un échec du modèle et une perte du suivi caméra sont quatre cas distincts.
+
+Le journal peut révéler des catégories, des trajectoires et une géométrie intérieure. Garder les prises, archives, résultats nominatifs et signatures privées hors du dépôt. Le VPS de pose ne reçoit ni les images ni la mémoire des lieux.
+
+### Quatre prises courtes pour le Redmi
+
+1. **Point fixe.** Régler la hauteur de l’objectif debout. Placer Moka sur un croisement de joints, laisser le téléphone immobile puis avancer, fléchir, se relever, reculer et contourner le point. Garder la hauteur initiale. Un repère fixe visible dans la vidéo permet de comparer l’appui réel et le diamètre à l’aller et au retour.
+2. **Profondeur.** Montrer une chaise ou une table avec son sol. Faire un déplacement latéral doux puis s’arrêter. Chercher le bord qui passe devant Moka, l’espace libre entre deux pieds et les zones à travers lesquelles il reste visible. Comparer un passage devant et derrière si une personne consentante est disponible. Les tracés **Tout** permettent de séparer silhouette, verticale et profondeur.
+3. **Autonomie.** Mémoriser le lieu, fermer la scène et la rouvrir dans la pièce. Passer en Libre, observer un départ spontané puis réduire **Rayon**. Comparer le comportement près d’une table accessible et d’un meuble bas. Changer de pièce pour contrôler les confusions éventuelles. Le lieu peut être supprimé dans **Gérer mes lieux**.
+4. **Charge et liaison.** Refaire la première prise en ne changeant qu’un réglage par comparaison. **Objets, relief et occultations** permet d’isoler le coût de la perception. **Aide du VPS** permet d’isoler le recalage. Conserver un essai sans vidéo pour distinguer la charge de l’enregistrement. Chaque vidéo exportée comporte le préfixe du journal jusqu’à sa finalisation.
+
+Le lecteur indique les secondes de simulation par intention en Libre à partir de `focus` et `dt`. Une durée de moteur est plafonnée à 100 ms par image. Une intention envers l’utilisateur et une orientation mesurée du corps sont distinctes.
+
+Pour chaque nouvelle segmentation datée, `latencyNs - elapsedNs` donne l’âge de la vue avant traitement. `inferenceNs` inclut la préparation de l’entrée, la première ouverture éventuelle du modèle et la lecture du résultat. `elapsedNs - inferenceNs` décrit le reste du calcul. Les reprises du même masque ne gonflent pas le nombre de segmentations. Le lecteur compte aussi les analyses avec au moins une personne, indépendamment du nombre de personnes dans l’image.
+
+Les comparaisons à 510 et 850 ms portent ici sur l’âge en fin de calcul. Le [rendu](../app/src/lite/java/fr/arpet/app/lite/DepthMatte.java) compare l’exposition cible à l’exposition source. Les rejets observés, le nombre de pixels candidats et l’alignement dans la vidéo apportent des informations complémentaires. Sur une ancienne session sans ces champs, ces taux restent absents.
+
 <a id="campagne-100-rc3-du-12-décembre-2026"></a>
 
 <a id="campagne-100-rc4-du-12-décembre-2026"></a>

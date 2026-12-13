@@ -6,18 +6,20 @@
 
 Les dix-huit tickets sélectionnés dans les [cinquante propositions](#suite-de-la-rc5) et les deux ajouts ci-dessous ont **la même priorité**. Les rubriques historiques P0 à P4 indiquent uniquement le classement d’origine. Les prérequis techniques déterminent l’ordre des essais.
 
+Les vingt points sont intégrés à la [RC6 livrée le 13 décembre 2026](ESSAIS_RC6.md#livraison-du-13-décembre-2026). La colonne État distingue les [contrôles réalisés](ESSAIS_RC6.md#vérification-de-la-candidate-signée) de la [validation physique sur le téléphone](DIAGNOSTIC.md#quatre-prises-courtes-pour-le-redmi), qui reste à faire. La demande distincte de nettoyage du VPS a été exécutée le même jour. Aucun accès privé ne figure ici.
+
 | Groupe | AP-SUITE | Dépendances et contrôle de reprise | État |
 | --- | --- | --- | --- |
-| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | En cours |
-| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | En cours |
-| Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | En cours |
-| Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | En cours |
-| Vie hors caméra | 49 | Retrouver l’activité et la progression du compagnon entre deux visites sans suivi caméra en arrière-plan. | En cours |
+| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | RC6 · à essayer |
+| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | RC6 · à essayer |
+| Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | RC6 · à essayer |
+| Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | RC6 · à essayer |
+| Vie hors caméra | 49 | Retrouver l’activité et la progression du compagnon entre deux visites sans suivi caméra en arrière-plan. | RC6 · à essayer |
 
 | ID ajouté | Objectif | État | Dépendances | Vérification |
 | --- | --- | --- | --- | --- |
-| AP-SUITE-51 | Bouton de réglage du rayon en Libre | En cours | 20, AP-V1-07 | Changer le rayon, vérifier la mémorisation et le retour progressif sans téléportation ni disparition. |
-| AP-SUITE-52 | Dissocier orientation, regard et présence de l’utilisateur | En cours | 16, 20, 23 | Vérifier les initiatives quand on regarde Moka, le rappel, l’observation rapprochée et le verrou Fixe. |
+| AP-SUITE-51 | Bouton de réglage du rayon en Libre | RC6 · à essayer | 20, AP-V1-07 | Changer le rayon, vérifier la mémorisation et le retour progressif sans téléportation ni disparition. |
+| AP-SUITE-52 | Dissocier orientation, regard et présence de l’utilisateur | RC6 · à essayer | 16, 20, 23 | Vérifier les initiatives quand on regarde Moka, le rappel, l’observation rapprochée et le verrou Fixe. |
 
 ## Suite de la RC5
 
@@ -42,11 +44,11 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 ~~~
 
 - Sur 88 parcours synthétiques, le 95ᵉ percentile de l’erreur d’appui (p95) a diminué sur 55, stagné sur 25 et augmenté sur 8. Examiner les régressions du trajet 602 et de la variante bruitée du 183. Préserver le gain du tour 526. Comparer toute la trajectoire, y compris la taille apparente pendant la descente et la remontée.
-- Garder [Lite](AR_LITE.md) prioritaire et utilisable hors ligne. En Fixe, la caméra se déplace tandis que la position et le cap de Moka restent verrouillés sauf placement volontaire. En Libre, les 2 m limitent l’errance autonome. Moka reste visible au-delà si la caméra le cadre. Conserver son diamètre de référence de 48 cm.
+- Garder [Lite](AR_LITE.md) prioritaire et utilisable hors ligne. En Fixe, la caméra se déplace tandis que la position et le cap de Moka restent verrouillés sauf placement volontaire. En Libre, le rayon choisi, initialement de 2 m, limite l’errance autonome. Moka reste visible au-delà si la caméra le cadre. Conserver son diamètre de référence de 48 cm.
 - Le [recalage distant](RECALAGE_DISTANT.md) est déjà déployé et facultatif. Sur [sept trajets synthétiques avec le VPS réel](ESSAIS_RC5.md#comparaison-avec-le-vps-réel), aucun gain de p95. Mesurer l’effet des corrections réellement appliquées. Préserver les autres services. Aucun entraînement ni transfert supplémentaire de données n’est décidé ici.
 - Pour chaque ticket repris, actualiser son état et rattacher les preuves datées au commit testé. Séparer résultats de synthèse, essais Android émulés et observation physique. Conserver films, journaux personnels et accès privés hors du dépôt public.
 
-**Lecture des tableaux.** Les 50 tickets sont ouverts. « À améliorer » désigne un acquis de la RC5 à approfondir, « À vérifier » une preuve à obtenir et « À étudier » une piste dont la faisabilité ou le périmètre reste à décider. Les numéros courts renvoient à `AP-SUITE-XX`. Les appuis et les critères de vérification sont proposés pour la reprise. Les tickets des campagnes précédentes gardent leurs propres statuts.
+**Lecture des tableaux.** Parmi les 50 propositions de la RC5, 18 sont intégrées à la RC6 et 32 restent ouvertes. Les deux tickets ajoutés à la reprise figurent en tête. « RC6 · à essayer » indique une implémentation et des vérifications ciblées, avec recette sur téléphone encore ouverte. « À améliorer » désigne un acquis de la RC5 à approfondir, « À vérifier » une preuve à obtenir et « À étudier » une piste dont la faisabilité ou le périmètre reste à décider. Les numéros courts renvoient à `AP-SUITE-XX`. Les appuis et les critères de vérification sont proposés pour la reprise. Les tickets des campagnes précédentes gardent leurs propres statuts.
 
 ### P0 — Finaliser l’intégration au monde réel
 
@@ -56,12 +58,12 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | AP-SUITE-02 | Affiner le déplacement de la caméra sur les trois axes | À améliorer | AP-LITE-010, AP-V1-02 | Comparer séparément les écarts latéral, vertical et en profondeur sur un trajet connu. |
 | AP-SUITE-03 | Suivre l’approche et les changements de hauteur | À améliorer | 02, AP-LITE-012 | Contrôler l’appui et la taille apparente pendant l’approche, la flexion et la remontée. |
 | AP-SUITE-04 | Fiabiliser les tours à 360° autour de Moka | À améliorer | 02, AP-LITE-013 | Mesurer la dérive en cours de tour et au retour dans les deux sens. |
-| AP-SUITE-05 | Mémoriser et reconnaître le décor en session | À améliorer | AP-LITE-011 | Retrouver une zone sous un autre angle, même si seule une partie reste visible. |
+| AP-SUITE-05 | Mémoriser et reconnaître le décor en session | RC6 · à essayer | AP-LITE-011 | Retrouver une zone sous un autre angle, même si seule une partie reste visible. |
 | AP-SUITE-06 | Récupérer après une perte de repères | À améliorer | 05, AP-LITE-009 | Après flou ou masquage, retrouver l’appui sans saut ni nouveau placement. |
 | AP-SUITE-07 | Automatiser la calibration de hauteur et de distance | À étudier | AP-V1-03, AP-V1-10 | Comparer les estimations à des mesures réelles, avec et sans feuille A4 facultative. |
-| AP-SUITE-08 | Reconstruire la pièce en trois dimensions | À étudier | 02, 05, AP-LITE-014 | Vérifier qu’un même volume observé de plusieurs côtés reste au même endroit. |
-| AP-SUITE-09 | Occulter Moka derrière un meuble ou une personne | À étudier | 08, 10 | Masquer seulement la partie cachée, puis la révéler sans déplacer Moka. |
-| AP-SUITE-10 | Mieux détecter les surfaces et obstacles | À améliorer | AP-LITE-014, AP-LITE-015 | Distinguer sol, parois et mobilier, y compris lorsqu’un obstacle disparaît. |
+| AP-SUITE-08 | Reconstruire la pièce en trois dimensions | RC6 · à essayer | 02, 05, AP-LITE-014 | Vérifier qu’un même volume observé de plusieurs côtés reste au même endroit. |
+| AP-SUITE-09 | Occulter Moka derrière un meuble ou une personne | RC6 · à essayer | 08, 10 | Masquer seulement la partie cachée, puis la révéler sans déplacer Moka. |
+| AP-SUITE-10 | Mieux détecter les surfaces et obstacles | RC6 · à essayer | AP-LITE-014, AP-LITE-015 | Distinguer sol, parois et mobilier, y compris lorsqu’un obstacle disparaît. |
 
 ### P1 — Renforcer le réalisme visuel
 
@@ -69,10 +71,10 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | --- | --- | --- | --- | --- |
 | AP-SUITE-11 | Affiner le modèle 3D de Moka | À améliorer | AP-V1-04, AP-R17 | Examiner silhouette, volume et appui de près et sous plusieurs angles. |
 | AP-SUITE-12 | Améliorer l’aspect et la physique du pelage | À améliorer | 11, AP-R19 | Comparer relief et mouvement des mèches au repos et après une réception. |
-| AP-SUITE-13 | Renforcer les ombres de contact au sol | À améliorer | AP-R17, AP-R20 | Vérifier que l’ombre suit l’appui, se détache au saut et se resserre à la réception. |
-| AP-SUITE-14 | Adapter l’éclairage à la pièce | À améliorer | AP-R20 | Comparer ombre, pelage et reflets lorsque l’éclairage change. |
+| AP-SUITE-13 | Renforcer les ombres de contact au sol | RC6 · à essayer | AP-R17, AP-R20 | Vérifier que l’ombre suit l’appui, se détache au saut et se resserre à la réception. |
+| AP-SUITE-14 | Adapter l’éclairage à la pièce | RC6 · à essayer | AP-R20 | Comparer ombre, pelage et reflets lorsque l’éclairage change. |
 | AP-SUITE-15 | Fluidifier les animations et leurs transitions | À améliorer | AP-R21 | Enchaîner repos, marche, jeu et arrêt sans rupture de pose. |
-| AP-SUITE-16 | Nuancer respiration et micro-expressions | À améliorer | 15, AP-R21 | Observer un repos prolongé sans cycle trop perceptible ni déplacement de l’appui. |
+| AP-SUITE-16 | Nuancer respiration et micro-expressions | RC6 · à essayer | 15, AP-R21 | Observer un repos prolongé sans cycle trop perceptible ni déplacement de l’appui. |
 | AP-SUITE-17 | Rendre le regard et le suivi de l’utilisateur plus naturels | À améliorer | AP-V1-04, AP-R18 | Suivre une approche et un passage latéral sans modifier le cap en Fixe. |
 | AP-SUITE-18 | Affiner la physique des déplacements, sauts et réceptions | À améliorer | 15, AP-V1-01 | Vérifier accélération, trajectoire et amortissement au retour au sol. |
 | AP-SUITE-19 | Accorder le rendu à l’image de la caméra | À améliorer | 11, 14 | Comparer netteté, contraste et bruit du pelage au décor en lumière forte et faible. |
@@ -81,10 +83,10 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 
 | ID | Objectif | État | Appuis et dépendances | Vérification proposée |
 | --- | --- | --- | --- | --- |
-| AP-SUITE-20 | Améliorer les déplacements autonomes en Libre | À améliorer | AP-V1-01, AP-LITE-016 | Distinguer une approche de l’objectif d’un déplacement du marcheur. |
-| AP-SUITE-21 | Exploiter la topographie mémorisée | À améliorer | 10, AP-LITE-015 | Contourner un obstacle déjà vu et permettre le passage après confirmation de son retrait. |
-| AP-SUITE-22 | Anticiper les collisions | À améliorer | 20, 21 | Ralentir, contourner ou attendre sans traversée ni téléportation. |
-| AP-SUITE-23 | Développer la curiosité pour l’environnement | À étudier | 21, 22 | Observer une exploration variée qui respecte les limites du mode Libre. |
+| AP-SUITE-20 | Améliorer les déplacements autonomes en Libre | RC6 · à essayer | AP-V1-01, AP-LITE-016 | Distinguer une approche de l’objectif d’un déplacement du marcheur. |
+| AP-SUITE-21 | Exploiter la topographie mémorisée | RC6 · à essayer | 10, AP-LITE-015 | Contourner un obstacle déjà vu et permettre le passage après confirmation de son retrait. |
+| AP-SUITE-22 | Anticiper les collisions | RC6 · à essayer | 20, 21 | Ralentir, contourner ou attendre sans traversée ni téléportation. |
+| AP-SUITE-23 | Développer la curiosité pour l’environnement | RC6 · à essayer | 21, 22 | Observer une exploration variée qui respecte les limites du mode Libre. |
 | AP-SUITE-24 | Enrichir les réactions aux mouvements de l’utilisateur | À améliorer | 20, AP-V1-05 | Distinguer passage, rapprochement et immobilité sans fuite systématique. |
 | AP-SUITE-25 | Faire évoluer les humeurs et la personnalité | À étudier | 28, AP-V1-06 | Comparer des historiques différents et observer des réactions cohérentes sans pénaliser l’absence. |
 | AP-SUITE-26 | Varier les interactions et les comportements spontanés | À améliorer | AP-V1-05 | Alterner initiatives et réponses aux gestes en laissant la priorité aux commandes. |
@@ -95,9 +97,9 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 
 | ID | Objectif | État | Appuis et dépendances | Vérification proposée |
 | --- | --- | --- | --- | --- |
-| AP-SUITE-29 | Améliorer le correcteur distant en temps réel | À améliorer | AP-V1-09 | Comparer l’appui avec et sans aide sur les mêmes trajets, en tenant compte du retard. |
-| AP-SUITE-30 | Déporter certains calculs lourds si le gain est démontré | À étudier | 29, 34 | Mesurer le gain net après transport et vérifier la continuité hors ligne. |
-| AP-SUITE-31 | Entraîner un modèle prédictif à partir des sessions | À étudier | 36, données autorisées | Définir les données utilisables et évaluer le modèle sur des sessions distinctes de l’entraînement. |
+| AP-SUITE-29 | Améliorer le correcteur distant en temps réel | RC6 · à essayer | AP-V1-09 | Comparer l’appui avec et sans aide sur les mêmes trajets, en tenant compte du retard. |
+| AP-SUITE-30 | Déporter certains calculs lourds si le gain est démontré | RC6 · à essayer | 29, 34 | Mesurer le gain net après transport et vérifier la continuité hors ligne. |
+| AP-SUITE-31 | Entraîner un modèle prédictif à partir des sessions | RC6 · à essayer | 36, données autorisées | Définir les données utilisables et évaluer le modèle sur des sessions distinctes de l’entraînement. |
 | AP-SUITE-32 | Évaluer une petite IA locale de perception spatiale | À étudier | AP-V1-02, 34 | Comparer précision, délai, mémoire et énergie au suivi actuel sur le Redmi. |
 | AP-SUITE-33 | Réduire la consommation de batterie | À améliorer | AP-R22 | Comparer la décharge à luminosité, durée et parcours identiques. |
 | AP-SUITE-34 | Limiter la chauffe et les ralentissements | À améliorer | AP-R22 | Suivre température, cadence et retard du suivi sur une session prolongée. |
@@ -112,7 +114,7 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | AP-SUITE-38 | Simplifier la première utilisation | À améliorer | 37, AP-V1-03 | Observer une première installation jusqu’au placement de Moka sans aide extérieure. |
 | AP-SUITE-39 | Finaliser le transfert automatique des vidéos et journaux | À vérifier | AP-APP-005, AP-V1-07 | Après accord, vérifier la présence des deux fichiers sur Drive après plusieurs prises et une coupure. |
 | AP-SUITE-40 | Mieux conserver le vécu de Moka entre les sessions | À améliorer | AP-V1-06 | Retrouver profil, préférences et progression après fermeture et mise à jour. |
-| AP-SUITE-41 | Mémoriser les pièces et endroits familiers entre les sessions | À étudier | 05, 08 | Distinguer deux pièces semblables après relance et définir la conservation et l’effacement des repères. |
+| AP-SUITE-41 | Mémoriser les pièces et endroits familiers entre les sessions | RC6 · à essayer | 05, 08 | Distinguer deux pièces semblables après relance et définir la conservation et l’effacement des repères. |
 | AP-SUITE-42 | Enrichir la personnalisation du compagnon | À étudier | 40 | Vérifier que les choix proposés sont réversibles et retrouvés au prochain lancement. |
 | AP-SUITE-43 | Développer les activités et les jeux | À améliorer | 26, AP-V1-05 | Tester lancement, interruption et retour au calme en respectant le mode choisi. |
 | AP-SUITE-44 | Tester les longues sessions, interruptions et reprises | À vérifier | AP-R16, 34, 35 | Vérifier caméra, ancrage, enregistrement et profil après interruption et retour. |
@@ -123,9 +125,9 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | ID | Objectif | État | Appuis et dépendances | Vérification proposée |
 | --- | --- | --- | --- | --- |
 | AP-SUITE-46 | Exploiter ARCore et Depth sur un téléphone compatible | À étudier | AP-R15, appareil réel | Comparer placement, profondeur et occultations à Lite sur les mêmes scènes. |
-| AP-SUITE-47 | Reconnaître les objets du quotidien | À étudier | 08, 10 | Évaluer les catégories reconnues et les confusions sous différents angles. |
-| AP-SUITE-48 | Permettre à Moka d’utiliser le mobilier réel | À étudier | 22, 47 | Vérifier qu’un support utilisable est distingué d’un obstacle ou d’une zone incertaine. |
-| AP-SUITE-49 | Faire évoluer Moka en dehors des sessions caméra | À étudier | 40, cadrage hors caméra | Définir ce qui évolue entre deux visites et vérifier l’effet au retour. |
+| AP-SUITE-47 | Reconnaître les objets du quotidien | RC6 · à essayer | 08, 10 | Évaluer les catégories reconnues et les confusions sous différents angles. |
+| AP-SUITE-48 | Permettre à Moka d’utiliser le mobilier réel | RC6 · à essayer | 22, 47 | Vérifier qu’un support utilisable est distingué d’un obstacle ou d’une zone incertaine. |
+| AP-SUITE-49 | Faire évoluer Moka en dehors des sessions caméra | RC6 · à essayer | 40, cadrage hors caméra | Définir ce qui évolue entre deux visites et vérifier l’effet au retour. |
 | AP-SUITE-50 | Explorer les interactions entre plusieurs compagnons et utilisateurs | À étudier | [Vision](CONCEPTION.md) | Décrire un scénario partagé et vérifier la cohérence des positions et des interactions pour chacun. |
 
 ## Première version Android

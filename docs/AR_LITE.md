@@ -1,6 +1,18 @@
 # AR Lite · Compagnon sur téléphone sans ARCore
 
-## Version actuelle · 12 décembre 2026
+## Version actuelle · 13 décembre 2026
+
+[APK unifié 1.0.0-rc.6](UNIFIED.md) · [Mesures et protocole](ESSAIS_RC6.md) · [Lire les traces](DIAGNOSTIC.md#campagne-100-rc6-du-13-décembre-2026)
+
+Le parcours de la RC5 ci-dessous reste valable. Une **pièce** et un **repère de sol** ont des durées de vie différentes. La pièce familière peut être reconnue après relance, grâce à des signatures visuelles privées. La carte métrique naît dans la scène courante. Une reconnaissance de lieu ne change jamais le cap ou la position de Moka. En Fixe, les nouvelles occultations peuvent en cacher une partie derrière un meuble ou une personne.
+
+1. En **Réglages**, activer **Objets, relief et occultations** et **Vision**. Montrer le meuble avec le sol, puis déplacer doucement le téléphone de côté. Une simple rotation ne donne pas de distance par stéréoscopie. Un contour seul ne constitue pas un mur.
+2. **Tracés → Tout** permet de comparer contours, carte, rayons et masques. Les points vert d’eau indiquent les appuis estimés et les traits roses les obstacles. Les lignes orange sont les verticales situées en 3D. Deux montants seuls ne prouvent pas la présence d’une façade entre eux. Les plateaux deviennent verts lorsque le passage dessous est admissible. Les pointillés jaunes suivent les limites d’occultation.
+3. Pour un lieu familier, toucher **Mémoriser ce lieu**, choisir un nom et observer plusieurs détails pendant les douze secondes d’apprentissage. Reprendre par **Gérer mes lieux** pour compléter les angles ou oublier une inscription. L’état connu influe sur les choix d’exploration, sans restaurer une ancienne pose de caméra.
+4. En **Libre**, toucher **Rayon**. Le rayon mémorisé va de 1,50 à 6 m, par pas de 25 cm. La valeur initiale est 2 m. Si le nouveau rayon est plus petit, Moka rentre à pied quand un passage est disponible. L’éloignement seul ne le masque jamais. Le retour en **Fixe** fige la position atteinte.
+5. Si le téléphone ralentit, rejouer le même trajet en désactivant **Objets, relief et occultations**. Les capteurs et le suivi visuel du sol restent disponibles. Comparer les journaux des deux prises avant d’attribuer un ralentissement à la caméra, au rendu ou au modèle.
+
+## Parcours de la RC5 · 12 décembre 2026
 
 [APK unifié 1.0.0-rc.5](UNIFIED.md) · [Flexion et virages](ESSAIS_RC5.md) · [Mobilier et feuille A4](ESSAIS_RC4.md) · [Balayage et premier appui](ESSAIS_RC3.md) · [Essais V1](ESSAIS_V1.md) · [Mesures, vidéo et limites](DIAGNOSTIC.md) · [Reprise 0.8](REPRISE.md) · [Tickets V1](BACKLOG.md#première-version-android)
 
