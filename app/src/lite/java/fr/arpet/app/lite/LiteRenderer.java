@@ -33,6 +33,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                            long capture,long stamp,int stream,double smear){}
     private Waiting latest,previous;
     private final SceneLighting lighting=new SceneLighting();
+    final SpatialDisplay spatial;
     private final CoatBudget budget=new CoatBudget();
     void autoCoat(boolean value){budget.automatic(value);}
     private final Consumer<SurfaceTexture> surfaceReady;
@@ -97,7 +98,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         return Math.toDegrees(Math.atan2(Math.sin(yaw()-fixedYaw),Math.cos(yaw()-fixedYaw)));
     }
 
-    LiteRenderer(LitePoseSource poseSource,ExposureHistory exposures,CameraLuma luma,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
+    LiteRenderer(android.content.Context context,LitePoseSource poseSource,ExposureHistory exposures,CameraLuma luma,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
+        spatial=new SpatialDisplay(context,tracking);
         if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion,tracking.rest);
         this.luma=luma;this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
     }
@@ -114,6 +116,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void active(boolean value){
         active=value;
         assist.active(value);
+        spatial.perception.active(value);
         if(!value)luma.disable();
         if(value){tracking.direct.start();tracking.worker.start();tracking.scene.start();}
         else{displayed=null;tracking.direct.stop();tracking.worker.stop();tracking.scene.stop();}
@@ -431,6 +434,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
                 groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,cpu.chroma());
             tracking.direct.offer(snap,stamp);
+            spatial.recent=snap;
         }
         if(!tracking.worker.canCapture()||stamp<=lastCameraTimestamp||
             cpu==null&&(now<nextReaderAttempt||readFailures>=3)||now-lastVisualTime<tracking.stats.interval())return;
@@ -465,6 +469,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
                 groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,reader.chroma());
             if(cpu==null)tracking.direct.offer(snap,stamp);
+            spatial.fallback(snap,camera);
             tracking.offer(snap,camera);
         }catch(RuntimeException e){
             if(reader!=null){reader.release();reader=null;}
@@ -567,6 +572,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 displayed=null;lastFrame=0;
                 tracking.stats.tracking(now,visualEnabled,false);
                 var held=world.snapshot();
+                creature.clearDepth();
                 if(!seekingPaper&&lastOwner!=null&&held.position()!=null&&held.visible())
                     drawCompanion(held,PetPose.from(held),lastOwner);
                 if(lastOwner!=null)drawGuides(held,lastOwner,
@@ -584,6 +590,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             suspended=false;
             var scene=tracking.pollScene(now);
+            spatial.scene(scene,now,visualEnabled);
             if(scene!=null&&guides!=null)guides.scene(scene,stream);
             var edges=tracking.scene.preview();
             if(edges!=null&&guides!=null)guides.preview(edges,stream);
@@ -700,6 +707,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "roamM",world.radius(),"focus",world.attention().focus(),"observer",world.attention().observer(),
                 "encounterPause",world.encounter.pausing(),"speedMps",world.speed(),
                 "discoveries",world.discoveries(),"diversions",world.diversions(),
+                "refuge",world.refuge()==null?null:world.refuge().kind(),"refugeVisits",world.visits(),
                 "nominalDepthM",depth,"nominalDiameterPx",depth>.04?width*projection[0]*radius/depth:null,
                 "lensToCentreM",point==null?null:Math.hypot(point.distance(lens),camera.height()-radius),
                 "anchorDeltaM",fixedAnchor==null||s.position()==null?null:fixedAnchor.distance(s.position()),
@@ -724,6 +732,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             PetPose body=world.together.react(PetPose.from(s));
             if(s.visible()&&!seekingPaper){
+                spatial.occlusion(creature,time,camera,crop,view,width,height,aligned&&visualEnabled&&opticsReady);
                 drawCompanion(s,body,lens);
                 nextSpot=PetTouch.project(time,stream,width,height,view,projection,s.position(),
                     creature.lastCentreY(),body,world.together);
@@ -758,7 +767,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
         if(guides==null)return;
         long start=SystemClock.elapsedRealtimeNanos();
-        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision);plan=guides.plan;}
+        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision,spatial);plan=guides.plan;}
         catch(RuntimeException failure){
             SessionLog.event("lite.guides.error","error",failure.getClass().getSimpleName());guides=null;
         }finally{guidesNs=SystemClock.elapsedRealtimeNanos()-start;}
@@ -844,8 +853,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private String guideReport(){
         if(!showGuides||guides==null)return "";
         String text=guideMode.edges&&visualEnabled?"\n"+guides.report():"";
-        if(guideMode.map)text+="\nCarte · "+tracking.room.confirmed()+" en mémoire · "+
-            (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier";
+        if(guideMode.map)text+="\nCarte · "+tracking.room.confirmed()+" repères · "+
+            (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier"+spatial.report();
         return text;
     }
 

@@ -30,7 +30,9 @@ final class TrackingStats {
         last=received;
         if(capture>0)age.add(received-capture);
     }
-    void render(long duration){draw.add(duration);}
+    private double renderCost;
+    void render(long duration){draw.add(duration);renderCost+=.06*(duration-renderCost);}
+    boolean strained(){return renderCost>26_000_000L||readCost>8_500_000L;}
     void read(long duration){read.add(duration);readCost=.75*readCost+.25*duration;}
     void tracking(long now,boolean enabled,boolean fresh){
         if(!enabled||fresh){missingSince=-1;return;}

@@ -35,6 +35,7 @@ enum TraceMode {
             text.append("<font color='#72EADC'>▲ toi</font> · <font color='#FFCF5A'>● compagnon</font> · "+
                 "<font color='#FF84C7'>● obstacle · ○ à vérifier</font> · 1 m par cercle · toucher pour changer de côté");
         }
+        if(map)text.append(" · <font color='#F9F081'>occultation</font> · <font color='#DBACFF'>plateau</font> · <font color='#61F3AC'>abri</font>");
         return text.toString();
     }
 

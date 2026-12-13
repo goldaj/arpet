@@ -1,0 +1,127 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.os.SystemClock;
+import fr.arpet.app.SessionLog;
+import fr.arpet.app.render.Guides;
+import fr.arpet.app.render.PetRenderer;
+import fr.arpet.app.render.VisualFrameReader;
+import java.util.Collections;
+
+/** GL side of scene perception. Never writes to a camera pose or a pet transform. */
+final class SpatialDisplay {
+    private static final long MS=1_000_000L;
+    private static final int W=VisualFrameReader.WIDTH,H=VisualFrameReader.HEIGHT;
+    private final TrackingLoop tracking;
+    final ScenePerception perception;
+    private final DepthMatte depth=new DepthMatte(W,H);
+    private ScenePerception.Result last;
+    private DepthMatte.Frame painted;
+    private DepthMatte.Layer layer;
+    private int epoch;
+    private long paintedAt,recorded;
+    GroundFlow.Frame recent;
+    SpatialDisplay(Context app,TrackingLoop tracking){
+        this.tracking=tracking;perception=new ScenePerception(app);epoch=tracking.room.epoch;
+    }
+    void reset(){
+        perception.reset();recent=null;painted=null;last=null;layer=null;
+        epoch=tracking.room.epoch;paintedAt=0;tracking.room.terrain.clear();
+    }
+    void scene(SceneWorker.Result result,long now,boolean vision){
+        if(epoch!=tracking.room.epoch)reset();
+        if(!vision)return;
+        if(result!=null&&result.measured()&&!result.reset()&&result.pose()!=null){
+            perception.offer(result.frame(),result.pose(),result.lines(),true,tracking.stats.strained());
+        }
+        var update=perception.current();
+        if(update==last)return;
+        last=update;
+        var terrain=tracking.room.terrain;
+        if(update==null||now-update.stamp()>1800*MS){terrain.clear();return;}
+        if(now-update.model().time()<1800*MS)terrain.update(update.model());
+        var semantic=update.segmentation();
+        if(semantic!=null&&now-semantic.view().camera().time()<650*MS)
+            terrain.objects(semantic.view().camera().time(),semantic.objects());
+        terrain.familiar(update.place()!=null&&update.place().known()?1:0);
+    }
+    void fallback(GroundFlow.Frame f,LivePoseFusion.Pose p){
+        recent=f;
+        perception.offer(f,new AnchoredPose.Pose(p.horizontal(),p.height()),Collections.emptyList(),false,tracking.stats.strained());
+    }
+
+    void occlusion(PetRenderer renderer,long time,LivePoseFusion.Pose lens,LiteGeometry.Crop crop,
+                   float[] view,int width,int height,boolean ready){
+        var seg=last==null?null:last.segmentation();
+        var mesh=last==null?null:last.geometry();
+        if(seg!=null&&time-seg.view().camera().time()<=850*MS&&seg.matte().covered()>0)mesh=seg.matte();
+        if(!ready||mesh==null||epoch!=tracking.room.epoch||recent==null||
+                !crop.equals(mesh.view().image().crop())||time<=0||Math.abs(recent.time()-time)>180*MS){
+            painted=null;layer=null;renderer.clearDepth();return;
+        }
+        if(mesh==layer&&time>=paintedAt&&time-paintedAt<28*MS)return;
+        long start=SystemClock.elapsedRealtimeNanos();
+        var frame=new GroundFlow.Frame(W,H,recent.grey(),view,crop,lens.height(),time,lens.horizontal());
+        var target=SceneTriangulation.Camera.from(frame,new AnchoredPose.Pose(lens.horizontal(),lens.height()));
+        painted=depth.project(mesh,target,recent);
+        layer=mesh;paintedAt=time;
+        if(painted==null)renderer.clearDepth();
+        else renderer.depth(painted.texture(),W,H,width,height);
+        if(SessionLog.enabled())SessionLog.event("lite.occlusion","captureNs",time,"sourceNs",mesh.view().camera().time(),
+            "meshSamples",mesh.geometry(),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
+            "moving",painted==null?0:painted.shifted(),"rejected",painted==null?mesh.mobiles():painted.stale(),
+            "projectNs",SystemClock.elapsedRealtimeNanos()-start);
+    }
+    String report(){
+        if(last==null)return "";
+        StringBuilder text=new StringBuilder("\nRelief · ").append(last.model().cloud().size()).append(" pts · ")
+            .append(last.model().shelves().size()).append(" plateaux");
+        if(last.place()!=null&&last.place().known())text.append(" · lieu familier");
+        if(last.segmentation()!=null){
+            int shown=0;
+            for(var obj:last.segmentation().objects()){
+                if(shown>=3)break;
+                text.append(shown++==0?"\n":" · ").append(SceneObjects.name(obj.shape().label()));
+                if(obj.usable())text.append(" ").append(Math.round(obj.depth()*100)).append(" cm");
+                else text.append(" ?");
+            }
+        }
+        return text.toString();
+    }
+
+    void guides(Guides g,float[] vp,long now,boolean visible){
+        if(!visible&&now-recorded<150*MS)return;
+        recorded=now;
+        var map=tracking.room.terrain.model();
+        int cap=Math.max(1,(map.cloud().size()+149)/150);
+        for(int i=0;i<map.cloud().size();i+=cap){
+            var cell=map.cloud().get(i);
+            var p=cell.point();
+            float x=(float)p.x(),y=(float)p.y(),z=(float)p.z();
+            g.world("surface.point",cell.floor()?0xAD7AFDD7:0xEAFFB376,vp,x-.012f,y,z,x+.012f,y,z);
+        }
+        for(var p:map.shelves()){
+            int tint=map.shelter(p)?0xFF61F3AC:0xFFDBACFF;
+            float x=(float)p.centre().x(),y=(float)p.height(),z=(float)p.centre().z();
+            float a=(float)(p.axis().x()*p.span()*.5),b=(float)(p.axis().z()*p.span()*.5);
+            float c=(float)(-p.axis().z()*p.depth()*.5),d=(float)(p.axis().x()*p.depth()*.5);
+            for(int i=-1;i<=1;i+=2){
+                g.world("surface.rim",tint,vp,x-a+i*c,y,z-b+i*d,x+a+i*c,y,z+b+i*d);
+                g.world("surface.rim",tint,vp,x-c+i*a,y,z-d+i*b,x+c+i*a,y,z+d+i*b);
+            }
+        }
+        for(var b:map.blocks()){
+            float x=(float)b.at().x(),z=(float)b.at().z();
+            g.world("surface.block",0xDEFFA2CE,vp,x,(float)b.bottom(),z,x,(float)b.top(),z);
+        }
+        if(painted==null||now-paintedAt>300*MS)return;
+        var buffer=painted.texture();
+        int n=0;
+        for(int y=1;y<H-1&&n<360;y+=2)for(int x=1;x<W-1&&n<360;x++){
+            int i=2*(y*W+x)+1;
+            if(buffer.get(i)==0||buffer.get(i-2)!=0&&buffer.get(i+2)!=0&&
+                    buffer.get(i-2*W)!=0&&buffer.get(i+2*W)!=0)continue;
+            g.point("surface.occlusion",0xFFF9F081,(x+.5f)/W,1-(y+.5f)/H);n++;
+        }
+    }
+}

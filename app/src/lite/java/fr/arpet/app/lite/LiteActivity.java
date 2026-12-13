@@ -127,7 +127,7 @@ public final class LiteActivity extends Activity {
         });
         surface.setEGLContextClientVersion(2);surface.setEGLConfigChooser(8,8,8,8,16,0);
         surface.setPreserveEGLContextOnPause(true);
-        renderer=new LiteRenderer(poseSource,camera.exposures,camera.luma,t->runOnUiThread(()->textureReady(t)),
+        renderer=new LiteRenderer(this,poseSource,camera.exposures,camera.luma,t->runOnUiThread(()->textureReady(t)),
             text->runOnUiThread(()->{if(foreground&&!destroyed)show(text);}));
         prefs=new SceneSettings(this);
         poseSource.stride(prefs.stride());
@@ -400,6 +400,7 @@ public final class LiteActivity extends Activity {
     }
     @Override protected void onDestroy(){
         destroyed=true;ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);camera.stop();poseSource.stop();
+        if(renderer!=null)renderer.spatial.perception.close();
         if(texture!=null){texture.release();texture=null;}
         super.onDestroy();
     }

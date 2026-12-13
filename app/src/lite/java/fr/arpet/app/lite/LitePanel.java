@@ -1,5 +1,8 @@
 package fr.arpet.app.lite;
 import android.content.Context;
+import android.app.AlertDialog;
+import android.widget.EditText;
+import android.text.InputFilter;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -106,6 +109,26 @@ final class LitePanel implements LiteInteraction.Listener {
         });
         panel.addView(Ui.label(context,"Désactive ce réglage pour garder le pelage léger.",12,0xFFD8E8DE));
         SceneSettings.toggle(panel,"Suivi visuel",true,false,enabled->gl.accept(()->renderer.enableVisual(enabled)));
+        SceneSettings.toggle(panel,"Objets, relief et occultations",quality.getBoolean("localObjects",true),false,value->{
+            quality.edit().putBoolean("localObjects",value).apply();
+            gl.accept(()->{renderer.spatial.perception.enable(value);renderer.spatial.reset();});
+        });
+        panel.addView(Ui.label(context,"Le relief se précise quand tu te décales. Les silhouettes reposent sur des estimations. Tu peux couper ces calculs si le téléphone ralentit.",13,0xFFE0EAE5));
+        Ui.gap(panel,12);
+        SceneSettings.toggle(panel,"Reconnaître mes lieux",quality.getBoolean("usePlaces",true),false,value->{
+            quality.edit().putBoolean("usePlaces",value).apply();
+            renderer.spatial.perception.places(value);
+        });
+        panel.addView(Ui.label(context,"Seuls les lieux que tu choisis sont enregistrés. Leurs repères visuels et leur nom restent sur le téléphone. Aucune photo ni position GPS.",13,0xFFE0EAE5));
+        Ui.gap(panel,6);
+        Button learn=Ui.button(context,"Mémoriser ce lieu",Ui.INK,Ui.GREEN,14);
+        panel.addView(learn,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
+        learn.setOnClickListener(v->learn(renderer));
+        Ui.gap(panel,6);
+        Button manage=Ui.button(context,"Mes lieux et oubli",Ui.LIGHT,0x24FFFFFF,14);
+        panel.addView(manage,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
+        manage.setOnClickListener(v->manage(renderer.spatial.perception));
+        Ui.gap(panel,10);
         if(SceneSettings.remote()){
             prefs.assistControl(panel,false,enabled->gl.accept(()->renderer.assist.enable(enabled)));
             panel.addView(Ui.label(context,"Via Tailscale, mesures de mouvement uniquement. Le suivi local continue hors ligne.",12,0xFFD8E8DE));
@@ -117,6 +140,36 @@ final class LitePanel implements LiteInteraction.Listener {
         Ui.gap(panel,10);
         panel.addView(Ui.label(context,"En Fixe, touche le sol pour le déplacer. En Libre, il explore et peut venir vers toi. Une caresse sur son pelage fonctionne dans les deux modes.",13,Ui.LIGHT));
         Ui.gap(panel,6);
+    }
+    private void learn(LiteRenderer renderer){
+        if(!context.getSharedPreferences("scene",0).getBoolean("localObjects",true)||
+                !context.getSharedPreferences("scene",0).getBoolean("usePlaces",true)){
+            android.widget.Toast.makeText(context,"Active les objets et les lieux",android.widget.Toast.LENGTH_SHORT).show();return;
+        }
+        var edit=new EditText(context);
+        edit.setSingleLine(true);edit.setHint("Salon, coin lecture…");
+        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(28)});
+        new AlertDialog.Builder(context).setTitle("Comment s’appelle ce lieu ?")
+            .setMessage("Cadre un décor fixe et détaillé. Décale-toi lentement pendant 12 s. Réutilise le même nom pour ajouter une autre vue.")
+            .setView(edit).setNegativeButton("Annuler",null).setPositiveButton("Mémoriser",(d,i)->{
+                String name=edit.getText().toString().trim();
+                if(name.isEmpty())return;
+                expand(false);renderer.spatial.perception.remember(name);
+            }).show();
+    }
+    private void manage(ScenePerception perception){
+        String[] names=perception.names();
+        if(names.length==0){
+            new AlertDialog.Builder(context).setTitle("Mes lieux").setMessage("Aucun lieu mémorisé sur ce téléphone.")
+                .setPositiveButton("Fermer",null).show();return;
+        }
+        new AlertDialog.Builder(context).setTitle("Choisis un lieu à oublier").setItems(names,(d,i)->forget(perception,names[i]))
+            .setNegativeButton("Fermer",null).setNeutralButton("Tout oublier",(d,i)->forget(perception,null)).show();
+    }
+    private void forget(ScenePerception perception,String name){
+        new AlertDialog.Builder(context).setTitle(name==null?"Oublier tous les lieux ?":"Oublier "+name+" ?")
+            .setMessage("Le nom et les repères visuels enregistrés seront effacés de ce téléphone.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Oublier",(d,i)->perception.forget(name)).show();
     }
     boolean expanded(){return controls.getVisibility()==View.VISIBLE;}
     void expand(boolean open){

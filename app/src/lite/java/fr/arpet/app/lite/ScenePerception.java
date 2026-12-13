@@ -1,0 +1,206 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.os.Process;
+import android.os.SystemClock;
+import fr.arpet.app.SessionLog;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** A single low priority CPU lane, no backlog of camera frames. Strong
+ * measurements feed the map. A held lens may refresh semantics and people,
+ * but cannot fabricate stereo from IMU-only extrapolation. */
+final class ScenePerception {
+    static final long MS=1_000_000L;
+    record Semantic(DepthSweep.View view,List<ObjectRanges.Range> objects,DepthMatte.Layer matte,long elapsed){}
+    record Result(long stamp,SurfaceAtlas.Model model,Semantic segmentation,DepthMatte.Layer geometry,
+                  PlaceBook.Reading place,int points,long duration,long nextNs,boolean loaded){}
+    private final Context app;
+    private final PlaceShelf shelf;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
+        var t=new Thread(()->{
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);r.run();
+        },"ARPet-perception");
+        t.setDaemon(true);return t;
+    });
+    private final DepthSweep sweep=new DepthSweep();
+    private final SurfaceAtlas atlas=new SurfaceAtlas();
+    private LocalSegmenter detector;
+    private boolean disabled;
+    private long epoch=-1,nextInfer,inferCost,geometryCost;
+    private volatile long generation;
+    private volatile Result ready;
+    private boolean busy,foreground,destroyed,enabled=true;
+    private long next,lastMeasured,lastOffer;
+    private int dropped,failed;
+    private Semantic semantic;
+    private PlaceBook.Reading familiar;
+    private SurfaceAtlas.Model model=SurfaceAtlas.Model.EMPTY;
+    private volatile boolean places;
+
+    ScenePerception(Context context){
+        app=context.getApplicationContext();shelf=new PlaceShelf(app);
+        var prefs=app.getSharedPreferences("scene",0);
+        enabled=prefs.getBoolean("localObjects",true);
+        places=prefs.getBoolean("usePlaces",true);
+    }
+    synchronized void active(boolean yes){
+        if(destroyed||foreground==yes)return;
+        foreground=yes;reset();
+        if(yes)worker.execute(()->{if(places)shelf.startVisit();});
+        else worker.execute(this::release);
+    }
+    synchronized void close(){
+        if(destroyed)return;
+        active(false);destroyed=true;
+        worker.shutdown();
+    }
+    synchronized void reset(){
+        generation++;lastMeasured=next=lastOffer=0;ready=null;dropped=0;
+    }
+    synchronized void enable(boolean on){
+        if(destroyed||enabled==on)return;
+        enabled=on;reset();
+        if(!on)worker.execute(this::release);
+    }
+    synchronized void places(boolean on){
+        if(destroyed)return;
+        places=on;reset();
+        worker.execute(()->{if(on)shelf.startVisit();else shelf.interrupt();});
+    }
+    String[] names(){return shelf.names();}
+    synchronized void remember(String name){
+        if(destroyed||!foreground)return;
+        if(!enabled||!places){shelf.note("Active les objets et les lieux dans Réglages");return;}
+        long token=generation;
+        worker.execute(()->{
+            if(generation!=token)return;
+            if(epoch!=token){resetWorker();epoch=token;}
+            shelf.learn(name);
+        });
+    }
+    synchronized void forget(String name){
+        if(destroyed)return;
+        reset();worker.execute(()->shelf.forget(name));
+    }
+    private void release(){
+        if(detector!=null)detector.close();
+        detector=null;resetWorker();inferCost=geometryCost=0;disabled=false;
+    }
+    private void resetWorker(){
+        semantic=null;familiar=null;shelf.interrupt();atlas.clear();sweep.clear();
+        model=SurfaceAtlas.Model.EMPTY;nextInfer=0;failed=0;
+    }
+
+    /** GL thread. The scheduler rejects older frames, excessive blur and
+     * CPU work in flight. A camera never waits for the interpreter. */
+    synchronized void offer(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines,
+                            boolean measured,boolean strained){
+        if(!foreground||!enabled||destroyed||frame==null||pose==null)return;
+        long time=frame.time(),now=SystemClock.elapsedRealtimeNanos();
+        if(measured)lastMeasured=time;
+        if(!measured&&lastMeasured>0&&time-lastMeasured<220*MS)return;
+        if(busy||now<next||time<=lastOffer||now-time>370*MS||frame.blurred()){dropped++;return;}
+        var camera=SceneTriangulation.Camera.from(frame,pose);
+        if(camera==null)return;
+        lastOffer=time;busy=true;
+        int lost=dropped;dropped=0;
+        long token=generation;
+        worker.execute(()->{
+            try{
+                if(generation!=token)return;
+                if(epoch!=token){resetWorker();epoch=token;}
+                run(new DepthSweep.View(frame,camera,null),lines,measured,token,lost,strained);
+            }catch(RuntimeException failure){
+                if(failed++<3)SessionLog.event("lite.spatialError","error",failure.getClass().getSimpleName());
+                synchronized(this){next=SystemClock.elapsedRealtimeNanos()+1_500*MS;}
+            }finally{synchronized(this){busy=false;}}
+        });
+    }
+    Result current(){return ready;}
+    private void run(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,long token,int lost,boolean strained){
+        long start=SystemClock.elapsedRealtimeNanos(),t=raw.camera().time();
+        SceneObjects.Mask mask=null;
+        if(!disabled&&start>=nextInfer){
+            try{
+                if(detector==null)detector=new LocalSegmenter(app.getAssets());
+                if(generation!=token)return;
+                long begin=SystemClock.elapsedRealtimeNanos();
+                mask=detector.detect(raw.image());
+                long cost=SystemClock.elapsedRealtimeNanos()-begin;
+                inferCost=inferCost==0?cost:(3*inferCost+cost)/4;
+                // Keep one core mostly available even when CPU inference is
+                // expensive. A slower phone still updates the map in between.
+                long period=Math.max(strained?445*MS:265*MS,Math.min(2100*MS,inferCost*(strained?6:4)));
+                nextInfer=begin+period;
+            }catch(IOException|RuntimeException|LinkageError|OutOfMemoryError ex){
+                disabled=true;
+                if(detector!=null)detector.close();
+                detector=null;shelf.note("Reconnaissance indisponible · relief local actif");
+                SessionLog.event("lite.segmentError","error",ex.getClass().getSimpleName());
+            }
+        }
+        if(generation!=token)return;
+        long before=SystemClock.elapsedRealtimeNanos();
+        var view=new DepthSweep.View(raw.image(),raw.camera(),mask);
+        var stereo=measured?sweep.measure(view):new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
+        if(measured)model=atlas.update(raw.camera(),stereo,lines);
+        else if(t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}
+        if(generation!=token)return;
+        DepthMatte.Layer mesh=null;
+        if(mask!=null){
+            var ranges=ObjectRanges.solve(view,stereo,model);
+            var matte=DepthMatte.build(view,stereo,ranges);
+            semantic=new Semantic(view,ranges,matte,before-start);
+            if(places)familiar=shelf.observe(view);
+        }else if(!stereo.points().isEmpty()){
+            mesh=DepthMatte.build(view,stereo,Collections.emptyList());
+        }
+        if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
+        long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
+        if(measured)geometryCost=geometryCost==0?cost:(3*geometryCost+cost)/4;
+        long delay=Math.max(strained?230*MS:135*MS,Math.min(920*MS,geometryCost*5));
+        synchronized(this){
+            if(generation!=token)return;
+            next=start+delay;
+            ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,detector!=null);
+        }
+        if(SessionLog.enabled()){
+            SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"skipped",lost,"elapsedNs",finish-start,
+                "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",mask==null?0:before-start,
+                "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,
+                "baselineM",stereo.baseline(),"tested",stereo.tested(),"keyNs",stereo.keyTime(),
+                "points",stereo.points().size(),"checked",stereo.checked(),"retained",model.cloud().size(),
+                "waiting",model.waiting(),"retired",model.retired(),"contradictions",model.conflicts(),
+                "floor",model.floor().size(),"blocks",model.blocks().size(),"shelves",model.shelves().size(),
+                "shelfData",patches(model),"objectData",mask==null?null:objects(semantic),
+                "matte",mask==null?null:semantic.matte.covered(),"mesh",mesh==null?0:mesh.geometry(),
+                "placeCount",familiar==null?0:familiar.places(),"views",familiar==null?0:familiar.views(),
+                "agreement",familiar==null?0:familiar.score(),"second",familiar==null?0:familiar.next(),
+                "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known());
+        }
+    }
+    private static float[] patches(SurfaceAtlas.Model model){
+        float[] data=new float[model.shelves().size()*10];int i=0;
+        for(var p:model.shelves()){
+            data[i++]=(float)p.centre().x();data[i++]=(float)p.centre().z();data[i++]=(float)p.height();
+            data[i++]=(float)p.axis().x();data[i++]=(float)p.axis().z();
+            data[i++]=(float)p.span();data[i++]=(float)p.depth();data[i++]=p.label();
+            data[i++]=p.points();data[i++]=model.shelter(p)?1:0;
+        }
+        return data;
+    }
+    private static float[] objects(Semantic semantic){
+        float[] data=new float[semantic.objects.size()*12];int i=0;
+        for(var r:semantic.objects){
+            var p=r.shape();
+            data[i++]=p.label();data[i++]=p.left();data[i++]=p.bottom();data[i++]=p.right();data[i++]=p.top();
+            data[i++]=(float)p.confidence();data[i++]=p.pixels();data[i++]=r.source().ordinal();
+            data[i++]=(float)r.depth();data[i++]=(float)r.margin();data[i++]=r.samples();data[i++]=r.usable()?1:0;
+        }
+        return data;
+    }
+}

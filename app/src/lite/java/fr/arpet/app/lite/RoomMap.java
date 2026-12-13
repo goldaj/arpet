@@ -18,6 +18,7 @@ final class RoomMap implements Ground.Navigation {
     private final ObstacleMemory points;
     final WalkingFlank flank=new WalkingFlank();
     final RoomTerrain terrain=new RoomTerrain();
+    int epoch;
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
     private int added,contradicted,expired,checks;
@@ -44,6 +45,7 @@ final class RoomMap implements Ground.Navigation {
     int exitSteps(){return exitSteps;}
     int exitWaits(){return exitWaits;}
     void clear(){
+        epoch++;
         posts.clear();last=seen=-1;
         flank.clear();terrain.clear();
         added=contradicted=expired=checks=0;

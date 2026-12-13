@@ -61,7 +61,7 @@ final class LiteGuides {
     }
     void draw(boolean visible,TraceMode mode,int width,int height,float[] projection,float[] view,
               PetController.Snapshot pet,Vec2 owner,Vec2 hit,TrackingLoop tracking,
-              long now,int currentStream,boolean vision){
+              long now,int currentStream,boolean vision,SpatialDisplay spatial){
         g.begin(visible,width,height);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         g.recordOnly(!mode.calculations);
@@ -164,6 +164,7 @@ final class LiteGuides {
             g.world("map.upright",0xFFFFBBEA,vp,x,0,z,x,posts[i+2],z);
             g.ring("map.footprint",0xFFF86FBD,vp,x,0,z,(float)RoomMap.RADIUS);
         }
+        if(vision)spatial.guides(g,vp,now,visible&&mode.map);
         if(!visible||!mode.map)plan=null;
         else if(plan==null||now-plan.time()>=95_000_000L)
             plan=LiteMapView.sample(now,tracking.fusion.at(owner).horizontal(),pet.position(),view,

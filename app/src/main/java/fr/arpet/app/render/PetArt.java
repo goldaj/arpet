@@ -204,9 +204,9 @@ final class PetArt {
             float core=.84*(1.-smoothstep(.045,.42,d))*pressure;
             float fringe=(.43+.08*pressure)*(1.-smoothstep(.22,.78,d))*(1.-air*.91);
             vec2 key=uDirection/max(.25,length(uDirection));
-            vec2 cast=v+uDirection*(.15+.12*direct+.13*air);
-            float along=dot(cast,key);
-            float r=sqrt(max(0.,dot(cast,cast)-.22*direct*along*along));
+            vec2 footprint=v+uDirection*(.15+.12*direct+.13*air);
+            float along=dot(footprint,key);
+            float r=sqrt(max(0.,dot(footprint,footprint)-.22*direct*along*along));
             float penumbra=(.25+.23*direct)*(1.-.49*air)
                 *(1.-smoothstep(.21+.18*direct-.09*air,.88+.09*air,r));
             float opacity=1.-(1.-core)*(1.-fringe)*(1.-penumbra);

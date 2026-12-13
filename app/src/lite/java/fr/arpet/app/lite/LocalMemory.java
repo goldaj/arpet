@@ -5,7 +5,7 @@ import java.util.ArrayList;
 /** Volatile session memory of measured local views. Not part of the world
  * origin table. No image is learned from a failed fit or a predicted pose. */
 final class LocalMemory {
-    private static final int CAPACITY=4;
+    private static final int CAPACITY=10;
     private static final long RETRY=500_000_000L;
     private final ArrayList<LocalWindow.Key> keys=new ArrayList<>(CAPACITY);
     private int cursor;
@@ -31,7 +31,23 @@ final class LocalMemory {
             if(prior.pose().horizontal().distance(key.pose().horizontal())<.24
                     &&similar(prior,key.reference().frame(),.975))return;
         }
-        if(keys.size()>=CAPACITY)keys.remove(1);
+        if(keys.size()>=CAPACITY){
+            // Protect the origin. Retire a redundant view in a dense
+            // cluster before the only view from the far side of the room.
+            int remove=1;
+            double best=Double.POSITIVE_INFINITY;
+            for(int i=1;i<keys.size();i++){
+                var p=keys.get(i);
+                for(int j=0;j<keys.size();j++)if(i!=j){
+                    var q=keys.get(j);
+                    double gap=p.pose().horizontal().distance(q.pose().horizontal())
+                        +.6*Math.abs(p.pose().height()-q.pose().height())
+                        +1-GroundFlow.dotAxis(p.reference().frame().view(),q.reference().frame().view(),2);
+                    if(gap<best){best=gap;remove=i;}
+                }
+            }
+            keys.remove(remove);
+        }
         keys.add(key);
     }
 
@@ -47,15 +63,35 @@ final class LocalMemory {
         if(pending!=null&&before.image().time()==pendingAt&&next.time()-pendingAt<=350_000_000L
                 &&similar(pending.key(),next,.96))return pending.key();
         if(lastTry>=0&&next.time()-lastTry<RETRY)return null;
+        double best=Double.POSITIVE_INFINITY;
+        LocalWindow.Key picked=null;
         for(int i=0;i<keys.size();i++){
             var key=keys.get(cursor%keys.size());
             cursor=(cursor+1)%keys.size();
             if(key==before.saved()||next.time()-key.reference().frame().time()<800_000_000L
                     ||key.pose().horizontal().distance(before.pose().horizontal())>.95||!similar(key,next,.96))continue;
-            lastTry=next.time();
-            return key;
+            var old=key.reference().frame();
+            if(old.width()!=next.width()||old.height()!=next.height())continue;
+            double score=.36*key.pose().horizontal().distance(before.pose().horizontal())+
+                .46*Math.abs(key.pose().height()-before.pose().height())+
+                2.4*(1-GroundFlow.dotAxis(old.view(),next.view(),2))+appearance(old,next);
+            if(score<best){best=score;picked=key;}
         }
-        return null;
+        if(picked!=null){lastTry=next.time();cursor=(cursor+1)%keys.size();}
+        return picked;
+    }
+
+    // This cheap census ranks searches only. Acceptance still requires
+    // two independent fits and the same measured camera displacement.
+    private static double appearance(GroundFlow.Frame a,GroundFlow.Frame b){
+        int cost=0,n=0;
+        for(int y=8;y<a.height()-8;y+=15)for(int x=8;x<a.width()-8;x+=14){
+            int left=a.at(x-5,y)-a.at(x+5,y),right=b.at(x-5,y)-b.at(x+5,y);
+            int low=a.at(x,y-5)-a.at(x,y+5),high=b.at(x,y-5)-b.at(x,y+5);
+            if(Math.abs(left)>8&&Math.abs(right)>8){if(left*right<0)cost++;n++;}
+            if(Math.abs(low)>8&&Math.abs(high)>8){if(low*high<0)cost++;n++;}
+        }
+        return (cost+5.)/(n+10);
     }
 
     /** Require the same displacement on the returning camera trajectory and
