@@ -19,6 +19,7 @@ final class DepthSweep {
     }
     private final ReliefHistory history=new ReliefHistory();
     private final ParallaxBound bound=new ParallaxBound();
+    private final UprightSweep upright=new UprightSweep();
     private final ReliefFill fill=new ReliefFill();
     private int phase;
     private int[] witness=new int[0];
@@ -29,12 +30,14 @@ final class DepthSweep {
     private final double[] patch=new double[WIDTH*WIDTH];
     private final double[] offX=new double[WIDTH*WIDTH],offY=new double[WIDTH*WIDTH];
 
-    void clear(){keys.clear();history.clear();phase=0;}
+    void clear(){keys.clear();history.clear();upright.clear();phase=0;}
+    UprightSweep.Review uprights(){return upright.latest();}
     int restored(){return history.restored();}
     long sourceAge(){return history.sourceAge();}
     ReliefHistory snapshot(){return history.snapshot();}
     Result measure(View now){return measure(now,1);}
     Result measure(View now,int stride){
+        upright.begin();
         if(stride!=1&&stride!=2&&stride!=4&&stride!=8)throw new IllegalArgumentException("stereo stride");
         var f=now.image;
         var c=now.camera;
@@ -146,7 +149,10 @@ final class DepthSweep {
             }
         }
         byte[] field=checked==0?null:fill.build(now,key,checks,available,cloud,witness);
-        if(available>0)field=bound.extend(now,key,checks,available,field);
+        if(available>0){
+            field=bound.extend(now,key,checks,available,field);
+            field=upright.extend(now,key,checks,available,field);
+        }
         return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field));
     }
 

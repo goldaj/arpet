@@ -17,7 +17,8 @@ final class ScenePerception {
     static final long MS=1_000_000L;
     record Semantic(DepthSweep.View view,List<ObjectRanges.Range> objects,DepthMatte.Layer matte,long elapsed){}
     record Result(long stamp,SurfaceAtlas.Model model,Semantic segmentation,DepthMatte.Layer geometry,
-                  PlaceBook.Reading place,int points,long duration,long nextNs,boolean loaded){}
+                  PlaceBook.Reading place,int points,long duration,long nextNs,boolean loaded,
+                  UprightSweep.Review uprights){}
     private final Context app;
     private final PlaceShelf shelf;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
@@ -217,6 +218,7 @@ final class ScenePerception {
             mesh=DepthMatte.build(view,stereo,Collections.emptyList());
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
+        var uprights=sweep.uprights();
         long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
         cpu=android.os.Debug.threadCpuTimeNanos()-cpu;
         if(measured&&stereo.tested()>0)budget.observe(stride,cost,strained);
@@ -228,7 +230,8 @@ final class ScenePerception {
                 next=start+delay;
                 still.remember(t,sweep.snapshot());
             }
-            ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,detector!=null);
+            ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
+                detector!=null,uprights);
         }
         if(SessionLog.enabled()){
             SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"supportedView",held,
@@ -236,6 +239,8 @@ final class ScenePerception {
                 "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",inference,"cpuNs",cpu,"maskReused",reuse,
                 "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,"stereoStride",stride,
                 "baselineM",stereo.baseline(),"tested",stereo.tested(),"keyNs",stereo.keyTime(),
+                "verticals",measured?uprights.detected():0,"verticalData",measured?uprights.spans():null,
+                "panels",measured?uprights.panels():0,"panelPixels",measured?uprights.pixels():0,
                 "points",stereo.points().size(),"checked",stereo.checked(),"retained",model.cloud().size(),
                 "waiting",model.waiting(),"retired",model.retired(),"contradictions",model.conflicts(),
                 "floor",model.floor().size(),"blocks",model.blocks().size(),"shelves",model.shelves().size(),

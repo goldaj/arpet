@@ -84,6 +84,10 @@ final class ObjectRanges {
             source=Source.STEREO;
             if(ground>0){
                 if(Math.abs(ground-mid)>Math.max(.67,.44*mid))return unknown(s);
+                // A few points on one side of a broad, uncertain shape
+                // do not locate its other side. Respect the farther cue.
+                if(count<10&&s.confidence()<.78)
+                    margin=Math.max(margin,ground-mid+.105+.10*ground);
                 source=Source.BOTH;
             }
         }else if(ground>0){

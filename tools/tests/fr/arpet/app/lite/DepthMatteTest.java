@@ -26,6 +26,34 @@ public final class DepthMatteTest {
         var f=new GroundFlow.Frame(W,H,g,a.image().view(),a.image().crop(),1.37,t,pose.horizontal());
         return new DepthSweep.View(f,Camera.from(f,pose),SceneObjects.components(W,H,l,s));
     }
+    // A few close points on one side of an uncertain chair should not
+    // pull the full silhouette forward through a more distant floor contact.
+    private static void uncertainSeat(){
+        var reference=sample(SceneObjects.CHAIR,0,T,27,0);
+        var c=reference.camera();
+        double floor=-c.centre().y()/c.ray(64,27).y(),near=floor-.43;
+        byte[] kinds=new byte[W*H],confidence=new byte[W*H];
+        for(int i=0;i<kinds.length;i++){
+            if(reference.mask().groups()[i]!=0){
+                kinds[i]=(byte)SceneObjects.CHAIR;
+                confidence[i]=(byte)((i%W>73)?228:181);
+            }
+        }
+        var view=new DepthSweep.View(reference.image(),c,SceneObjects.components(W,H,kinds,confidence));
+        var points=new java.util.ArrayList<DepthSweep.Point>();
+        for(int i=0;i<5;i++){
+            int y=50+7*i;
+            points.add(new DepthSweep.Point(54,y,c.centre().plus(c.ray(54,y).times(near)),
+                near,.96,SceneObjects.CHAIR,true));
+        }
+        var stereo=new DepthSweep.Result(points,points.size(),points.size(),.24,0);
+        var ranges=ObjectRanges.solve(view,stereo,SurfaceAtlas.Model.EMPTY);
+        var range=ranges.get(0);
+        check(range.source()==ObjectRanges.Source.BOTH&&range.far()>floor,"reconcile floor and sparse points");
+        var matte=DepthMatte.build(view,stereo,ranges);
+        check(matte.distances()[W*63+66]==0&&matte.distances()[W*63+77]!=0,"uncertain edges");
+    }
+
     private static double at(DepthMatte.Frame frame,int x,int y){
         int i=(y*W+x)*2;
         if(frame==null||frame.texture().get(i+1)==0)return Double.POSITIVE_INFINITY;
@@ -79,6 +107,7 @@ public final class DepthMatteTest {
             ObjectRanges.Source.CROPPED,"person upper range bound");
         var noFoot=sample(SceneObjects.CHAIR,0,T,0,0);
         check(!ObjectRanges.solve(noFoot,EMPTY,SurfaceAtlas.Model.EMPTY).get(0).usable(),"cropped chair");
+        uncertainSeat();
         var chair=sample(SceneObjects.CHAIR,0,T,27,0);
         var r=ObjectRanges.solve(chair,EMPTY,SurfaceAtlas.Model.EMPTY);
         var cl=DepthMatte.build(chair,EMPTY,r);

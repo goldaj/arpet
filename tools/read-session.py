@@ -362,6 +362,11 @@ class Mode:
                 self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
                 self.add("Relief, base (cm)", d.get("baselineM"), 100)
                 self.add("Relief, points vérifiés", d.get("checked"))
+                self.add("Relief, verticales observées", d.get("verticals"))
+                if isinstance(d.get("verticalData"), list):
+                    self.add("Relief, verticales triangulées", len(d["verticalData"]) // 4)
+                self.add("Relief, façades retenues", d.get("panels"))
+                self.add("Relief, pixels de façade", d.get("panelPixels"))
                 if d.get("stereoStride") in (1, 2, 4, 8) and finite(d.get("stereoStride")):
                     self.add("Relief, grille demandée (%)", 100 / d["stereoStride"])
                 self.add("Relief, pixels géométriques", d.get("mesh"))

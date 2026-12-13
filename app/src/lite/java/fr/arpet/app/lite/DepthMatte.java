@@ -67,7 +67,11 @@ final class DepthMatte {
             V bottom=c.ray(.5*(s.left()+s.right()),s.bottom());
             double norm=Math.hypot(bottom.x(),bottom.z());
             double slopeX=bottom.x()/Math.max(.15,norm),slopeZ=bottom.z()/Math.max(.15,norm);
-            int minimum=object.source()==ObjectRanges.Source.FEET&&!dynamic&&s.confidence()<.78?200:145;
+            int minimum=145;
+            if(!dynamic&&s.confidence()<.78){
+                if(object.source()==ObjectRanges.Source.FEET)minimum=200;
+                if(object.source()==ObjectRanges.Source.BOTH&&object.samples()<10)minimum=215;
+            }
             for(int y=s.bottom();y<=s.top();y++)for(int x=s.left();x<=s.right();x++){
                 int k=y*w+x;
                 if(mask.groups()[k]!=s.id()||(mask.weights()[k]&255)<minimum)continue;

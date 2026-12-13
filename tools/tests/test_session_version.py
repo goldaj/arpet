@@ -55,6 +55,7 @@ class SessionVersionTest(unittest.TestCase):
     def test_rc6_spatial_metrics_do_not_echo_places(self):
         mode = reader["Mode"]("lite")
         mode.observe(event(1, "lite.spatial", {"captureNs": 22, "measured": True, "cpuNs": 5_000_000,
+                     "verticals": 6, "verticalData": [0]*8, "panels": 1, "panelPixels": 240,
                      "inferenceNs": 60_000_000, "known": True, "name": "TextePrivé", "mesh": 321, "revalidated": 123,
                      "objectData": [15] + [0]*10 + [1]}), 1., None)
         mode.observe(event(2, "lite.spatial", {"inferenceNs": 0, "maskReused": True}), 2., None)
@@ -64,6 +65,9 @@ class SessionVersionTest(unittest.TestCase):
         mode.observe(event(5, "lite.placeError", {"read": True}), 5., None)
         self.assertEqual(mode.states["échecs de lecture des lieux"], 1)
         self.assertEqual(list(mode.metrics["Relief, pixels géométriques"]), [321])
+        self.assertEqual(list(mode.metrics["Relief, verticales triangulées"]), [2])
+        self.assertEqual(list(mode.metrics["Relief, façades retenues"]), [1])
+        self.assertEqual(list(mode.metrics["Relief, pixels de façade"]), [240])
         self.assertEqual(list(mode.metrics["Relief, pixels revalidés"]), [123])
         self.assertEqual(list(mode.metrics["Occultation, âge du second masque (ms)"]), [28.])
         self.assertEqual(list(mode.metrics["Segmentation (ms)"]), [60.])

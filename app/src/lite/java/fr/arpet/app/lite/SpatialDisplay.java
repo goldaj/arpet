@@ -109,6 +109,12 @@ final class SpatialDisplay {
         if(!visible&&now-recorded<150*MS)return;
         recorded=now;
         var map=tracking.room.terrain.model();
+        if(last!=null&&now>=last.uprights().time()&&now-last.uprights().time()<650*MS){
+            float[] edges=last.uprights().spans();
+            for(int i=0;i<edges.length;i+=4)
+                g.world("surface.upright",0xEDFFA45D,vp,edges[i],edges[i+2],edges[i+1],
+                    edges[i],edges[i+3],edges[i+1]);
+        }
         int cap=Math.max(1,(map.cloud().size()+149)/150);
         for(int i=0;i<map.cloud().size();i+=cap){
             var cell=map.cloud().get(i);
