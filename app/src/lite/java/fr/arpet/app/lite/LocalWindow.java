@@ -51,15 +51,15 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
             if(strong(fit))return new Match(new Key(ref,backupPose),fit,true);
         }
         if(!GroundFlow.compatible(image,next)||Thread.currentThread().isInterrupted())return null;
-        if(!hasOrigin&&(!FloorBand.possible(image)||next.blurred()||!spareTime.getAsBoolean()))return null;
+        if(!hasOrigin&&(!FloorBand.possible(image)||next.blurred()||!FloorBand.permits(spareTime)))return null;
         var ref=LocalGroundAnchor.reference(image);
         var key=new Key(ref,pose);
         var fit=hasOrigin?guided(key,next,guide):null;
         if(hasOrigin&&fit==null)fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
-        if(!strong(fit)&&ref.features().size()<14&&spareTime.getAsBoolean()){
-            var band=FloorBand.select(ref,next);
+        if(!strong(fit)&&ref.features().size()<14){
+            var band=FloorBand.select(ref,next,spareTime);
             if(band!=null){
-                var checked=LocalGroundAnchor.bandPair(band,next,fit);
+                var checked=LocalGroundAnchor.bandPair(band,next,fit,spareTime);
                 if(checked!=null)return new Match(new Key(band,pose),checked,false);
             }
         }

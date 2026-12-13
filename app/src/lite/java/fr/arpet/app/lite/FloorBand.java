@@ -6,6 +6,7 @@ import fr.arpet.app.lite.LocalGroundAnchor.Reference;
 import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.function.BooleanSupplier;
 
 /** When the phone is almost level, only a shallow band falls inside the
  * metric floor range. Spend the existing corner budget on that band.
@@ -60,11 +61,20 @@ final class FloorBand {
         return n>=96&&nx<6*n&&ny<6*n&&fx>1.3*nx&&fy>1.3*ny;
     }
 
-    static Reference select(Reference source,GroundFlow.Frame next){
+    /** Do not spend the rest of the exposure budget on a partial grid
+     * after the worker resumes from a scheduling pause. */
+    static boolean permits(BooleanSupplier spareTime){
+        if(spareTime.getAsBoolean())return true;
+        var trace=MatchTrace.active();
+        if(trace!=null)trace.limitBand();
+        return false;
+    }
+
+    static Reference select(Reference source,GroundFlow.Frame next,BooleanSupplier spareTime){
         int coarse=source.features().size();
         var frame=source.frame();
         if(coarse>=14||coarse<2||!possible(frame)||next.blurred()
-            ||!GroundFlow.compatible(frame,next)||FloorContrast.periodic(next))return null;
+            ||!GroundFlow.compatible(frame,next)||!permits(spareTime)||FloorContrast.periodic(next))return null;
         boolean filtered=source.enhanced();
         if(!filtered&&(FloorContrast.useful(frame)||faint(frame))){
             frame=FloorContrast.enhance(frame);
@@ -73,6 +83,7 @@ final class FloorBand {
         var features=new ArrayList<Feature>(COLUMNS*ROWS);
         int width=frame.width()-10;
         for(int gx=0;gx<COLUMNS;gx++){
+            if(!permits(spareTime))return null;
             int left=5+gx*width/COLUMNS,right=5+(gx+1)*width/COLUMNS;
             int span=extent(frame,(left+right)/2),bands=Math.min(ROWS,span/SPACING);
             for(int gy=0;gy<bands;gy++){

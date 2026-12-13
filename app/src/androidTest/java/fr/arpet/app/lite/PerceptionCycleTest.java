@@ -57,7 +57,7 @@ public final class PerceptionCycleTest {
         var pose=new AnchoredPose.Pose(new Vec2(0,0),1.8);
         var random=new Random(381901);
         long[] cpu=new long[24],wall=new long[24];
-        int measured=0,selected=0;
+        int measured=0,selected=0,limited=0;
         for(int i=0;i<cpu.length;i++){
             // Same textured ground under a change in exposure. The shallow
             // strip is too short to cover three rows of the regular grid.
@@ -76,10 +76,19 @@ public final class PerceptionCycleTest {
             assertNull(state.search(second,null,false,()->false));
             long start=System.nanoTime(),before=android.os.Debug.threadCpuTimeNanos();
             MatchTrace.start();
-            var match=state.search(second,null,false,()->true);
+            var match=state.search(second,null,false,()->System.nanoTime()-start<55_000_000L);
             var trace=MatchTrace.finish();
             cpu[i]=(android.os.Debug.threadCpuTimeNanos()-before)/1000;
             wall[i]=(System.nanoTime()-start)/1000;
+            if(trace.bandLimited()){
+                assertNull(match);
+                limited++;
+                // Validate the same input outside the measured interval.
+                MatchTrace.start();
+                match=state.search(second,null,false,()->true);
+                trace=MatchTrace.finish();
+                assertFalse(trace.bandLimited());
+            }
             if(match==null)continue;
             assertTrue(match.key().reference().band());
             assertTrue(trace.coarse()<14&&trace.band()>=14&&trace.band()<=32);
@@ -90,7 +99,7 @@ public final class PerceptionCycleTest {
             measured++;selected+=trace.band();
         }
         Arrays.sort(cpu);Arrays.sort(wall);
-        android.util.Log.i("ARPet-test","shallow="+measured+" selected="+selected+
+        android.util.Log.i("ARPet-test","shallow="+measured+" limited="+limited+" selected="+selected+
             " cpuUs p50="+cpu[11]+" p95="+cpu[22]+" wallUs p50="+wall[11]+" p95="+wall[22]);
         assertTrue(measured>=20);
     }

@@ -25,11 +25,24 @@ public final class FloorBandTest {
         check(recent.search(next,null,false,()->false)==null,"no work before origin without budget");
         var prior=recent.search(next,null,true,()->false);
         check(prior!=null&&!prior.key().reference().band(),"preserve original search under load");
+        // Interrupt column selection, then interrupt the reciprocal search.
+        // No partial result may displace the ordinary proposal or its trace.
+        for(int allowance:new int[]{0,5,12}){
+            int[] checks={0};
+            MatchTrace.start();
+            var fallback=recent.search(next,null,true,()->checks[0]++<allowance);
+            var snapshot=MatchTrace.finish();
+            check(fallback!=null&&fallback.fit().equals(prior.fit()),"partial grid displaced original");
+            check(snapshot.bandLimited()&&snapshot.residual()==prior.fit().residual(),"lost trace on timeout");
+            check((snapshot.band()>=14)==(allowance==12),"wrong interruption stage");
+        }
+        int[] checks={0};
+        check(recent.search(next,null,false,()->checks[0]++<14)==null,"published partial pre-origin match");
         MatchTrace.start();
         var match=recent.search(next,null,false,()->true);
         var trace=MatchTrace.finish();
         check(match!=null&&match.key().reference().band()&&LocalWindow.strong(match.fit()),"no pre-origin pair");
-        check(trace.band()==match.key().reference().features().size()&&trace.band()>trace.coarse(),"selection");
+        check(!trace.bandLimited()&&trace.band()==match.key().reference().features().size()&&trace.band()>trace.coarse(),"selection");
         check(trace.accepted().length==match.fit().inliers()*4&&trace.frameTime()==next.time(),"trace");
         var points=match.key().reference().features();
         check(points.size()<=LocalGroundAnchor.GRID_SIZE,"bounded corner count");

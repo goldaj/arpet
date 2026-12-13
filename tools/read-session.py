@@ -648,6 +648,8 @@ class Mode:
                 self.states["recherches dans la bande de sol"] += 1
                 self.add("Coins de la grille initiale", d["bandCoarse"])
                 self.add("Coins dans la bande de sol", d.get("bandSelected"))
+            if d.get("bandLimited") is True:
+                self.states["recherches de sol limitées par le temps"] += 1
             if d.get("bandFit") is True:
                 self.states["solutions de la bande de sol"] += 1
                 if d.get("accepted") is True:

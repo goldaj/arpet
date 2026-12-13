@@ -9,10 +9,11 @@ import java.util.List;
  * Accepted means used by the local fit, before the independent fusion gate.
  * Arrays belong to the snapshot and should be treated as read-only. */
 record MatchTrace(float[] accepted,float[] rejected,float[] predictions,float[] searched,float[] selected,
-                  long referenceTime,long frameTime,double residual,int attempts,int coarse,int band) {
+                  long referenceTime,long frameTime,double residual,int attempts,int coarse,int band,
+                  boolean bandLimited) {
     MatchTrace(float[] accepted,float[] rejected,float[] predictions,float[] searched,float[] selected,
                long referenceTime,long frameTime,double residual,int attempts){
-        this(accepted,rejected,predictions,searched,selected,referenceTime,frameTime,residual,attempts,-1,-1);
+        this(accepted,rejected,predictions,searched,selected,referenceTime,frameTime,residual,attempts,-1,-1,false);
     }
     private static final float[] EMPTY=new float[0];
     private static final MatchTrace NONE=new MatchTrace(EMPTY,EMPTY,EMPTY,EMPTY,EMPTY,-1,-1,Double.NaN,0);
@@ -43,6 +44,8 @@ record MatchTrace(float[] accepted,float[] rejected,float[] predictions,float[] 
         private final int[] pairIndex=new int[CAPACITY];
         private int candidates,hits,attempts,bestPairs=-1;
         private int coarse=-1,band=-1;
+        private boolean bandLimited;
+        void limitBand(){bandLimited=true;}
         void band(int count,int refined){coarse=count;band=refined;}
         private long inliers;
         private MatchTrace best=NONE;
@@ -114,9 +117,9 @@ record MatchTrace(float[] accepted,float[] rejected,float[] predictions,float[] 
         }
 
         MatchTrace result(){
-            if(best.attempts()==attempts&&coarse<0)return best;
+            if(best.attempts()==attempts&&coarse<0&&!bandLimited)return best;
             return new MatchTrace(best.accepted(),best.rejected(),best.predictions(),best.searched(),
-                best.selected(),best.referenceTime(),best.frameTime(),best.residual(),attempts,coarse,band);
+                best.selected(),best.referenceTime(),best.frameTime(),best.residual(),attempts,coarse,band,bandLimited);
         }
     }
 }

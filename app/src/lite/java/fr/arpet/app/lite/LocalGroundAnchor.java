@@ -3,6 +3,7 @@ package fr.arpet.app.lite;
 import fr.arpet.core.Vec2;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Local metric registration against a camera keyframe of the assumed floor.
  * For each matched floor point: old ray intersection = translation + scale * new ray intersection.
@@ -74,9 +75,10 @@ final class LocalGroundAnchor {
         if(reference.band()&&(frame.blurred()||FloorContrast.periodic(frame)))return null;
         return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,prior,scale,3);
     }
-    static Fit bandPair(Reference reference,GroundFlow.Frame frame,Fit original){
+    static Fit bandPair(Reference reference,GroundFlow.Frame frame,Fit original,BooleanSupplier spareTime){
         if(!reference.band())throw new IllegalArgumentException("Expected a floor band");
-        return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,ZERO,1,3,original);
+        if(!FloorBand.permits(spareTime))return null;
+        return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,ZERO,1,3,original,spareTime);
     }
     static Fit estimate(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior){
         if(reference==null||frame==null)return null;
@@ -181,12 +183,19 @@ final class LocalGroundAnchor {
 
     private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius,
                               Fit previous){
+        return search(reference,frame,prior,scalePrior,radius,previous,null);
+    }
+
+    private static Fit search(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior,int radius,
+                              Fit previous,BooleanSupplier spareTime){
         GroundFlow.Frame old=reference.frame();
         List<Pair> pairs=new ArrayList<>();
         MatchTrace.Recorder trace=MatchTrace.active();
         if(trace!=null)trace.beginSearch();
+        int examined=0;
         for(Feature f:reference.features()){
             if(Thread.currentThread().isInterrupted())return null;
+            if(spareTime!=null&&(examined++&3)==0&&!FloorBand.permits(spareTime))return null;
             PlanarPatchMatcher.Hit warped=PlanarPatchMatcher.match(old,f,frame,prior,scalePrior,radius);
             double x,y,cost;
             if(warped!=null){x=warped.x();y=warped.y();cost=warped.cost();}
@@ -210,6 +219,7 @@ final class LocalGroundAnchor {
             if(trace!=null)trace.hit(f,x,y,next==null?-1:pairs.size());
             if(next!=null)pairs.add(new Pair(f.ground(),next,cost,f.x(),f.y()));
         }
+        if(spareTime!=null&&!FloorBand.permits(spareTime))return null;
         Fit fit=fit(pairs,trace);
         if(fit!=null&&fit.translation().length()>.65)fit=null;
         if(reference.band()){

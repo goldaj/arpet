@@ -906,6 +906,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
             "bandCoarse",m.trace().coarse(),"bandSelected",m.trace().band(),
+            "bandLimited",m.trace().bandLimited(),
             "bandFit",m.local()!=null&&m.local().key().reference().band(),
             "bandReturn",m.probe()!=null&&m.probe().key().reference().band(),
             "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),
