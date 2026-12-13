@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
  * against the new image. Reprojected pixels never re-enter this history. */
 final class ReliefHistory {
     private static final long LIFE=610_000_000L;
+    private static final long HELD_LIMIT=12_000_000_000L,MAX_GAP=1_600_000_000L;
     private static final int CAP=3;
     // The mask stores a conservative upper bound. Undo the typical
     // uncertainty margin for projection, retain it for the depth test.
@@ -22,16 +23,44 @@ final class ReliefHistory {
     private record Entry(View view,byte[] field){}
     private final ArrayDeque<Entry> layers=new ArrayDeque<>(CAP);
     private int restored;
+    private long checked,sourceAge;
     int restored(){return restored;}
-    void clear(){layers.clear();restored=0;}
+    long sourceAge(){return sourceAge;}
+    void clear(){layers.clear();restored=0;checked=sourceAge=0;}
+
+    // The original samples are immutable after publication. Only the deque
+    // and continuity clock belong to the separate stationary reviewer.
+    ReliefHistory snapshot(){
+        if(layers.isEmpty())return null;
+        var result=new ReliefHistory();
+        result.layers.addAll(layers);
+        result.checked=checked;
+        return result;
+    }
 
     byte[] merge(View now,byte[] measured){
-        restored=0;
+        return validate(now,measured,false);
+    }
+
+    // Called only on visual AND inertial continuity. Recheck the original
+    // static samples, never copy a semantic layer or start a new lifetime.
+    byte[] held(View now){
+        if(layers.isEmpty()||now.image().blurred()||now.camera().time()<=checked||
+                now.camera().time()-checked>MAX_GAP){clear();return null;}
+        var result=validate(now,null,true);
+        if(restored<10){clear();return null;}
+        return result;
+    }
+
+    private byte[] validate(View now,byte[] measured,boolean held){
+        restored=0;sourceAge=0;
         var f=now.image();
         var c=now.camera();
         long t=c.time();
-        while(!layers.isEmpty()&&t-layers.getLast().view.camera().time()>LIFE)layers.removeLast();
+        long limit=held?HELD_LIMIT:LIFE;
+        while(!layers.isEmpty()&&t-layers.getLast().view.camera().time()>limit)layers.removeLast();
         if(!layers.isEmpty()&&t<=layers.getFirst().view.camera().time())clear();
+        checked=t;
         byte[] depth=measured;
         int w=f.width(),h=f.height();
         for(var previous:layers){
@@ -40,6 +69,7 @@ final class ReliefHistory {
             var delta=a.centre().minus(c.centre());
             if(!f.crop().equals(old.crop())||old.width()!=w||old.height()!=h||a.forward().dot(c.forward())<.90
                     ||delta.norm()>.37)continue;
+            if(held&&(delta.norm()>.065||a.forward().dot(c.forward())<.9994||a.up().dot(c.up())<.9994))continue;
             var map=new RayTransfer(a,c);
             for(int y=0;y<h;y++)for(int x=0;x<w;x++){
                 int level=previous.field[y*w+x]&255;
@@ -52,6 +82,12 @@ final class ReliefHistory {
                 int i=(int)(u+.5),j=(int)(v+.5),k=j*w+i;
                 if(depth!=null&&depth[k]!=0||now.mask()!=null&&SceneObjects.moving(now.mask().label(i,j)))continue;
                 if(Math.abs(f.at(i,j)-old.at(x,y))>18)continue;
+                if(held){
+                    if(x<1||y<1||x>=w-1||y>=h-1||i<1||j<1||i>=w-1||j>=h-1)continue;
+                    int dx=(f.at(i+1,j)-f.at(i-1,j))-(old.at(x+1,y)-old.at(x-1,y));
+                    int dy=(f.at(i,j+1)-f.at(i,j-1))-(old.at(x,y+1)-old.at(x,y-1));
+                    if(Math.abs(dx)+Math.abs(dy)>41)continue;
+                }
                 if(w%4==0&&h%4==0&&f.chroma()!=null&&old.chroma()!=null&&f.chroma().length==w*h/8&&old.chroma().length==w*h/8){
                     int a0=2*((y/4)*(w/4)+x/4),b0=2*((j/4)*(w/4)+i/4);
                     var p=old.chroma();var q=f.chroma();
@@ -62,6 +98,7 @@ final class ReliefHistory {
                 if(far>=255*DepthMatte.STEP||c.centre().y()+far*up<.105)continue;
                 if(depth==measured)depth=measured==null?new byte[w*h]:measured.clone();
                 depth[k]=(byte)Math.ceil(far/DepthMatte.STEP);
+                sourceAge=Math.max(sourceAge,t-a.time());
                 restored++;
             }
         }

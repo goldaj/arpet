@@ -62,6 +62,8 @@ final class SpatialDisplay {
                    float[] view,int width,int height,boolean ready){
         var seg=last==null?null:last.segmentation();
         var mesh=last==null?null:last.geometry();
+        var checked=perception.rechecked();
+        if(checked!=null&&(mesh==null||checked.view().camera().time()>mesh.view().camera().time()))mesh=checked;
         DepthMatte.Layer surface=null;
         if(seg!=null&&time-seg.view().camera().time()<=850*MS&&seg.matte().covered()>0&&crop.equals(seg.view().image().crop())){
             if(mesh!=null&&mesh.covered()>0&&crop.equals(mesh.view().image().crop()))surface=mesh;

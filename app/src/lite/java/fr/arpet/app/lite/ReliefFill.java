@@ -11,7 +11,23 @@ import java.util.List;
  * observation or a camera measurement. Work in two-pixel tiles. */
 final class ReliefFill {
     private static final int LIMIT=4600,RADIUS=18;
-    private int[] queue=new int[0],source=new int[0];
+    // A matched corner can lie precisely on the foreground side of a
+    // two-tone edge. Do not copy its depth over the other material.
+    private static int edgeTone(GroundFlow.Frame f,int x,int y){
+        int lo=255,hi=0;
+        for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++){
+            int grey=f.at(i,j);lo=Math.min(lo,grey);hi=Math.max(hi,grey);
+        }
+        if(hi-lo<61)return -1;
+        int spread=0;
+        for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++){
+            int grey=f.at(i,j);
+            spread+=Math.min(grey-lo,hi-grey);
+        }
+        return spread<=64?f.at(x,y):-1;
+    }
+
+    private int[] queue=new int[0],source=new int[0],tones=new int[0];
     private byte[] visits=new byte[0];
 
     private static final class Eye {
@@ -59,12 +75,14 @@ final class ReliefFill {
         if(queue.length<size){queue=new int[size];source=new int[size];visits=new byte[size];}
         Arrays.fill(visits,(byte)0);
         int tail=0;
+        if(tones.length<points.size())tones=new int[points.size()];
         for(int i=0;i<points.size();i++){
             var p=points.get(i);
             if(!p.checked()||p.world().y()<.135||p.score()<.86||p.depth()>4.6)continue;
             if(!supported(points,p))continue;
             int k=p.y()/2*stride+p.x()/2;
             queue[tail++]=k;source[k]=i;visits[k]=1;
+            tones[i]=edgeTone(f,p.x(),p.y());
         }
         if(tail==0)return null;
         Eye left=new Eye(c,pair);
@@ -87,6 +105,9 @@ final class ReliefFill {
             double d=p.depth();
             int l=f.at(x,y),r=f.at(x+1,y),m=f.at(x,y+1),n=f.at(x+1,y+1);
             int mean=(l+r+m+n+2)/4,gx=r+n-l-m,gy=m+n-l-r;
+            int anchor=tones[index];
+            boolean edge=anchor>=0;
+            if(edge&&distance>0&&Math.abs(anchor-mean)>32)continue;
             if(distance>64){
                 int root=(f.at(p.x(),p.y())+f.at(p.x()+1,p.y())+f.at(p.x(),p.y()+1)+f.at(p.x()+1,p.y()+1))/4;
                 if(Math.abs(root-mean)>37)continue;
@@ -122,7 +143,10 @@ final class ReliefFill {
             }
             int start=y*w+x;
             byte q=(byte)Math.ceil(far/DepthMatte.STEP);
-            depth[start]=depth[start+1]=depth[start+w]=depth[start+w+1]=q;
+            if(!edge||Math.abs(l-anchor)<=40)depth[start]=q;
+            if(!edge||Math.abs(r-anchor)<=40)depth[start+1]=q;
+            if(!edge||Math.abs(m-anchor)<=40)depth[start+w]=q;
+            if(!edge||Math.abs(n-anchor)<=40)depth[start+w+1]=q;
             if(distance>=RADIUS*RADIUS||budget<=0)continue;
             for(int j=0;j<4&&budget>0;j++){
                 int cell=k+(j==0?-1:j==1?1:j==2?-stride:stride);

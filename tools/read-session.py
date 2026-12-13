@@ -338,6 +338,18 @@ class Mode:
                 self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
             if finite(d.get("headingDeltaRad")):
                 self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
+        elif name == "lite.recheck":
+            self.states["contrôles du relief au repos"] += 1
+            self.add("Contrôle du relief, durée (ms)", d.get("elapsedNs"), 1e-6)
+            self.add("Contrôle du relief, temps CPU (ms)", d.get("cpuNs"), 1e-6)
+            self.add("Contrôle du relief, âge à la fin (ms)", d.get("latencyNs"), 1e-6)
+            self.add("Relief, pixels géométriques", d.get("mesh"))
+            self.add("Relief, pixels revalidés", d.get("revalidated"))
+            if finite(d.get("sourceAgeNs")) and d["sourceAgeNs"] > 0:
+                self.add("Relief, âge de la source revalidée (ms)", d["sourceAgeNs"], 1e-6)
+                self.states["reliefs revérifiés au repos"] += 1
+            else:
+                self.states["reliefs abandonnés au repos"] += 1
         elif name == "lite.spatial":
             if d.get("supportedView"):
                 self.states["vues fixes confirmées"] += 1
@@ -350,8 +362,12 @@ class Mode:
                 self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
                 self.add("Relief, base (cm)", d.get("baselineM"), 100)
                 self.add("Relief, points vérifiés", d.get("checked"))
+                if d.get("stereoStride") in (1, 2, 4, 8) and finite(d.get("stereoStride")):
+                    self.add("Relief, grille demandée (%)", 100 / d["stereoStride"])
                 self.add("Relief, pixels géométriques", d.get("mesh"))
                 self.add("Relief, pixels revalidés", d.get("revalidated"))
+                if finite(d.get("sourceAgeNs")) and d["sourceAgeNs"] > 0:
+                    self.add("Relief, âge de la source revalidée (ms)", d["sourceAgeNs"], 1e-6)
             if finite(d.get("inferenceNs")) and d["inferenceNs"] > 0:
                 self.add("Segmentation (ms)", d["inferenceNs"], 1e-6)
                 self.add("Pixels du masque proposé", d.get("matte"))

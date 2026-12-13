@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** A single low priority CPU lane, no backlog of camera frames. Strong
+/** A single low priority detector, no backlog of camera frames. Strong
  * measurements feed the map. A held lens may refresh semantics and people,
  * but cannot fabricate stereo from IMU-only extrapolation. */
 final class ScenePerception {
@@ -29,6 +29,8 @@ final class ScenePerception {
         t.setDaemon(true);return t;
     });
     private final DepthSweep sweep=new DepthSweep();
+    private final StereoBudget budget=new StereoBudget();
+    private final HeldSurface still=new HeldSurface();
     private final SurfaceAtlas atlas=new SurfaceAtlas();
     private LocalSegmenter detector;
     private volatile boolean disabled;
@@ -62,10 +64,11 @@ final class ScenePerception {
     synchronized void close(){
         if(destroyed)return;
         active(false);destroyed=true;
-        worker.shutdown();
+        worker.shutdown();still.close();
     }
     synchronized void reset(){
         generation++;lastMeasured=next=lastPreview=nextInfer=0;pending=null;ready=null;dropped=0;
+        still.clear();
     }
     synchronized void visionStopped(){
         reset();
@@ -101,7 +104,7 @@ final class ScenePerception {
         detector=null;resetWorker();shelf.interrupt();inferCost=geometryCost=0;disabled=false;
     }
     private void resetWorker(){
-        semantic=null;familiar=null;shelf.discontinuity();atlas.clear();sweep.clear();
+        semantic=null;familiar=null;shelf.discontinuity();atlas.clear();sweep.clear();budget.reset();
         model=SurfaceAtlas.Model.EMPTY;nextInfer=0;failed=0;
     }
 
@@ -122,6 +125,9 @@ final class ScenePerception {
             lastMeasured=time;
             if(now<next){dropped++;return;}
         }else{
+            // A busy detector must never postpone the continuity check.
+            if(held)still.offer(frame,pose);
+            else still.interrupt(time);
             boolean maintain=held&&ready!=null&&!ready.model.cloud().isEmpty()&&time-ready.model.time()>675*MS;
             if(time<=lastPreview||!maintain&&(disabled||now<nextInfer)||lastMeasured>0&&time-lastMeasured<260*MS)return;
             if(busy){dropped++;return;}
@@ -162,6 +168,7 @@ final class ScenePerception {
         });
     }
     Result current(){return ready;}
+    DepthMatte.Layer rechecked(){return still.current();}
     private void run(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,long token,int lost,
                      boolean strained,boolean held){
         long start=SystemClock.elapsedRealtimeNanos(),t=raw.camera().time();
@@ -192,11 +199,13 @@ final class ScenePerception {
         if(generation!=token)return;
         long before=SystemClock.elapsedRealtimeNanos();
         var view=new DepthSweep.View(raw.image(),raw.camera(),mask);
-        var stereo=measured?sweep.measure(view):new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
+        int stride=measured?budget.choose(strained,before-t,inferCost):0;
+        var stereo=measured?sweep.measure(view,stride):
+            new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         if(measured)model=atlas.update(raw.camera(),stereo,lines);
         else if(held&&!model.cloud().isEmpty()&&t-model.time()>675*MS)
             model=atlas.hold(raw.camera());
-        else if(t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}
+        else if(!held&&t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}
         if(generation!=token)return;
         DepthMatte.Layer mesh=null;
         if(mask!=null){
@@ -210,18 +219,22 @@ final class ScenePerception {
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
         long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
         cpu=android.os.Debug.threadCpuTimeNanos()-cpu;
+        if(measured&&stereo.tested()>0)budget.observe(stride,cost,strained);
         if(measured)geometryCost=geometryCost==0?cost:(3*geometryCost+cost)/4;
         long delay=Math.max(strained?230*MS:135*MS,Math.min(920*MS,geometryCost*5));
         synchronized(this){
             if(generation!=token)return;
-            if(measured)next=start+delay;
+            if(measured){
+                next=start+delay;
+                still.remember(t,sweep.snapshot());
+            }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,detector!=null);
         }
         if(SessionLog.enabled()){
             SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"supportedView",held,
                 "skipped",lost,"elapsedNs",finish-start,
                 "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",inference,"cpuNs",cpu,"maskReused",reuse,
-                "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,
+                "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,"stereoStride",stride,
                 "baselineM",stereo.baseline(),"tested",stereo.tested(),"keyNs",stereo.keyTime(),
                 "points",stereo.points().size(),"checked",stereo.checked(),"retained",model.cloud().size(),
                 "waiting",model.waiting(),"retired",model.retired(),"contradictions",model.conflicts(),
@@ -230,6 +243,7 @@ final class ScenePerception {
                 "matte",mask==null?null:semantic.matte.covered(),
                 "mesh",mask!=null?semantic.matte.geometry():mesh==null?0:mesh.geometry(),
                 "revalidated",measured?sweep.restored():0,
+                "sourceAgeNs",measured?sweep.sourceAge():0,
                 "placeCount",familiar==null?0:familiar.places(),"views",familiar==null?0:familiar.views(),
                 "agreement",familiar==null?0:familiar.score(),"second",familiar==null?0:familiar.next(),
                 "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known(),

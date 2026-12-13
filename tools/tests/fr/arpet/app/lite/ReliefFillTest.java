@@ -45,7 +45,42 @@ public final class ReliefFillTest {
         check(field[96*W+70]==0&&field[96*W+52]==0&&field[104*W+58]==0,"ambiguous floor spread");
     }
 
+    private static void stationary(){
+        var history=new ReliefHistory();
+        var original=layer(fixed(0,0),56).distances();
+        history.merge(fixed(0,0),original);
+        var sibling=history.snapshot();
+        check(sibling!=null&&nonzero(sibling.held(fixed(2,0)))>0,"independent snapshot");
+        sibling.clear();
+        check(sibling.snapshot()==null,"empty snapshot");
+        for(int i=2;i<=54;i+=2){
+            int count=nonzero(history.held(fixed(i,0)));
+            check(count>=300&&history.restored()==count,"static foreground lost at "+i);
+            check(history.sourceAge()==i*220_000_000L,"evidence timestamp reset");
+        }
+        check(nonzero(history.held(fixed(56,0)))==0,"supported foreground expired");
+        check(history.sourceAge()==0,"no apparent evidence on expiry");
+        history.merge(fixed(60,0),original);
+        check(nonzero(history.held(fixed(69,0)))==0,"suspension over limit");
+        history.merge(fixed(70,0),original);
+        check(nonzero(history.held(fixed(72,4)))==0,"a moving object must replace its region");
+        check(nonzero(history.held(fixed(74,0)))==0,"removed surface returned");
+        history.merge(fixed(76,0),original);
+        check(nonzero(history.held(fixed(78,3)))==0,"blur on stand");
+        history.merge(fixed(80,0),original);
+        var covered=fixed(82,0);
+        for(int y=80;y<=106;y++)for(int x=54;x<=74;x++)covered.image().grey()[y*W+x]^=(byte)128;
+        check(nonzero(history.held(covered))==0,"replaced material");
+        history.merge(fixed(84,0),original);
+        check(nonzero(history.held(DepthSweepTest.view(86,0,.24,0,0,.50)))==0,"moved camera");
+        history.merge(fixed(88,0),original);
+        check(nonzero(history.held(fixed(90,0)))>0,"new capture");
+        history.clear();
+        check(nonzero(history.held(fixed(92,0)))==0,"reset");
+    }
+
     public static void main(String[] args){
+        stationary();
         lowFoot();
         var stereo=new DepthSweep();
         int expanded=0,behind=0,fore=0,available=0;

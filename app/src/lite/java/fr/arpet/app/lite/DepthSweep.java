@@ -18,7 +18,9 @@ final class DepthSweep {
         }
     }
     private final ReliefHistory history=new ReliefHistory();
+    private final ParallaxBound bound=new ParallaxBound();
     private final ReliefFill fill=new ReliefFill();
+    private int phase;
     private int[] witness=new int[0];
     private final ArrayList<View> keys=new ArrayList<>(7);
     private static final double LOW=1/5.,HIGH=1/.32;
@@ -27,9 +29,13 @@ final class DepthSweep {
     private final double[] patch=new double[WIDTH*WIDTH];
     private final double[] offX=new double[WIDTH*WIDTH],offY=new double[WIDTH*WIDTH];
 
-    void clear(){keys.clear();history.clear();}
+    void clear(){keys.clear();history.clear();phase=0;}
     int restored(){return history.restored();}
-    Result measure(View now){
+    long sourceAge(){return history.sourceAge();}
+    ReliefHistory snapshot(){return history.snapshot();}
+    Result measure(View now){return measure(now,1);}
+    Result measure(View now,int stride){
+        if(stride!=1&&stride!=2&&stride!=4&&stride!=8)throw new IllegalArgumentException("stereo stride");
         var f=now.image;
         var c=now.camera;
         if(f.blurred()||c==null)return new Result(Collections.emptyList(),0,0,0,-1);
@@ -71,9 +77,13 @@ final class DepthSweep {
         // Rotate the sampling grid. The patch fit can tolerate some shear,
         // but never move a sample away from its epipolar ray to force a hit.
         offsets(c,other);
+        // Keep 2 x 2 neighbourhoods for surface support even at low cost.
+        // Rotate the chosen groups across captures to avoid a permanent hole.
+        int selected=phase++&(stride-1);
         for(int y=4;y<f.height()-4;y+=6){
             if(Thread.currentThread().isInterrupted())break;
             for(int x=4;x<f.width()-4;x+=6){
+                if(((x/12+5*(y/12))&(stride-1))!=selected)continue;
                 int type=now.mask==null?0:now.mask.label(x,y);
                 if(SceneObjects.moving(type))continue;
                 double power=prepare(f,x,y);
@@ -136,6 +146,7 @@ final class DepthSweep {
             }
         }
         byte[] field=checked==0?null:fill.build(now,key,checks,available,cloud,witness);
+        if(available>0)field=bound.extend(now,key,checks,available,field);
         return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field));
     }
 

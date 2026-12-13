@@ -34,6 +34,24 @@ class SessionVersionTest(unittest.TestCase):
         self.assertEqual(mode.states["images caméra réutilisées"], 1)
         self.assertEqual(mode.states["lectures monochromes"], 0)
 
+    def test_stationary_rechecks_are_not_new_measurements(self):
+        mode = reader["Mode"]("lite")
+        for i, stride in enumerate((1, 2, 4, 8, 0, None, "8")):
+            mode.observe(event(i, "lite.spatial", {"measured": True, "stereoStride": stride}), 1., None)
+        mode.observe(event(8, "lite.spatial", {"supportedView": True, "measured": False, "mesh": 0,
+                     "revalidated": 0, "sourceAgeNs": 0}), 1., None)
+        mode.observe(event(9, "lite.recheck", {"mesh": 167, "elapsedNs": 4_000_000,
+                     "revalidated": 167, "sourceAgeNs": 2_500_000_000}), 1., None)
+        mode.observe(event(10, "lite.recheck", {"mesh": 0, "revalidated": 0, "sourceAgeNs": 0}), 1., None)
+        self.assertEqual(list(mode.metrics["Relief, grille demandée (%)"]), [100., 50., 25., 12.5])
+        self.assertEqual(list(mode.metrics["Relief, âge de la source revalidée (ms)"]), [2500.])
+        self.assertEqual(list(mode.metrics["Relief, pixels revalidés"]), [167, 0])
+        self.assertEqual(list(mode.metrics["Contrôle du relief, durée (ms)"]), [4.])
+        self.assertEqual(mode.states["contrôles du relief au repos"], 2)
+        self.assertEqual(mode.states["reliefs abandonnés au repos"], 1)
+        self.assertEqual(mode.states["reliefs revérifiés au repos"], 1)
+        self.assertEqual(mode.states["perceptions avec pose mesurée"], 7)
+
     def test_rc6_spatial_metrics_do_not_echo_places(self):
         mode = reader["Mode"]("lite")
         mode.observe(event(1, "lite.spatial", {"captureNs": 22, "measured": True, "cpuNs": 5_000_000,

@@ -89,7 +89,13 @@ public final class ReliefReplay {
 
     public static void main(String[] args)throws Exception{
         Locale.setDefault(Locale.ROOT);
-        if(args.length!=1&&args.length!=2)throw new IllegalArgumentException("sequence.apd [etiquettes.bin]");
+        int stride=1;
+        if(args.length>0&&args[args.length-1].startsWith("--stride=")){
+            stride=Integer.parseInt(args[args.length-1].substring("--stride=".length()));
+            args=Arrays.copyOf(args,args.length-1);
+        }
+        if((args.length!=1&&args.length!=2)||(stride!=1&&stride!=2&&stride!=4&&stride!=8))
+            throw new IllegalArgumentException("sequence.apd [etiquettes.bin] [--stride=1|2|4|8]");
         var origin=RgbdReplay.read(Files.newInputStream(Path.of(args[0])));
         var sweep=new DepthSweep();
         var atlas=new SurfaceAtlas();
@@ -108,7 +114,7 @@ public final class ReliefReplay {
                 }
                 long start=System.nanoTime();
                 var view=new DepthSweep.View(frame,camera,mask);
-                var result=sweep.measure(view);
+                var result=sweep.measure(view,stride);
                 var model=atlas.update(camera,result,List.of());
                 var ranges=ObjectRanges.solve(view,result,model);
                 var matte=DepthMatte.build(view,result,ranges);
