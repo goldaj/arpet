@@ -82,6 +82,7 @@ final class ScenePerception {
         worker.execute(()->{if(on)shelf.startVisit();else shelf.interrupt();});
     }
     String[] names(){return shelf.names();}
+    String learningStatus(){return places?shelf.progress():"";}
     synchronized void remember(String name){
         if(destroyed||!foreground)return;
         if(!enabled||!places){shelf.note("Active les objets et les lieux dans Réglages");return;}
@@ -220,7 +221,8 @@ final class ScenePerception {
                 "matte",mask==null?null:semantic.matte.covered(),"mesh",mesh==null?0:mesh.geometry(),
                 "placeCount",familiar==null?0:familiar.places(),"views",familiar==null?0:familiar.views(),
                 "agreement",familiar==null?0:familiar.score(),"second",familiar==null?0:familiar.next(),
-                "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known());
+                "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known(),
+                "learning",familiar!=null&&familiar.learning(),"placeTimeout",familiar!=null&&familiar.timedOut());
         }
     }
     private static float[] patches(SurfaceAtlas.Model model){

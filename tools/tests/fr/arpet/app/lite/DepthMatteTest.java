@@ -31,6 +31,18 @@ public final class DepthMatteTest {
         if(frame==null||frame.texture().get(i+1)==0)return Double.POSITIVE_INFINITY;
         return (frame.texture().get(i)&255)*DepthMatte.STEP;
     }
+    private static DepthSweep.View upperBody(boolean merged,boolean arm){
+        var pose=new AnchoredPose.Pose(new Vec2(0,0),1.37);
+        var f=new GroundFlow.Frame(W,H,new byte[W*H],MotionFixture.orientation(0,.15,0),
+            new LiteGeometry.Crop(1,1,.257,.457,0),1.37,T,pose.horizontal());
+        var data=new byte[W*H];var weights=new byte[W*H];
+        Arrays.fill(weights,(byte)238);
+        for(int y=0;y<165;y++)for(int x=0;x<W;x++){
+            if(merged&&y>35&&x>51&&x<75)continue;
+            if(Math.abs(x-64)<=(arm&&y<90&&y>80?63:y<138?44:22))data[y*W+x]=15;
+        }
+        return new DepthSweep.View(f,Camera.from(f,pose),SceneObjects.components(W,H,data,weights));
+    }
     public static void main(String[] args){
         var matte=new DepthMatte(W,H);
         var human=sample(SceneObjects.PERSON,0,T,14,0);
@@ -44,6 +56,20 @@ public final class DepthMatteTest {
         var now=sample(SceneObjects.PERSON,6,T+250_000_000L,14,0);
         var moved=matte.project(layer,now.camera(),now.image());
         check(moved!=null&&moved.shifted()==1&&at(moved,48,70)>50&&at(moved,86,70)<2,"moving person reprojection");
+        var crossing=sample(SceneObjects.PERSON,24,T+175_000_000L,14,0);
+        var fast=matte.project(layer,crossing.camera(),crossing.image());
+        check(fast!=null&&fast.shifted()==1&&at(fast,54,70)>20&&at(fast,92,70)<2,"wide motion");
+        check(matte.project(layer,crossing.camera(),null)==null,"no stale motion without a live image");
+        var body=ObjectRanges.solve(upperBody(false,false),EMPTY,SurfaceAtlas.Model.EMPTY).get(0);
+        var arm=ObjectRanges.solve(upperBody(false,true),EMPTY,SurfaceAtlas.Model.EMPTY).get(0);
+        var group=ObjectRanges.solve(upperBody(true,false),EMPTY,SurfaceAtlas.Model.EMPTY).get(0);
+        check(body.source()==ObjectRanges.Source.SILHOUETTE&&body.at()==null&&body.far()<1.9,
+            "partial person can mask but cannot steer");
+        check(arm.source()==body.source()&&Math.abs(body.depth()-arm.depth())<DepthMatte.STEP,"brief outstretched arm");
+        check(group.source()!=ObjectRanges.Source.SILHOUETTE,"do not fuse two people into one scale");
+        var terrain=new RoomTerrain();
+        terrain.objects(T,List.of(body));
+        check(terrain.immediate().isEmpty(),"no unlocated person on the map");
         Arrays.fill(now.image().grey(),(byte)22);
         check(matte.project(layer,now.camera(),now.image())==null,"left the frame");
         var stale=sample(SceneObjects.PERSON,0,T+650_000_000L,14,0);

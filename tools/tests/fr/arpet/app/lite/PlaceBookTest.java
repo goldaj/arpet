@@ -50,7 +50,7 @@ public final class PlaceBookTest {
         check(!empty.learning(),"pause cancels capture");
         check(book.size()==1&&book.views()==1,"unique view");
         var raw=book.encode();
-        check(raw.length<1100,"size");
+        check(raw.length<1850,"one print stays below 1.85 kB");
         var restored=PlaceBook.decode(raw);
         check(!restored.observe(b,2700*MS).known(),"no instant match");
         var ok=restored.observe(b,3100*MS);

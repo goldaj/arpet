@@ -12,7 +12,7 @@ import java.util.zip.CRC32;
 /** A named place can have several independent views across visits. This
  * memory can inform attention, never the Lite pose solver or the fixed anchor. */
 final class PlaceBook {
-    static final int PLACES=10,VIEWS=6;
+    static final int PLACES=10,VIEWS=6,MAX_BYTES=112*1024;
     private static final long MS=1_000_000L;
     private static final int MAGIC=0x41504c31;
     record Reading(int places,int views,int score,int next,int repeat,boolean known,boolean changed,
@@ -64,6 +64,11 @@ final class PlaceBook {
         interrupt();
     }
     boolean learning(){return !learning.isEmpty();}
+    long deadline(){return learning()?until:0;}
+    int captured(){
+        var target=learning()?find(learning):null;
+        return target==null?0:target.views.size();
+    }
     Reading observe(PlacePrint.Signature signature,long time){
         boolean changed=false,timeout=false;
         if(time<=last||time-last>2_200*MS){
@@ -79,6 +84,7 @@ final class PlaceBook {
             else second=Math.max(second,n);
         }
         if(first>=7&&first-second>=3){
+            if(known!=null&&best!=known)known=null;
             if(pending==best)repeat++;
             else{pending=best;repeat=1;}
             if(repeat>=2){
@@ -129,7 +135,7 @@ final class PlaceBook {
         return bytes.toByteArray();
     }
     static PlaceBook decode(byte[] bytes) throws IOException {
-        if(bytes.length<16||bytes.length>65536)throw new IOException("size");
+        if(bytes.length<16||bytes.length>MAX_BYTES)throw new IOException("size");
         var book=new PlaceBook();
         try(var in=new DataInputStream(new ByteArrayInputStream(bytes))){
             if(in.readInt()!=MAGIC)throw new IOException("version");

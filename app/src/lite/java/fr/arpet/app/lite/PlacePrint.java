@@ -9,7 +9,7 @@ import java.util.Random;
  * geographic position or source patch is serialized. They remain sensitive
  * visual fingerprints and belong only in the app's non-backed-up storage. */
 final class PlacePrint {
-    static final int CAP=48;
+    static final int CAP=96;
     record Feature(int x,int y,long first,long second){
         int distance(Feature b){return Long.bitCount(first^b.first)+Long.bitCount(second^b.second);}
     }
@@ -33,19 +33,24 @@ final class PlacePrint {
     static Signature extract(GroundFlow.Frame f,SceneObjects.Mask mask){
         if(f.blurred()||f.width()!=128||f.height()!=192)return EMPTY;
         ArrayList<Corner> candidates=new ArrayList<>(128);
-        for(int y=10;y<f.height()-10;y+=13)for(int x=10;x<f.width()-10;x+=12){
-            int best=1500,u=-1,v=-1;
-            for(int j=y;j<Math.min(y+13,f.height()-10);j++)
-                for(int i=x;i<Math.min(x+12,f.width()-10);i++){
-                    int xx=0,yy=0,xy=0;
-                    for(int b=j-1;b<=j+1;b++)for(int a=i-1;a<=i+1;a++){
-                        int dx=f.at(a+1,b)-f.at(a-1,b),dy=f.at(a,b+1)-f.at(a,b-1);
-                        xx+=dx*dx;yy+=dy*dy;xy+=dx*dy;
-                    }
-                    int q=(int)(((long)xx*yy-(long)xy*xy)/(1.+xx+yy));
-                    if(q>best){best=q;u=i;v=j;}
-                }
-            if(u>0&&!moving(mask,u,v))candidates.add(new Corner(u,v,best));
+        // Local maxima survive shifts across the old fixed grid boundaries.
+        // Use the weaker direction so long, straight joints cannot dominate.
+        int w=f.width(),h=f.height();
+        int[] scores=new int[w*h];
+        for(int j=11;j<h-11;j++)for(int i=11;i<w-11;i++){
+            int xx=0,yy=0,xy=0;
+            for(int b=j-1;b<=j+1;b++)for(int a=i-1;a<=i+1;a++){
+                int dx=f.at(a+1,b)-f.at(a-1,b),dy=f.at(a,b+1)-f.at(a,b-1);
+                xx+=dx*dx;yy+=dy*dy;xy+=dx*dy;
+            }
+            int q=(int)(((long)xx*yy-(long)xy*xy)/(1.+xx+yy));
+            if(q>1500)scores[j*w+i]=q;
+        }
+        for(int j=11;j<h-11;j++)for(int i=11;i<w-11;i++){
+            int l=j*w+i,q=scores[l];
+            if(q<=0||q<=scores[l-1]||q<=scores[l-w]||q<scores[l+1]||q<scores[l+w]||
+               q<=scores[l-w-1]||q<=scores[l-w+1]||q<scores[l+w-1]||q<scores[l+w+1])continue;
+            if(!moving(mask,i,j))candidates.add(new Corner(i,j,q));
         }
         candidates.sort(Comparator.comparingInt(Corner::quality).reversed());
         Feature[] features=new Feature[CAP];int n=0;
@@ -55,11 +60,11 @@ final class PlacePrint {
             Math.atan2(-view[4],view[5]):0;
         double cos=Math.cos(angle),sin=Math.sin(angle);
         int[] offsets=new int[DX.length];
-        for(int i=0;i<offsets.length;i++)offsets[i]=(int)Math.round(cos*DX[i]-sin*DY[i])+
-            f.width()*(int)Math.round(sin*DX[i]+cos*DY[i]);
+        for(int i=0;i<offsets.length;i++)offsets[i]=(int)Math.round(1.1*(cos*DX[i]-sin*DY[i]))+
+            f.width()*(int)Math.round(1.1*(sin*DX[i]+cos*DY[i]));
         for(var c:candidates){
             boolean close=false;
-            for(int j=0;j<n;j++)if(Math.abs(c.x-features[j].x)<9&&Math.abs(c.y-features[j].y)<9){close=true;break;}
+            for(int j=0;j<n;j++)if(Math.abs(c.x-features[j].x)<5&&Math.abs(c.y-features[j].y)<5){close=true;break;}
             if(close)continue;
             int k=c.y*f.width()+c.x;
             long a=0,b=0;int energy=0;
@@ -105,12 +110,12 @@ final class PlacePrint {
                 if(d<best){second=best;link=b;best=d;}
                 else if(d<second)second=d;
             }
-            if(link<0||best>34||best*5>=second*4||cost[link]<=best)continue;
+            if(link<0||best>39||best*10>=second*9||cost[link]<=best)continue;
             if(inverse[link]>=0)links[inverse[link]]=-1;
             else n++;
             links[a]=link;inverse[link]=a;cost[link]=best;
         }
-        if(n<6)return 0;
+        if(n<7)return 0;
         int best=0;
         for(int i=0;i<links.length&&best<n;i++)if(links[i]>=0){
             Feature a=source.points[i],b=dest.points[links[i]];
@@ -121,20 +126,24 @@ final class PlacePrint {
                 if(length<26*26)continue;
                 double co=(u*x+v*y)/length,si=(v*x-u*y)/length,square=co*co+si*si;
                 if(square<.38||square>2.65)continue;
-                int count=0,x1=128,y1=192,x2=0,y2=0;
+                int count=0,tight=0,x1=128,y1=192,x2=0,y2=0;
                 for(int k=0;k<links.length;k++)if(links[k]>=0){
                     var p=source.points[k];var q=dest.points[links[k]];
                     double dx=b.x+co*(p.x-a.x)-si*(p.y-a.y)-q.x;
                     double dy=b.y+si*(p.x-a.x)+co*(p.y-a.y)-q.y;
-                    if(dx*dx+dy*dy<6.7*6.7){
+                    double error=dx*dx+dy*dy;
+                    if(error<8.5*8.5){
                         count++;
+                        if(error<4.5*4.5&&p.distance(q)<33)tight++;
                         x1=Math.min(x1,p.x);x2=Math.max(x2,p.x);
                         y1=Math.min(y1,p.y);y2=Math.max(y2,p.y);
                     }
                 }
-                if(count>best&&x2-x1>=24&&y2-y1>=24)best=count;
+                if(tight>=3&&count>best&&x2-x1>=24&&y2-y1>=24)best=count;
             }
         }
-        return best;
+        // A larger pool produces more accidental matches. In sparse
+        // scenes the smaller, still spatially spread consensus can win.
+        return best<8&&Math.min(source.size(),dest.size())>48?0:best;
     }
 }

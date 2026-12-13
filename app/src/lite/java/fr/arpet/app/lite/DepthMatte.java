@@ -20,6 +20,7 @@ final class DepthMatte {
     private final int[] sx=new int[25],sy=new int[25];
     private final boolean[] valid=new boolean[25];
     private final int[] dx=new int[29],dy=new int[29];
+    private final SilhouetteMotion motion=new SilhouetteMotion();
 
     DepthMatte(int w,int h){
         this.w=w;this.h=h;
@@ -75,6 +76,7 @@ final class DepthMatte {
                         (c.forward().z()+tx*c.right().z()+ty*c.up().z())*slopeZ;
                     if(dot<.115)continue;
                     far=object.depth()*(norm/dot)+object.margin();
+                    if(s.label()==SceneObjects.PERSON)far+=SilhouetteLimit.edge(mask,s.id(),x,y);
                     moving[k]=(byte)s.id();
                 }
                 write(depth,k,far);
@@ -97,10 +99,20 @@ final class DepthMatte {
         Arrays.fill(near,(byte)0);
         if(layer.mobiles>0){
             Arrays.fill(valid,false);Arrays.fill(sx,0);Arrays.fill(sy,0);
+            int budget=3;
             for(var s:layer.view.mask().objects())if(SceneObjects.moving(s.label())){
                 if(age>510*MS){stale++;continue;}
-                boolean ok=age<=95*MS||recent!=null&&recent.width()==w&&recent.height()==h&&
-                    Math.abs(target.time()-recent.time())<=90*MS&&match(layer,s,target,recent,delta);
+                boolean ok=age<=50*MS;
+                if(!ok&&recent!=null&&recent.width()==w&&recent.height()==h&&
+                        Math.abs(target.time()-recent.time())<=90*MS){
+                    ok=match(layer,s,target,recent,delta);
+                    if(!ok&&budget>0&&s.pixels()>=150){
+                        budget--;
+                        if(motion.follow(layer,s,target,recent,delta)){
+                            sx[s.id()]=motion.x;sy[s.id()]=motion.y;ok=true;
+                        }
+                    }
+                }
                 if(ok){
                     valid[s.id()]=true;
                     if(Math.abs(sx[s.id()])+Math.abs(sy[s.id()])>0)shifted++;
@@ -125,6 +137,7 @@ final class DepthMatte {
             double b=target.cy()+target.fy()*(offY+range*(y0+yx*x+yy*y))/z+sy[id];
             if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5))continue;
             int u=(int)(a+.5),v=(int)(b+.5),p=v*w+u;
+            if(id!=0&&age>50*MS&&Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>42)continue;
             if(id==0&&age>115*MS&&recent!=null&&recent.width()==w&&recent.height()==h&&
                     Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48)continue;
             write(near,p,z-1e-6);

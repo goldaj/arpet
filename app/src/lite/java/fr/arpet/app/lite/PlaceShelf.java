@@ -22,18 +22,26 @@ final class PlaceShelf {
     private volatile String[] names=new String[0];
     private String announced="";
     private long lastMessage;
+    private volatile long until;
+    private volatile int captured;
     PlaceShelf(Context app){
         this.app=app;file=new AtomicFile(new File(app.getNoBackupFilesDir(),"places.v1"));
     }
     void note(String message){ui.post(()->Toast.makeText(app,message,Toast.LENGTH_SHORT).show());}
     String[] names(){return names.clone();}
+    String progress(){
+        long left=until-SystemClock.elapsedRealtimeNanos();
+        if(left<=0)return "";
+        long seconds=(left+999_999_999L)/1_000_000_000L;
+        return "Lieu · "+captured+"/"+PlaceBook.VIEWS+" vues · encore "+seconds+" s";
+    }
     private byte[] read() throws IOException {
         // Open first to allow AtomicFile to recover a legacy .bak file.
         try(var in=file.openRead()){
             var bytes=new ByteArrayOutputStream();
             byte[] data=new byte[4096];
             for(int n;(n=in.read(data))>0;){
-                if(bytes.size()+n>65536)throw new IOException("size");
+                if(bytes.size()+n>PlaceBook.MAX_BYTES)throw new IOException("size");
                 bytes.write(data,0,n);
             }
             return bytes.toByteArray();
@@ -51,18 +59,20 @@ final class PlaceShelf {
         }
         loaded=true;names=book.names();
     }
-    void startVisit(){open();book.startVisit();announced="";}
+    void startVisit(){open();book.startVisit();announced="";until=0;}
     void discontinuity(){book.discontinuity();}
-    void interrupt(){book.interrupt();announced="";}
+    void interrupt(){book.interrupt();announced="";until=0;}
     void learn(String name){
         open();
-        if(book.remember(name,SystemClock.elapsedRealtimeNanos()))note("Montre le lieu lentement sous plusieurs angles pendant 12 s");
-        else note("Nom non valide ou mémoire pleine · oublie un lieu");
+        if(book.remember(name,SystemClock.elapsedRealtimeNanos())){
+            captured=book.captured();until=book.deadline();
+            note("Montre le lieu lentement sous plusieurs angles pendant 12 s");
+        }else note("Nom non valide ou mémoire pleine · oublie un lieu");
     }
     void forget(String name){
         open();
         if(name==null)book.clear();else book.forget(name);
-        announced="";
+        announced="";until=0;
         if(save())note(name==null?"Lieux oubliés":"Lieu oublié");
     }
     private boolean save(){
@@ -80,7 +90,7 @@ final class PlaceShelf {
             names=book.names();
             return true;
         }catch(IOException ex){
-            loaded=false;book.clear();names=new String[0];
+            loaded=false;book.clear();names=new String[0];until=0;
             note("Écriture des lieux impossible · vérifie le stockage");
             SessionLog.event("lite.placeError","read",false);
             return false;
@@ -91,7 +101,8 @@ final class PlaceShelf {
         if(book.size()==0&&!book.learning())return null;
         var print=PlacePrint.extract(view.image(),view.mask());
         var result=book.observe(print,view.camera().time());
-        if(result.timedOut())note("Lieu non ajouté · vise des détails fixes et distinctifs");
+        captured=book.captured();until=book.deadline();
+        if(result.timedOut())note("Vue non ajoutée · vise des détails fixes et distinctifs");
         if(result.changed()&&!save())return null;
         if(!result.known())announced="";
         else if(!result.name().equals(announced)&&(lastMessage==0||view.camera().time()-lastMessage>4_000_000_000L)){

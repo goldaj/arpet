@@ -12,7 +12,7 @@ import java.util.List;
  * the visible floor contact, and carry the uncertainty to the depth test.
  * A person is dynamic and never turns into a saved post. */
 final class ObjectRanges {
-    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH }
+    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH, SILHOUETTE }
     record Range(SceneObjects.Shape shape,double depth,double margin,double confidence,
                  Vec2 at,double width,Source source,int samples){
         boolean usable(){return source!=Source.UNKNOWN&&confidence>=.64;}
@@ -49,6 +49,13 @@ final class ObjectRanges {
                     (!person||extent>.31&&width<2.1&&(s.cutBottom()||extent<2.85)))ground=z;
         }
 
+        if(person){
+            double limit=SilhouetteLimit.estimate(c,s,mask,foot);
+            if(limit>0&&(ground==0||limit<ground)){
+                return new Range(s,limit,.085,s.confidence()*.84,null,
+                    s.width()*limit/c.fx(),Source.SILHOUETTE,0);
+            }
+        }
         double[] depths=new double[0];int count=0;
         if(!mobile){
             depths=new double[stereo.points().size()+model.cloud().size()];

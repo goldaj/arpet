@@ -89,7 +89,7 @@ final class SpatialDisplay {
                 if(shown>=3)break;
                 if(!obj.usable()&&obj.shape().confidence()<.81)continue;
                 text.append(shown++==0?"\n":" · ").append(SceneObjects.name(obj.shape().label()));
-                if(obj.usable())text.append(" ").append(Math.round(obj.depth()*100)).append(" cm");
+                if(obj.usable())text.append(" ≈ ").append(Math.round(obj.depth()*100)).append(" cm");
                 else text.append(" ?");
             }
         }

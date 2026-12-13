@@ -111,10 +111,17 @@ final class DepthSweep {
                         double u=check.camera.cx()+check.camera.fx()*delta.dot(check.camera.right())/zz;
                         double v=check.camera.cy()+check.camera.fy()*delta.dot(check.camera.up())/zz;
                         if(u>6&&v>6&&u<f.width()-7&&v<f.height()-7){
-                            offsets(c,check.camera);
-                            double confidence=correlate(check,u,v,depth/zz,power,type);
-                            offsets(c,other);
-                            if(confidence<.63)continue;
+                            double decision=triple(c,ray,key,check,inv,step,power,type);
+                            if(decision<=0)continue;
+                            depth=1/decision;
+                            p=c.centre().plus(ray.times(depth));
+                            if(depth>5||p.y()<-.115||p.y()>3.)continue;
+                            // Carry only a corroborated, static class into
+                            // frames processed in between inference passes.
+                            if(now.mask==null&&key.mask!=null&&check.mask!=null){
+                                int kind=classAt(key,p);
+                                if(SceneObjects.fixed(kind)&&classAt(check,p)==kind)type=kind;
+                            }
                             checked++;verified=true;
                         }
                     }
@@ -124,6 +131,66 @@ final class DepthSweep {
             }
         }
         return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time());
+    }
+
+    private static int classAt(View image,V point){
+        Camera c=image.camera();
+        V v=point.minus(c.centre());
+        double d=v.dot(c.forward());
+        if(d<=.12)return 0;
+        return image.mask.label((int)Math.round(c.cx()+c.fx()*v.dot(c.right())/d),
+            (int)Math.round(c.cy()+c.fy()*v.dot(c.up())/d));
+    }
+
+    // Refine inverse depth on both independent baselines with seven
+    // subpixel trials, then fit a parabola around their shared maximum.
+    private static double project(double inverse,View eye,V origin,V ray,double[] map){
+        var c=eye.camera;
+        double x=ray.x()+origin.x()*inverse,y=ray.y()+origin.y()*inverse,z=ray.z()+origin.z()*inverse;
+        double depth=x*c.forward().x()+y*c.forward().y()+z*c.forward().z();
+        if(!(depth>.46&&depth<1.88))return -1;
+        map[0]=c.cx()+c.fx()*(x*c.right().x()+y*c.right().y()+z*c.right().z())/depth;
+        map[1]=c.cy()+c.fy()*(x*c.up().x()+y*c.up().y()+z*c.up().z())/depth;
+        return 1/depth;
+    }
+    private final double[] merit=new double[7],keyScore=new double[7],testScore=new double[7],xy=new double[2];
+    private double triple(Camera c,V ray,View key,View check,double inv,double step,double power,int type){
+        var a=c.centre().minus(key.camera.centre());var b=c.centre().minus(check.camera.centre());
+        for(int i=0;i<7;i++){
+            double f=inv+(i-3)*step*.33;
+            double scale=project(f,key,a,ray,xy);
+            keyScore[i]=scale<0?-1:correlate(key,xy[0],xy[1],scale,power,type);
+        }
+        offsets(c,check.camera);
+        int best=-1;
+        double high=-1;
+        for(int i=0;i<7;i++){
+            double f=inv+(i-3)*step*.33;
+            double scale=project(f,check,b,ray,xy);
+            double y=scale<0?-1:correlate(check,xy[0],xy[1],scale,power,type);
+            testScore[i]=y;
+            double x=keyScore[i];
+            merit[i]=(x+y)*.5-.14*Math.abs(x-y);
+            if(merit[i]>high){high=merit[i];best=i;}
+        }
+        double alt=-1;
+        if(best>=1&&best<=5){
+            // Reject repeated slats when the independent ray prefers a
+            // different depth outside this local minimum.
+            for(int direction=-1;direction<=1;direction+=2){
+                double f=inv+(best-3)*step*.33+direction*2.35*step;
+                if(f<LOW||f>HIGH)continue;
+                double scale=project(f,check,b,ray,xy);
+                if(scale>0)alt=Math.max(alt,correlate(check,xy[0],xy[1],scale,power,type));
+            }
+        }
+        offsets(c,key.camera);
+        if(best<1||best>5||high<.81||Math.min(keyScore[best],testScore[best])<.70||
+                alt>testScore[best]+.005)return -1;
+        double previous=merit[best-1],next=merit[best+1];
+        double denom=high*2-previous-next;
+        double sub=denom<.005||previous<0||next<0?0:.5*(next-previous)/denom;
+        return inv+(best-3+sub)*step*.33;
     }
 
     private boolean different(Camera a,Camera b){
