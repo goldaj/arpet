@@ -1,10 +1,29 @@
 # AR Pet — Backlog priorisée
 
+## Vingt priorités du 13 décembre
+
+**Reprise demandée · [Cadrage](VERSION_1.md#reprise-du-13-décembre-2026) · [Journal](CONVERSATIONS.md#reprise-des-vingt-priorités) · [Référence RC5](ESSAIS_RC5.md)**
+
+Les dix-huit tickets sélectionnés dans les [cinquante propositions](#suite-de-la-rc5) et les deux ajouts ci-dessous ont **la même priorité**. Les rubriques historiques P0 à P4 indiquent uniquement le classement d’origine. Les prérequis techniques déterminent l’ordre des essais.
+
+| Groupe | AP-SUITE | Dépendances et contrôle de reprise | État |
+| --- | --- | --- | --- |
+| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | En cours |
+| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | En cours |
+| Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | En cours |
+| Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | En cours |
+| Vie hors caméra | 49 | Retrouver l’activité et la progression du compagnon entre deux visites sans suivi caméra en arrière-plan. | En cours |
+
+| ID ajouté | Objectif | État | Dépendances | Vérification |
+| --- | --- | --- | --- | --- |
+| AP-SUITE-51 | Bouton de réglage du rayon en Libre | En cours | 20, AP-V1-07 | Changer le rayon, vérifier la mémorisation et le retour progressif sans téléportation ni disparition. |
+| AP-SUITE-52 | Dissocier orientation, regard et présence de l’utilisateur | En cours | 16, 20, 23 | Vérifier les initiatives quand on regarde Moka, le rappel, l’observation rapprochée et le verrou Fixe. |
+
 ## Suite de la RC5
 
 **13 décembre 2026 · [Décision et retour du propriétaire](CONVERSATIONS.md#suite-de-la-rc5) · [Cadrage V1](VERSION_1.md) · [Tickets déjà livrés ou à vérifier](#première-version-android)**
 
-Le propriétaire constate une nette amélioration par rapport à son essai précédent et demande de conserver cette liste pour la suite. **Le développement reste en pause.** Les 50 points reprennent les propositions de l’assistant dans leur ordre initial. Leur classement sert à choisir les prochains travaux lors de la reprise. Le périmètre de la version stable reste à arbitrer.
+Le propriétaire constate une nette amélioration par rapport à son essai précédent et demande de conserver cette liste pour la suite. Ce classement date de la pause. La sélection ultérieure figure [en tête du document](#vingt-priorités-du-13-décembre). Le périmètre de la version stable reste à arbitrer.
 
 ### Passage de relais
 

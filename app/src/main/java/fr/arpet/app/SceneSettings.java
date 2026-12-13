@@ -8,6 +8,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Switch;
+import fr.arpet.core.RoamRange;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -21,6 +22,7 @@ public final class SceneSettings {
     public double stride(){return .35+.05*Math.max(0,Math.min(14,prefs.getInt("stride",7)));}
     public boolean free(){return prefs.getBoolean("free",false);}
     public void free(boolean free){prefs.edit().putBoolean("free",free).apply();}
+    public RoamRange range(){return RoamRange.at(prefs.getInt("range",RoamRange.DEFAULT.index()));}
     public boolean first(){return !prefs.getBoolean("met",false);}
     public void met(){prefs.edit().putBoolean("met",true).apply();}
     public static boolean remote(){return !BuildConfig.POSE_ADDRESS.isEmpty()&&!BuildConfig.POSE_CERTIFICATE.isEmpty();}
@@ -30,21 +32,30 @@ public final class SceneSettings {
     /** One commit per gesture. Moving the slider must not clear the map
      * on every pixel. Keyboard increment and accessibility actions work too. */
     public void distance(LinearLayout panel,boolean height,boolean light,DoubleConsumer changed){
-        Context c=panel.getContext();
         String key=height?"height":"stride";
         double base=height?.65:.35;
         int max=height?24:14;
         int index=height?heightIndex():(int)Math.round((stride()-.35)/.05);
-        int color=light?Ui.INK:Ui.LIGHT;
         String subject=height?"Hauteur de l’objectif":"Longueur du pas";
+        slider(panel,subject,key,base,.05,index,max,light,changed);
+    }
+
+    public void roaming(LinearLayout panel,DoubleConsumer changed){
+        slider(panel,"Rayon de promenade","range",RoamRange.MIN,RoamRange.STEP,range().index(),RoamRange.LAST,false,changed);
+    }
+    private void slider(LinearLayout panel,String subject,String key,double base,double step,
+                        int index,int max,boolean light,DoubleConsumer changed){
+        Context c=panel.getContext();
+        int color=light?Ui.INK:Ui.LIGHT;
         var title=Ui.label(c,subject,14,color);Ui.emphasis(title);
-        var value=Ui.label(c,metric(base+.05*index),16,light?Ui.FOREST:Ui.GREEN);Ui.emphasis(value);
+        var value=Ui.label(c,metric(base+step*index),16,light?Ui.FOREST:Ui.GREEN);Ui.emphasis(value);
         LinearLayout row=Ui.row(c);panel.addView(row);Ui.share(row,title,-2,1);row.addView(value);
         var actions=Ui.row(c);panel.addView(actions);
         int back=light?Ui.FAINT:0x19FFFFFF;
         Button down=Ui.button(c,"−",color,back,15),up=Ui.button(c,"+",color,back,15);
-        down.setContentDescription("Réduire de cinq centimètres · "+subject);
-        up.setContentDescription("Augmenter de cinq centimètres · "+subject);
+        String amount=step==.05?"cinq centimètres":"vingt-cinq centimètres";
+        down.setContentDescription("Réduire de "+amount+" · "+subject);
+        up.setContentDescription("Augmenter de "+amount+" · "+subject);
         down.setTextSize(20);up.setTextSize(20);
         actions.addView(down,new LinearLayout.LayoutParams(Ui.dp(c,46),Ui.dp(c,44)));
         var seek=new SeekBar(c);
@@ -62,10 +73,10 @@ public final class SceneSettings {
                 if(saved==i)return;
                 saved=i;
                 prefs.edit().putInt(key,i).apply();
-                changed.accept(base+.05*i);
+                changed.accept(base+step*i);
             }
             @Override public void onProgressChanged(SeekBar s,int i,boolean user){
-                value.setText(metric(base+.05*i));
+                value.setText(metric(base+step*i));
                 seek.setContentDescription(subject+" · "+value.getText());
                 down.setEnabled(i>0);up.setEnabled(i<max);
                 if(!dragging)save(i);

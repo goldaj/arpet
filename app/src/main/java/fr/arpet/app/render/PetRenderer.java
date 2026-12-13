@@ -20,7 +20,8 @@ public final class PetRenderer {
     private record Prepared(float[] vertices,PetArt.Body body,FurQuality quality){}
     private java.util.concurrent.FutureTask<Prepared> waiting;
     private boolean conservative;
-    private float focusX,focusY;
+    private float focusX,focusY,observerWeight=1;
+    public void observerWeight(float weight){observerWeight=Math.max(0,Math.min(1,weight));}
     public void focus(float x,float y){focusX=x;focusY=y;}
     public FurQuality quality(){return coat.quality();}
     /** Build the optional detailed coat at low priority. The GL thread uploads
@@ -157,7 +158,7 @@ public final class PetRenderer {
         // Only the pupils look towards the observer. The world heading comes from core.
         Vec2 target = owner.minus(s.position());
         double angle = Math.atan2(target.x(),target.z()) - s.heading();
-        double attention = Math.max(0, Math.cos(angle)) * Math.min(1,target.length()/.25);
+        double attention = observerWeight * Math.max(0, Math.cos(angle)) * Math.min(1,target.length()/.25);
         float look = (float)(Math.sin(angle) * attention * .24);
         // Angle above the eye line. A higher camera lifts the gaze only within
         // the forward field of attention. The heading and the globes stay put.
@@ -192,7 +193,7 @@ public final class PetRenderer {
                 "phase",s.phase(),"moving",s.moving(),"deepRest",s.deepRest(),
                 "elevationM",elevation,"centreHeightM",centre,"radiusXM",rx,"radiusYM",ry,
                 "scaleXZ",pose.horizontalScale(),"scaleY",pose.verticalScale(),"soleLocal",body.sole(elevation),
-                "gazeTargetM",owner,"gazeX",look,"gazeY",rise,"eyeOpen",pose.eyeOpen(),
+                "gazeTargetM",owner,"observerWeight",observerWeight,"gazeX",look,"gazeY",rise,"eyeOpen",pose.eyeOpen(),
                 "light",intensity,"exposure",exposure,"exposureDtS",dt,
                 "tint",new float[]{r,g,b},"key",new float[]{kx,.76f,kz},"sway",new float[]{swayX,swayZ},
                 "cameraWorldM",new float[]{cameraX,cameraY,cameraZ},"groundWorldM",new float[]{gx,gy,gz},

@@ -202,4 +202,20 @@ final class RoomMap implements Ground.Navigation {
     @Override public Vec2 followTarget(Vec2 from,Vec2 owner,Predicate<Vec2> reachable){
         return flank.target(from,owner,reachable);
     }
+    @Override public Vec2 interest(Vec2 from,Vec2 previous){
+        Vec2 found=null;
+        double best=2.65;
+        for(var p:posts)if(p.active()){
+            double cost=p.at.distance(from)+(previous!=null&&previous.distance(p.at)<.40?1.2:0);
+            if(cost<best){best=cost;found=p.at;}
+        }
+        return found;
+    }
+    @Override public double room(Vec2 from,Vec2 to){
+        if(to==null)return 0;
+        double gap=points.room(from,to);
+        for(var p:posts)if(p.active())
+            gap=Math.min(gap,ObstacleMemory.distance(from,to,p.at)-RADIUS);
+        return gap;
+    }
 }

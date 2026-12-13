@@ -1,5 +1,15 @@
 # AR Pet · Première version Android
 
+## Reprise du 13 décembre 2026
+
+Le propriétaire relance la réalisation sur [vingt priorités de même rang](BACKLOG.md#vingt-priorités-du-13-décembre). La pause est levée sur cette sélection. Les autres propositions restent ouvertes. La RC5 signée sert de référence.
+
+- **Perception Lite.** Mémoriser le décor dans la scène et reconnaître les lieux familiers après relance. Relier surfaces, volumes, obstacles, catégories d’objets et occultations des personnes et meubles. Conserver les repères privés sur le téléphone, avec possibilité d’oubli. Ne pas enregistrer d’image de la pièce pour ce souvenir.
+- **Présence.** Travailler l’appui, les ombres, la lumière, la respiration et les expressions. En Libre, Moka mène ses propres activités, tient compte de l’utilisateur, explore et peut utiliser un meuble dont la géométrie est confirmée. Un bouton règle son rayon de promenade. Les 2 m deviennent la valeur par défaut. Le réglage ne déplace jamais l’ancre en Fixe et ne sert pas au masquage.
+- **Temps et calcul.** Prolonger la vie du compagnon hors caméra, sans pénaliser une absence. Améliorer le recalage distant, mesurer le bénéfice avant tout transfert de calcul lourd et entraîner un prédicteur à partir des sessions enregistrées. Distinguer analyse locale des essais et service privé de pose. Conserver l’utilisation hors ligne et le cloisonnement des services.
+
+Les limites numériques, les choix de modèles et les procédures de vérification relèvent de la réalisation. Les mesures sur téléphone restent distinctes des essais sur PC.
+
 ## Décision de produit du 12 décembre 2026
 
 Le propriétaire demande de passer du prototype à une application utilisable, de continuer l’analyse de ses essais et de corriger en priorité l’approche et la flexion. Il confie le détail du périmètre à l’assistant. Ce document porte le cadrage actuel. Le [POC](POC.md) et ses résultats restent accessibles comme historique. La [vision](CONCEPTION.md) conserve les pistes de collaboration, de monde partagé et d’équipements spécialisés.

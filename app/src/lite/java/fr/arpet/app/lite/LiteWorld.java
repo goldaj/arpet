@@ -27,11 +27,18 @@ final class LiteWorld {
     boolean blocked(){return pet.blocked();}
     boolean placed(){return pet.hasPosition();}
     PetController.Snapshot snapshot(){return pet.snapshot();}
+    fr.arpet.core.Attention attention(){return pet.attention();}
+    void radius(double metres){pet.range(new fr.arpet.core.RoamRange(metres));}
+    double radius(){return pet.range().metres();}
+    double initialRange(){return pet.range().initial();}
+    double speed(){return pet.speed();}
+    int discoveries(){return pet.discoveries();}
+    int diversions(){return pet.diversions();}
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready){return step(dt,owner,centreHit,ready,FLAT);}
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready,Ground ground){
         if(!ready||owner==null||ground==null){pet.suspend();return pet.snapshot();}
         if(!pet.hasPosition()&&!pet.spawnAt(owner,centreHit,ground))return pet.snapshot();
         together.tick(dt);
-        return pet.tick(dt,owner,ground,encounter.watching()||together.attentive());
+        return pet.tick(dt,owner,ground,encounter.pausing(),together.attentive());
     }
 }

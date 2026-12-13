@@ -8,6 +8,12 @@ public interface Ground {
         Vec2 marginExit(Vec2 from, java.util.function.Predicate<Vec2> reachable);
         void exitStep(Vec2 position);
         Vec2 followTarget(Vec2 from, Vec2 owner, java.util.function.Predicate<Vec2> reachable);
+        /** A landmark to investigate from a distance, never an instruction to walk into it. */
+        default Vec2 interest(Vec2 from, Vec2 previous) { return null; }
+        /** Metres beyond the normal exclusion margin along the whole proposed step. */
+        default double room(Vec2 from, Vec2 to) { return Double.POSITIVE_INFINITY; }
+        /** Prefer a place with positive evidence of support over unknown floor. */
+        default double familiarity(Vec2 at) { return 0; }
     }
 
     /** Ground tracking/support, independently of any obstacle estimate. */

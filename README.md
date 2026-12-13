@@ -6,7 +6,7 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 
 [Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Tickets V1](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
 
-**[Après la RC5 · 50 points prioritaires et passage de relais](docs/BACKLOG.md#suite-de-la-rc5)** · 13 décembre 2026 · Développement en pause.
+**[Reprise du 13 décembre 2026 · Vingt priorités](docs/BACKLOG.md#vingt-priorités-du-13-décembre)** · [Liste d’origine et référence RC5](docs/BACKLOG.md#suite-de-la-rc5).
 
 ## Essayer sur le téléphone actuel
 

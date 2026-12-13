@@ -10,6 +10,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | 9–10 décembre 2026 | [Retours Lite V1 à V5.1](AR_LITE.md), [développement](DEVELOPPEMENT.md), [unification](UNIFIED.md), historique Git jusqu'à `6442529`. Les documents rapportent les essais du propriétaire et les réponses techniques, sans constituer des transcriptions. |
 | 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate), [caméra et remise de la troisième candidate](#caméra-et-remise-de-la-troisième-candidate), [meubles et reprise du suivi](#meubles-et-reprise-du-suivi), [appui a4 et livraison de la rc4](#appui-a4-et-livraison-de-la-rc4), [parallaxe et livraison de la rc5](#parallaxe-et-livraison-de-la-rc5) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 | 13 décembre 2026, heure de Paris | [Suite de la RC5](#suite-de-la-rc5). Retour qualitatif, priorités proposées et demande de passage de relais dans le fil accessible. |
+| 13 décembre 2026, UTC | [Reprise des vingt priorités](#reprise-des-vingt-priorités). Demandes et réponses accessibles, essais privés résumés sans médias ni identifiants. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -407,3 +408,12 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **23:03:04 · Assistant**. Propose six rubriques de P0 à P4, avec deux volets en P1. Recommande de préserver la RC5 comme référence et de privilégier la compréhension de la pièce en 3D, l’intégration visuelle de Moka et la crédibilité de son comportement autonome.
 - **23:04:34 · Propriétaire**. Demande d’enregistrer et de documenter cette liste dans le dépôt pour le prochain agent.
 - **23:04:38 à 23:07:53 · Assistant**. Corrige le décompte initial de 48 à 50 points et relie la [backlog de reprise](BACKLOG.md#suite-de-la-rc5) aux travaux et essais antérieurs. La demande porte sur la documentation. La pause reste en vigueur.
+
+## Reprise des vingt priorités
+
+**13 décembre 2026 · UTC.** Synthèse publiable. Les accès, adresses, archives et données privées ne figurent pas dans ce journal.
+
+- **07:21:33 · Propriétaire**. Relance le développement et sélectionne vingt améliorations de même priorité. Demande notamment un rayon réglable et une vie autonome qui ne soit pas centrée sur lui. Autorise le regroupement des travaux, la mémoire des lieux et l’apprentissage sur les essais.
+- **07:21:39 · Assistant**. Prend la RC5 comme référence, avec maintien du fonctionnement local.
+- **07:22:34 · Propriétaire**. Demande également la suppression de l’ancienne IA du serveur privé.
+- **07:22:38 · Assistant**. Sépare cette opération du service de recalage et des autres services de production.

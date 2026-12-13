@@ -21,7 +21,8 @@ final class LitePanel implements LiteInteraction.Listener {
     private final SceneSettings prefs;
     private final LiteRenderer renderer;
     private final Consumer<Runnable> gl;
-    private final Button fixed,free,settings,play,modeAction,dance;
+    private final Button fixed,free,settings,play,modeAction,dance,radius;
+    private final LinearLayout roaming;
     private boolean playing,resting,changingPaper,aiming;
     private android.widget.Switch paper;
     Runnable onExpansion=()->{};
@@ -54,7 +55,9 @@ final class LitePanel implements LiteInteraction.Listener {
         play=action("Jouer",Symbol.Shape.STAR,Command.GAME);
         modeAction=action("Sieste",Symbol.Shape.MOON,Command.NAP);
         dance=action("Danse",Symbol.Shape.DANCE,Command.DANCE);
-        update();
+        radius=Ui.chip(actions,"Rayon",56,13);
+        Symbol.add(radius,Symbol.Shape.LOCATION,21,Ui.GREEN,true);
+        radius.setOnClickListener(v->expand(true));
         controls=new ScrollView(context){
             @Override protected void onMeasure(int w,int h){
                 int max=getResources().getDisplayMetrics().heightPixels*35/100;
@@ -65,6 +68,15 @@ final class LitePanel implements LiteInteraction.Listener {
         controls.setVerticalScrollBarEnabled(true);controls.setScrollbarFadingEnabled(false);
         bottom.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout panel=Ui.column(context);controls.addView(panel);Ui.pad(panel,10,10);
+        roaming=Ui.column(context);panel.addView(roaming);
+        prefs.roaming(roaming,metres->{
+            rangeLabel();
+            gl.accept(()->renderer.radius(metres));
+        });
+        roaming.addView(Ui.label(context,"Autour de toi · 1,50 à 6 m. Si tu réduis le rayon, il revient quand le passage est libre.",13,0xFFE0EAE5));
+        Ui.gap(roaming,14);
+        gl.accept(()->renderer.radius(prefs.range().metres()));
+        update();
         prefs.distance(panel,true,false,value->gl.accept(()->renderer.cameraHeight(value)));
         panel.addView(Ui.label(context,"Mesure la distance entre le sol et l’objectif au départ. Modifier la hauteur reconstruit la carte.",13,0xFFE0EAE5));
         paper=SceneSettings.toggle(panel,"Poser sur une feuille A4",false,false,enabled->{
@@ -124,8 +136,14 @@ final class LitePanel implements LiteInteraction.Listener {
         Symbol.add(b,shape,21,Ui.GREEN,true);
         b.setOnClickListener(v->gl.accept(()->renderer.command(command)));return b;
     }
+    private void rangeLabel(){
+        radius.setContentDescription("Rayon de promenade · "+SceneSettings.metric(prefs.range().metres()));
+    }
     private void update(){
         boolean walk=prefs.free();
+        radius.setVisibility(walk?View.VISIBLE:View.GONE);
+        roaming.setVisibility(walk?View.VISIBLE:View.GONE);
+        rangeLabel();
         if(paper!=null)paper.setEnabled(!walk);
         Ui.tint(fixed,walk?Ui.LIGHT:Ui.INK,walk?0:Ui.GREEN,18);
         Ui.tint(free,walk?Ui.INK:Ui.LIGHT,walk?Ui.GREEN:0,18);

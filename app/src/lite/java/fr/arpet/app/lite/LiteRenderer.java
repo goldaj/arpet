@@ -255,6 +255,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
+    void radius(double metres){
+        world.radius(metres);
+        SessionLog.event("lite.range","metres",world.radius(),"free",world.movementEnabled());
+    }
     void enableMovement(boolean value){
         if(value)stopPaper("free");
         SessionLog.event("lite.movement","enabled",value);
@@ -671,7 +675,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             boolean startingFree=!world.placed()&&world.movementEnabled();
             if(startingFree){
                 PlacementView image=displayed;
-                placement=image==null?null:image.initialFreeHit(owner,now,stream);
+                placement=image==null?null:image.initialFreeHit(owner,now,stream,world.initialRange());
             }
             tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
             if(world.movementEnabled()){
@@ -686,6 +690,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             double depth=point==null?Double.NaN:-(view[2]*point.x()+view[6]*radius+view[10]*point.z()+view[14]);
             // Compare the same 48 cm cross-section across frames regardless of fur or breathing.
             SessionLog.event("lite.world","dt",dt,"centre",owner,"distanceM",s.position()==null?null:s.position().distance(lens),
+                "roamM",world.radius(),"focus",world.attention().focus(),"observer",world.attention().observer(),
+                "encounterPause",world.encounter.pausing(),"speedMps",world.speed(),
+                "discoveries",world.discoveries(),"diversions",world.diversions(),
                 "nominalDepthM",depth,"nominalDiameterPx",depth>.04?width*projection[0]*radius/depth:null,
                 "lensToCentreM",point==null?null:Math.hypot(point.distance(lens),camera.height()-radius),
                 "anchorDeltaM",fixedAnchor==null||s.position()==null?null:fixedAnchor.distance(s.position()),
@@ -733,7 +740,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         float look=world.together.playing()?switch(world.together.caught()){
             case 0 -> -.19f;case 1 -> .19f;default -> 0;
         }:0;
-        creature.focus(look,world.together.playing()?.24f:0);
+        var attention=world.attention();
+        creature.observerWeight(world.together.playing()?0:attention.observer());
+        creature.focus(world.together.playing()?look:attention.gazeX(),world.together.playing()?.24f:attention.gazeY());
         creature.illumination(lighting.red(),lighting.green(),lighting.blue(),lighting.keyX(),lighting.keyZ());
         creature.draw(view,projection,identity,pet,body,owner,lighting.intensity());
         bearing=LiteDirection.bearing(view,projection,width,height,pet.position(),creature.lastCentreY(),previousBearing);
@@ -845,7 +854,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         else if(world.together.action()==fr.arpet.core.Together.Action.NAP)state="Sieste";
         else if(world.called())state="En chemin";
         else if(!world.movementEnabled())state="Fixe · touche le sol";
-        else if(world.encounter.watching()&&!world.blocked())state="Attentif";
+        else if(world.attention().focus()==fr.arpet.core.Attention.Focus.USER&&!world.blocked())state="Attentif";
+        else if(world.attention().focus()==fr.arpet.core.Attention.Focus.DISCOVERY&&!world.blocked())state="Curieux";
         else if(s.proximityHidden())state="Retrait · chevauchement";
         else if(world.blocked())state="Attend · passage incertain";
         if(bearing!=null)state+=" · "+LiteGeometry.outside(view,crop,s.position(),creature.lastCentreY());

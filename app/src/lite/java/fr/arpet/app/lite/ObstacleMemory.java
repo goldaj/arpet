@@ -63,11 +63,21 @@ final class ObstacleMemory implements Ground {
     /** Exact disk test for short map moves, including a grazing contact
      * between two ordinary floor samples. */
     static boolean crosses(Vec2 a,Vec2 b,Vec2 p,double radius){
+        return squared(a,b,p)<radius*radius;
+    }
+    static double distance(Vec2 a,Vec2 b,Vec2 p){return Math.sqrt(squared(a,b,p));}
+    private static double squared(Vec2 a,Vec2 b,Vec2 p){
         double x=b.x()-a.x(),z=b.z()-a.z(),px=p.x()-a.x(),pz=p.z()-a.z();
         double squared=x*x+z*z;
         double t=squared==0?0:Math.min(1,Math.max(0,(px*x+pz*z)/squared));
         px-=x*t;pz-=z*t;
-        return px*px+pz*pz<radius*radius;
+        return px*px+pz*pz;
+    }
+    double room(Vec2 from,Vec2 to){
+        double gap=Double.POSITIVE_INFINITY;
+        for(var t:tracks)if(t.confirmed())
+            gap=Math.min(gap,distance(from,to,t.point)-CLEARANCE);
+        return gap;
     }
     boolean clearSegment(Vec2 from,Vec2 to){
         for(var t:tracks)if(t.confirmed()&&crosses(from,to,t.point,CLEARANCE))return false;

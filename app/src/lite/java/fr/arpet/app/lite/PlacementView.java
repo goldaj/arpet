@@ -20,15 +20,18 @@ record PlacementView(float[] view,LiteGeometry.Crop crop,Vec2 camera,double heig
      * valid centre hit. Otherwise try just the nearest point of the owner's
      * preferred ring. The normal spawn check still owns obstacle clearance. */
     Vec2 initialFreeHit(Vec2 owner,long now,int currentStream){
+        return initialFreeHit(owner,now,currentStream,PetTuning.PREFERRED_MAX);
+    }
+    Vec2 initialFreeHit(Vec2 owner,long now,int currentStream,double maximum){
         if(!current(now,currentStream)||owner==null)return null;
         Vec2 hit=LiteGeometry.groundHit(view,camera,height);
         if(hit==null)return null;
         Vec2 direction=hit.minus(owner);
         double d=direction.length();
-        if(d>=PetTuning.PREFERRED_MIN&&d<=PetTuning.PREFERRED_MAX)return hit;
+        if(d>=PetTuning.PREFERRED_MIN&&d<=maximum)return hit;
         if(d<1e-6)return null;
         // Stay just inside the inclusive bounds despite floating-point roundoff.
-        double range=d<PetTuning.PREFERRED_MIN?PetTuning.PREFERRED_MIN+.005:PetTuning.PREFERRED_MAX-.005;
+        double range=d<PetTuning.PREFERRED_MIN?PetTuning.PREFERRED_MIN+.005:maximum-.005;
         Vec2 point=owner.plus(direction.times(range/d));
         double x=view[0]*point.x()+view[8]*point.z()+view[12];
         double y=view[1]*point.x()+view[9]*point.z()+view[13];
