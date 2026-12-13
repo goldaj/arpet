@@ -65,6 +65,7 @@ final class ScenePerception {
     private PlaceBook.Reading familiar;
     private SurfaceAtlas.Model model=SurfaceAtlas.Model.EMPTY;
     private volatile boolean places;
+    private boolean startedVisit;
 
     ScenePerception(Context context){
         this(context,()->new LocalSegmenter(context.getApplicationContext().getAssets()));
@@ -79,14 +80,14 @@ final class ScenePerception {
     synchronized void active(boolean yes){
         if(destroyed||foreground==yes)return;
         foreground=yes;reset();
-        if(yes)worker.execute(shelf::startVisit);
-        else worker.execute(this::release);
+        if(yes&&places&&!startedVisit){startedVisit=true;shelf.schedule(shelf::startVisit);}
+        if(!yes){shelf.schedule(shelf::discontinuity);worker.execute(this::release);}
     }
     synchronized void close(){
         if(destroyed)return;
         active(false);destroyed=true;
         worker.execute(detector::close);
-        worker.shutdown();still.close();
+        shelf.close();worker.shutdown();still.close();
     }
     synchronized void reset(){
         generation++;lastMeasured=next=lastPreview=nextInfer=0;pending=null;ready=null;dropped=0;
@@ -103,29 +104,31 @@ final class ScenePerception {
     }
     synchronized void places(boolean on){
         if(destroyed)return;
-        places=on;reset();
-        worker.execute(()->{if(on)shelf.startVisit();else shelf.interrupt();});
+        places=on;startedVisit=on;reset();
+        shelf.schedule(()->{if(on)shelf.startVisit();else shelf.interrupt();});
     }
     PlaceBook.Info[] places(){return shelf.summary();}
-    String learningStatus(){return places?shelf.progress():"";}
+    PlaceShelf.Status visit(){return shelf.status();}
+    boolean placesEnabled(){return places;}
     synchronized void remember(String name){
-        if(destroyed||!foreground)return;
-        if(!enabled||!places){shelf.note("Active les objets et les lieux dans Réglages");return;}
-        worker.execute(()->{
-            synchronized(this){if(destroyed||!foreground||!enabled||!places)return;}
-            if(disabled){shelf.note("Reconnaissance indisponible · lieu non ajouté");return;}
-            shelf.learn(name);
-        });
+        if(!destroyed&&places)shelf.schedule(()->shelf.learn(name));
+    }
+    synchronized void discard(){
+        if(!destroyed)shelf.schedule(shelf::interrupt);
     }
     synchronized void forget(String name){
-        if(destroyed)return;
-        reset();worker.execute(()->shelf.forget(name));
+        if(!destroyed)shelf.schedule(()->shelf.forget(name));
     }
+    boolean needsOriginal(){return places&&shelf.needsOriginal;}
+    synchronized void restore(android.net.Uri source){
+        if(!destroyed&&places)shelf.schedule(()->shelf.restore(source));
+    }
+    void visitComplete(Runnable callback){shelf.after(callback);}
     private void release(){
-        detector.release();loaded=false;resetWorker();shelf.interrupt();inferCost=geometryCost=0;disabled=false;
+        detector.release();loaded=false;resetWorker();inferCost=geometryCost=0;disabled=false;
     }
     private void resetWorker(){
-        flight=null;semantic=null;familiar=null;shelf.discontinuity();atlas.clear();sweep.clear();budget.reset();
+        flight=null;semantic=null;familiar=null;atlas.clear();sweep.clear();budget.reset();
         model=SurfaceAtlas.Model.EMPTY;nextInfer=0;failed=0;
     }
 
@@ -138,7 +141,13 @@ final class ScenePerception {
     }
     synchronized void offer(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines,
                             boolean measured,boolean strained,boolean held){
-        if(!foreground||!enabled||destroyed||frame==null||pose==null)return;
+        if(!foreground||destroyed||frame==null||pose==null)return;
+        if(places&&!measured){
+            var recent=ready==null?null:ready.segmentation();
+            long age=recent==null?Long.MAX_VALUE:frame.time()-recent.view().camera().time();
+            shelf.sample(frame,age>=0&&age<550*MS?recent.view().mask():null);
+        }
+        if(!enabled)return;
         long time=frame.time(),now=SystemClock.elapsedRealtimeNanos();
         if(now-time>370*MS||frame.blurred()){dropped++;return;}
         if(measured){
@@ -235,7 +244,9 @@ final class ScenePerception {
         loaded=true;
         inferCost=inferCost==0?output.cost():(3*inferCost+output.cost())/4;
         boolean strained=job.first.strained;
-        long period=Math.max(strained?445*MS:265*MS,Math.min(2100*MS,inferCost*(strained?6:4)));
+        // Limit CPU usage, without leaving a gap of a full second after
+        // each mask on mid-range devices. Still only one inference at a time.
+        long period=Math.max(strained?445*MS:265*MS,Math.min(2100*MS,inferCost*(strained?4:3)));
         synchronized(this){
             if(generation!=job.first.token)return false;
             long end=output.start()+output.elapsed();
@@ -248,7 +259,7 @@ final class ScenePerception {
                               long elapsed,boolean reuse){
         var ranges=ObjectRanges.solve(view,stereo,evidence);
         var matte=DepthMatte.build(view,stereo,ranges);
-        if(places&&!reuse)familiar=shelf.observe(view);
+        familiar=places?shelf.latest():null;
         return new Semantic(view,ranges,matte,elapsed);
     }
 
@@ -303,6 +314,7 @@ final class ScenePerception {
     }
 
     private void run(Request q,int lost){
+        familiar=places?shelf.latest():null;
         var raw=q.raw;
         boolean measured=q.measured,strained=q.strained,held=q.held;
         long start=SystemClock.elapsedRealtimeNanos(),t=raw.camera().time();

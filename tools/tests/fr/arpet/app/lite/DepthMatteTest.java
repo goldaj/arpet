@@ -107,6 +107,20 @@ public final class DepthMatteTest {
             ObjectRanges.Source.CROPPED,"person upper range bound");
         var noFoot=sample(SceneObjects.CHAIR,0,T,0,0);
         check(!ObjectRanges.solve(noFoot,EMPTY,SurfaceAtlas.Model.EMPTY).get(0).usable(),"cropped chair");
+        // RC7 on the phone: the label frequently arrives after the depth job.
+        // Match an unlabelled interior against the exact silhouette, not its box.
+        var late=new java.util.ArrayList<DepthSweep.Point>();
+        for(int x:new int[]{54,72})for(int y:new int[]{55,76}){
+            double z=1.44;
+            var hit=noFoot.camera().centre().plus(noFoot.camera().ray(x,y).times(z));
+            late.add(new DepthSweep.Point(x,y,hit,z,.98,0,true));
+        }
+        var measured=new DepthSweep.Result(late,4,4,.26,0);
+        var recovered=ObjectRanges.solve(noFoot,measured,SurfaceAtlas.Model.EMPTY);
+        check(recovered.get(0).source()==ObjectRanges.Source.STEREO,"same exposure with delayed class");
+        check(DepthMatte.build(noFoot,measured,recovered).covered()>500,"furniture cover");
+        var elsewhere=sample(SceneObjects.CHAIR,32,T,0,0);
+        check(!ObjectRanges.solve(elsewhere,measured,SurfaceAtlas.Model.EMPTY).get(0).usable(),"unrelated geometry");
         uncertainSeat();
         var chair=sample(SceneObjects.CHAIR,0,T,27,0);
         var r=ObjectRanges.solve(chair,EMPTY,SurfaceAtlas.Model.EMPTY);

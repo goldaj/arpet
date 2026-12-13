@@ -47,6 +47,8 @@ public final class ScreenRecording extends Fragment {
             }else control.delivery.settings();
         }
     }
+    /** Lite can associate an unassigned visit before presenting the video options. */
+    public interface VisitHost { boolean beforeVideoDelivery(Runnable resume); }
     static void presentVideo(){
         if(foreground()&&!starting&&!requesting()&&!ScreenRecordingService.busy()&&!ScreenRecordingService.recording())
             front.get().delivery.present();

@@ -12,7 +12,7 @@ import java.util.List;
  * the visible floor contact, and carry the uncertainty to the depth test.
  * A person is dynamic and never turns into a saved post. */
 final class ObjectRanges {
-    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH, SILHOUETTE }
+    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH, SILHOUETTE, BOUND }
     record Range(SceneObjects.Shape shape,double depth,double margin,double confidence,
                  Vec2 at,double width,Source source,int samples){
         boolean usable(){return source!=Source.UNKNOWN&&confidence>=.64;}
@@ -29,13 +29,24 @@ final class ObjectRanges {
         for(var s:mask.objects())result.add(range(s,view,stereo,model));
         return Collections.unmodifiableList(result);
     }
+    // The mask often arrives after stereo. An unlabelled point is useful if
+    // deeply inside this instance in the exact exposure being classified.
+    private static boolean inside(SceneObjects.Mask mask,SceneObjects.Shape s,int x,int y){
+        int w=mask.w();
+        if(x<2||y<2||x>=w-2||y>=mask.h()-2)return false;
+        int i=y*w+x,id=s.id();
+        var group=mask.groups();
+        return (group[i]&255)==id&&(mask.weights()[i]&255)>=172&&group[i-2]==id&&group[i+2]==id
+            &&group[i-2*w]==id&&group[i+2*w]==id;
+    }
     private static Range range(SceneObjects.Shape s,DepthSweep.View view,DepthSweep.Result stereo,SurfaceAtlas.Model model){
         Camera c=view.camera();var mask=view.mask();
         int label=s.label();
         boolean mobile=SceneObjects.moving(label);
         boolean person=label==SceneObjects.PERSON;
         double x=.5*(s.left()+s.right());
-        if(s.confidence()<.69)return unknown(s);
+        boolean fixed=SceneObjects.fixed(label);
+        if(s.confidence()<(fixed?.64:.69))return unknown(s);
         // The bottom of a large cut-off person gives only a conservative
         // upper bound from the ground ray. A cropped table gives no such bound.
         boolean feet=(person||label==8||label==12||SceneObjects.furniture(label)||label==16||label==2);
@@ -60,21 +71,41 @@ final class ObjectRanges {
         if(!mobile){
             depths=new double[stereo.points().size()+model.cloud().size()];
             for(var p:stereo.points()){
-                if(!p.checked()||p.world().y()<.11||p.label()!=label)continue;
+                if(!p.checked()||p.world().y()<.11)continue;
+                if(p.label()!=label&&!(fixed&&p.label()==0&&inside(mask,s,p.x(),p.y())))continue;
                 if(mask.groups()[p.y()*mask.w()+p.x()]==s.id())depths[count++]=p.depth();
             }
+            int current=count;
             for(var q:model.cloud()){
-                if(q.label()!=label||q.floor()||c.time()-q.seen()>4_000_000_000L)continue;
+                if(q.floor()||c.time()<q.seen()||c.time()-q.seen()>4_000_000_000L)continue;
+                boolean unlabelled=fixed&&current>=2&&s.confidence()>=.80&&q.label()==0&&q.hits()>=2&&q.point().y()>.12
+                    &&q.seen()<c.time()&&c.time()-q.seen()<=950_000_000L;
+                if(!unlabelled&&q.label()!=label)continue;
                 var d=q.point().minus(c.centre());
                 double z=d.dot(c.forward());
                 if(z<.2)continue;
                 int u=(int)Math.round(c.cx()+c.fx()*d.dot(c.right())/z);
                 int v=(int)Math.round(c.cy()+c.fy()*d.dot(c.up())/z);
-                if(u>=0&&u<mask.w()&&v>=0&&v<mask.h()&&mask.groups()[v*mask.w()+u]==s.id())depths[count++]=z;
+                if(u>=0&&u<mask.w()&&v>=0&&v<mask.h()&&mask.groups()[v*mask.w()+u]==s.id()
+                    &&(!unlabelled||inside(mask,s,u,v)))depths[count++]=z;
             }
         }
         double depth,margin,confidence=s.confidence();
         Source source;
+        // When the lower contour is above the floor, extending its ray to
+        // y=0 gives a far bound, not a walkable position. Never use this for
+        // locomotion or put it in the room map. Keep only the confident core.
+        if(count<4&&fixed&&!s.cutBottom()&&(ground==0||confidence<.78)&&foot.y()<-.22&&
+                s.pixels()>=mask.w()*mask.h()/45&&s.height()>12&&s.width()>10){
+            double upper=-c.centre().y()/foot.y();
+            int solid=0;
+            for(int y=s.bottom();y<=s.top();y++)for(int u=s.left();u<=s.right();u++)
+                if(inside(mask,s,u,y)&&(mask.weights()[y*mask.w()+u]&255)>=194)solid++;
+            if(solid>=Math.max(32,s.pixels()/10)&&upper>.28&&upper<4.8){
+                double width=s.width()*upper/c.fx();
+                return new Range(s,upper,.14+.105*upper+.09*width,confidence,null,width,Source.BOUND,0);
+            }
+        }
         if(count>=4){
             Arrays.sort(depths,0,count);
             double lo=depths[count/5],mid=depths[count/2],hi=depths[4*count/5];
@@ -82,6 +113,9 @@ final class ObjectRanges {
             depth=mid;
             margin=.035+.02*mid+.36*(hi-lo);
             source=Source.STEREO;
+            if(fixed&&s.confidence()<.78&&ground==0)return unknown(s);
+            if(fixed&&ground>0&&s.confidence()<.84)
+                margin=Math.max(margin,ground-mid+.105+.10*ground);
             if(ground>0){
                 if(Math.abs(ground-mid)>Math.max(.67,.44*mid))return unknown(s);
                 // A few points on one side of a broad, uncertain shape
@@ -91,6 +125,7 @@ final class ObjectRanges {
                 source=Source.BOTH;
             }
         }else if(ground>0){
+            if(confidence<.69)return unknown(s);
             depth=ground;
             source=s.cutBottom()?Source.CROPPED:Source.FEET;
             margin=.065+depth*(person?.045:.09);

@@ -160,7 +160,8 @@ final class SceneObjects {
                 if(y+1<h&&classes[p+w]==c){classes[p+w]=0;queue[e++]=p+w;}
             }
             double confidence=score/(255.*e);
-            if(e<Math.max(14,w*h/650)||confidence<.68||t-b<3||r-l<2)continue;
+            boolean substantial=fixed(c)&&e>=w*h/50&&t-b>=12&&r-l>=10;
+            if(e<Math.max(14,w*h/650)||confidence<(substantial?.64:.68)||t-b<3||r-l<2)continue;
             int id=shapes.size()+1;
             shapes.add(new Shape(id,c,e,l,b,r,t,confidence));
             for(int j=0;j<e;j++)ids[queue[j]]=(byte)id;

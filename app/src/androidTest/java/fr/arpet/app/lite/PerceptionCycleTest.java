@@ -465,40 +465,46 @@ public final class PerceptionCycleTest {
         }finally{engine.proceed.countDown();worker.close();}
     }
 
-    @Test public void persistentButForgettable(){
+    @Test public void persistentButForgettable()throws Exception{
         Context c=isolated();
         var shelf=new PlaceShelf(c);
-        shelf.open();
-        if(shelf.summary().length>0)shelf.forget(null);
+        android.database.sqlite.SQLiteDatabase.deleteDatabase(new File(c.getNoBackupFilesDir(),"visits.db"));
         var original=LocalSegmenterTest.frame(null);
         new Random(733).nextBytes(original.grey());
         var pose=new AnchoredPose.Pose(new Vec2(0,0),1.25);
-        shelf.startVisit();
         try{
-            shelf.learn("Coin test");
+            // Write a legacy RC7 record and let AtomicFile restore its backup.
+            var legacy=new PlaceBook();
+            legacy.remember("Coin test",1);legacy.observe(PlacePrint.extract(original,null),2);
+            var prior=new File(c.getNoBackupFilesDir(),"places.v1.bak");
+            try(var out=new java.io.FileOutputStream(prior)){out.write(legacy.encode());}
+            catch(java.io.IOException e){throw new AssertionError(e);}
+            shelf.startVisit();
+            assertEquals(1,shelf.summary().length);
+            assertFalse(prior.exists());
+            shelf.learn("coin test");
             long t=SystemClock.elapsedRealtimeNanos();
             for(int i=1;i<=2;i++){
                 var f=tick(original,t+i*260_000_000L);
                 shelf.observe(new DepthSweep.View(f,SceneTriangulation.Camera.from(f,pose),null));
             }
-            assertArrayEquals(new PlaceBook.Info[]{new PlaceBook.Info("Coin test",1,1)},shelf.summary());
-            File data=new File(c.getNoBackupFilesDir(),"places.v1");
-            assertTrue(data.isFile()&&data.length()<1850);
-            assertTrue(data.renameTo(new File(data.getPath()+".bak")));
+            assertArrayEquals(new PlaceBook.Info[]{new PlaceBook.Info("Coin test",1,2)},shelf.summary());
+            shelf.discontinuity();
+            assertEquals("Coin test",shelf.status().selected());
             var next=new PlaceShelf(c);
             next.startVisit();
-            assertTrue("atomic backup recovery",data.isFile());
             for(int i=3;i<=4;i++){
                 var f=tick(original,t+i*260_000_000L);
                 var r=next.observe(new DepthSweep.View(f,SceneTriangulation.Camera.from(f,pose),null));
                 assertEquals(i==4,r.known());
-                if(i==4)assertEquals(2,r.visits());
+                if(i==4)assertEquals(3,r.visits());
             }
             next.forget("Coin test");
-            assertFalse(data.exists());
+            next.close();
             var reopened=new PlaceShelf(c);
             reopened.startVisit();
             assertEquals(0,reopened.summary().length);
-        }finally{if(shelf.summary().length>0)shelf.forget(null);}
+            reopened.close();
+        }finally{shelf.close();}
     }
 }

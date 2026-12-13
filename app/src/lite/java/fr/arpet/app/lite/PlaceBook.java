@@ -1,188 +1,239 @@
 package fr.arpet.app.lite;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import java.io.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.zip.CRC32;
 
-/** A named place can have several independent views across visits. This
- * memory can inform attention, never the Lite pose solver or the fixed anchor. */
+/** The visit belongs to the Lite scene, not to an inference, recording or camera epoch.
+ * Until explicitly assigned, its signatures stay in RAM. Only visual recognition needs
+ * consecutive evidence. A choice of room never changes the pose of the phone. */
 final class PlaceBook {
-    static final int PLACES=10,VIEWS=6,MAX_BYTES=112*1024;
+    static final int MAX_BYTES=112*1024; // RC6/7 import only
     private static final long MS=1_000_000L;
     private static final int MAGIC=0x41504c31;
     record Reading(int places,int views,int score,int next,int repeat,boolean known,boolean changed,
                    String name,int visits,boolean learning,boolean timedOut){}
-    private static final class Place {
-        final String name;
-        final ArrayList<PlacePrint.Signature> views=new ArrayList<>();
-        int visits=1;
-        Place(String name){this.name=name;}
-        int score(PlacePrint.Signature current){
-            int best=0;
-            for(var key:views)best=Math.max(best,PlacePrint.consensus(key,current));
-            return best;
+    record Info(String name,int views,int visits){}
+    // Fast shortlist: four projections of each binary feature. Neither the number of
+    // stored angles nor the duration is limited by the number of fine comparisons.
+    private static long[] sketch(PlacePrint.Signature s){
+        long[] bits=new long[16];
+        for(var f:s.points()){
+            long a=f.first(),b=f.second();
+            int h=(int)((a^(a>>>13))&255);
+            bits[h>>6]|=1L<<h;
+            h=(int)((b^(b>>>13))&255);
+            bits[4+(h>>6)]|=1L<<h;
+            h=(int)((a>>>26)&255);
+            bits[8+(h>>6)]|=1L<<h;
+            h=(int)((b>>>26)&255);
+            bits[12+(h>>6)]|=1L<<h;
         }
-        boolean addsView(PlacePrint.Signature current){
-            for(var key:views){
-                // A fixed threshold alone makes every view with fewer
-                // than 23 points "new", even if it is an identical copy.
-                int n=Math.min(current.size(),key.size());
-                if(PlacePrint.consensus(key,current)>=Math.min(23,Math.max(8,(n*5+8)/9)))return false;
-                int same=0;
-                for(var a:key.points())for(var b:current.points()){
-                    if(Math.abs(a.x()-b.x())>3||Math.abs(a.y()-b.y())>3||a.distance(b)>34)continue;
-                    same++;break;
-                }
-                if(same>=Math.min(15,Math.max(7,(n+1)/2)))return false;
+        return bits;
+    }
+    static final class View {
+        final byte[] bytes;
+        final long[] index;
+        View(PlacePrint.Signature key){
+            index=sketch(key);
+            var buffer=java.nio.ByteBuffer.allocate(key.size()*18);
+            for(var p:key.points())buffer.put((byte)p.x()).put((byte)p.y()).putLong(p.first()).putLong(p.second());
+            bytes=buffer.array();
+        }
+        View(byte[] data)throws IOException{
+            bytes=data;
+            if(data.length%18!=0||data.length<216||data.length>18*PlacePrint.CAP)throw new IOException("size");
+            for(int i=0;i<data.length;i+=18)
+                if((data[i]&255)>=128||(data[i+1]&255)>=192)throw new IOException("bounds");
+            index=sketch(print());
+        }
+        PlacePrint.Signature print(){
+            var buf=java.nio.ByteBuffer.wrap(bytes);
+            var pts=new PlacePrint.Feature[bytes.length/18];
+            for(int i=0;i<pts.length;i++)pts[i]=new PlacePrint.Feature(buf.get()&255,buf.get()&255,buf.getLong(),buf.getLong());
+            return new PlacePrint.Signature(pts);
+        }
+        int similarity(View other){
+            int common=0,total=0;
+            for(int i=0;i<index.length;i++){
+                common+=Long.bitCount(index[i]&other.index[i]);
+                total+=Long.bitCount(index[i]|other.index[i]);
             }
-            return true;
+            return 4096*common/Math.max(1,total);
         }
     }
-    private final ArrayList<Place> places=new ArrayList<>();
+    static final class Place {
+        final String name;
+        final ArrayList<View> views=new ArrayList<>();
+        int visits=1,saved,savedVisits;
+        Place(String name){this.name=name;}
+        // One recent key plus best matches across the entire history.
+        int compare(View query,PlacePrint.Signature s,boolean dedup){
+            if(views.isEmpty())return 0;
+            int n=Math.min(views.size(),8);
+            int[] scores=new int[n],ids=new int[n];
+            Arrays.fill(scores,-1);
+            ids[0]=views.size()-1;
+            for(int i=0;i<views.size()-1;i++){
+                int score=views.get(i).similarity(query);
+                if(score<=scores[n-1])continue;
+                int j=n-1;
+                while(j>1&&score>scores[j-1]){scores[j]=scores[j-1];ids[j]=ids[j-1];j--;}
+                scores[j]=score;ids[j]=i;
+            }
+            int best=0;
+            for(int i:ids){
+                var key=views.get(i);
+                if(Arrays.equals(key.bytes,query.bytes))return dedup?-1:s.size();
+                var a=key.print();
+                int count=PlacePrint.consensus(a,s);
+                best=Math.max(best,count);
+                if(dedup){
+                    int common=Math.min(a.size(),s.size());
+                    if(count>=Math.max(9,(common*2+2)/3))return -1;
+                    int same=0;
+                    for(var p:a.points())for(var q:s.points()){
+                        if(Math.abs(p.x()-q.x())>3||Math.abs(p.y()-q.y())>3||p.distance(q)>34)continue;
+                        same++;break;
+                    }
+                    if(same>=Math.max(7,(common+1)/2))return -1;
+                }
+            }
+            return best;
+        }
+        boolean add(View key,PlacePrint.Signature s){
+            if(compare(key,s,true)<0)return false;
+            views.add(key);return true;
+        }
+    }
+    final ArrayList<Place> places=new ArrayList<>();
     private final HashSet<String> visited=new HashSet<>();
-    private PlacePrint.Signature previous;
-    private String learning="";
-    private Place known,pending;
+    private final Place draft=new Place("");
+    private Place selected,known,pending,suggestion;
     private int repeat;
-    private long last,confirmed,until;
+    private long last,confirmed;
     int size(){return places.size();}
     int views(){int n=0;for(var p:places)n+=p.views.size();return n;}
-    record Info(String name,int views,int visits){}
     Info[] summary(){
         Info[] result=new Info[size()];
         for(int i=0;i<result.length;i++){
-            Place place=places.get(i);
-            result[i]=new Info(place.name,place.views.size(),place.visits);
+            Place p=places.get(i);
+            result[i]=new Info(p.name,p.views.size(),p.visits);
         }
         return result;
     }
-    private Place find(String name){
+    static String clean(String name){
+        return java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFC)
+            .replaceAll("[\\s\\p{Z}]+"," ").trim();
+    }
+    Place find(String name){
         for(var p:places)if(p.name.equalsIgnoreCase(name))return p;
         return null;
     }
-    // A coordinate reset invalidates consecutive evidence, not the user's
-    // request. Require a fresh pair inside the original learning window.
-    void discontinuity(){previous=null;known=pending=null;last=confirmed=0;repeat=0;}
-    void interrupt(){discontinuity();until=0;learning="";}
+    Place getOrCreate(String name){
+        var p=find(name);
+        if(p==null){p=new Place(name);places.add(p);visited.add(name);}
+        return p;
+    }
+    void discontinuity(){known=pending=null;last=confirmed=0;repeat=0;}
+    void interrupt(){discontinuity();draft.views.clear();selected=suggestion=null;}
     void clear(){interrupt();places.clear();visited.clear();}
     void startVisit(){interrupt();visited.clear();}
     boolean remember(String name,long now){
-        name=name.trim();
-        if(name.isEmpty()||name.length()>28||size()>=PLACES&&find(name)==null)return false;
-        learning=name;until=now+12_000*MS;discontinuity();
+        name=clean(name);
+        if(name.isEmpty()||name.length()>28)return false;
+        selected=getOrCreate(name);
+        visit(selected);
+        for(var key:draft.views)selected.add(key,key.print());
+        draft.views.clear();suggestion=null;discontinuity();
         return true;
     }
     void forget(String name){
         var p=find(name);
-        if(p!=null){places.remove(p);visited.remove(p.name);}
-        interrupt();
+        if(p==null)return;
+        places.remove(p);visited.remove(p.name);
+        if(p==selected)selected=null;
+        if(p==suggestion)suggestion=null;
+        discontinuity();
     }
-    boolean learning(){return !learning.isEmpty();}
-    long deadline(){return learning()?until:0;}
-    int captured(){
-        var target=learning()?find(learning):null;
-        return target==null?0:target.views.size();
+    private boolean visit(Place p){
+        if(!visited.add(p.name))return false;
+        p.visits=Math.min(100000,p.visits+1);return true;
     }
+    boolean learning(){return selected!=null;}
+    int captured(){return (learning()?selected:draft).views.size();}
+    String selection(){return selected==null?"":selected.name;}
+    String suggested(){return suggestion==null?"":suggestion.name;}
     Reading observe(PlacePrint.Signature signature,long time){
-        boolean changed=false,timeout=false;
-        if(time<=last||time-last>2_200*MS){
-            previous=null;pending=null;repeat=0;
-        }
-        if(time<=last||time-confirmed>3_800*MS)known=null;
+        boolean changed=false;
+        if(time<=last||time-last>2600*MS){pending=null;repeat=0;}
+        if(time<=last||time-confirmed>3800*MS)known=null;
         last=time;
         int first=0,second=0;
         Place best=null;
-        if(signature.usable())for(var p:places){
-            int n=p.score(signature);
-            if(n>first){second=first;first=n;best=p;}
-            else second=Math.max(second,n);
+        if(signature.usable()){
+            var key=new View(signature);
+            if(selected!=null){
+                changed=selected.add(key,signature);
+            }else{
+                for(var p:places){
+                    int n=p.compare(key,signature,false);
+                    if(n>first){second=first;first=n;best=p;}
+                    else second=Math.max(second,n);
+                }
+                draft.add(key,signature);
+            }
         }
         if(first>=7&&first-second>=3){
             if(known!=null&&best!=known)known=null;
             if(pending==best)repeat++;
             else{pending=best;repeat=1;}
             if(repeat>=2){
-                known=best;confirmed=time;
-                if(visited.add(best.name)){best.visits=Math.min(100000,best.visits+1);changed=true;}
+                suggestion=known=best;confirmed=time;
+                changed=visit(best);
             }
         }else{pending=null;repeat=0;}
-        if(learning()&&time>=until){timeout=find(learning)==null;learning="";}
-        if(learning()&&(!signature.usable()||time<until-12_000*MS))previous=null;
-        else if(learning()){
-            // Even a user-requested registration requires repeated evidence.
-            if(previous!=null&&PlacePrint.consensus(previous,signature)>=7){
-                var p=find(learning);
-                if(p==null){p=new Place(learning);places.add(p);}
-                // A previously recognised view of a different room must not
-                // silently be folded into an existing room's collection.
-                if(best!=null&&best!=p&&first>=9&&first-second>=3){
-                    if(p.views.isEmpty())places.remove(p);
-                    learning="";timeout=true;
-                }else if(p.addsView(signature)){
-                    if(p.views.size()>=VIEWS)p.views.remove(1);
-                    p.views.add(signature);changed=true;
-                    visited.add(p.name);confirmed=time;known=p;
-                    if(p.views.size()>=VIEWS)learning="";
-                }
-            }
-            previous=signature;
-        }
         return new Reading(size(),views(),first,second,repeat,known!=null,changed,
-            known==null?"":known.name,known==null?0:known.visits,learning(),timeout);
+            known==null?"":known.name,known==null?0:known.visits,learning(),false);
     }
-
+    // Compact interchange for legacy migration, encrypted recovery and offline tests.
     byte[] encode() throws IOException {
         var bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             out.writeInt(MAGIC);out.writeInt(size());
             for(var p:places){
                 out.writeUTF(p.name);out.writeInt(p.visits);out.writeInt(p.views.size());
-                for(var s:p.views){
-                    out.writeInt(s.size());
-                    for(var f:s.points()){
-                        out.writeByte(f.x());out.writeByte(f.y());
-                        out.writeLong(f.first());out.writeLong(f.second());
-                    }
-                }
+                for(var s:p.views){out.writeInt(s.bytes.length/18);out.write(s.bytes);}
             }
             var crc=new CRC32();crc.update(bytes.toByteArray());out.writeLong(crc.getValue());
         }
         return bytes.toByteArray();
     }
     static PlaceBook decode(byte[] bytes) throws IOException {
-        if(bytes.length<16||bytes.length>MAX_BYTES)throw new IOException("size");
+        if(bytes.length<16)throw new IOException("size");
         var book=new PlaceBook();
         try(var in=new DataInputStream(new ByteArrayInputStream(bytes))){
             if(in.readInt()!=MAGIC)throw new IOException("version");
             int count=in.readInt();
-            if(count<0||count>PLACES)throw new IOException("count");
+            if(count<0||count>bytes.length/10)throw new IOException("count");
             for(int i=0;i<count;i++){
-                var name=in.readUTF();
-                if(name.isEmpty()||name.length()>28||book.find(name)!=null)throw new IOException("name");
-                var place=new Place(name);place.visits=in.readInt();
-                int views=in.readInt();
-                if(views<1||views>VIEWS||place.visits<1||place.visits>100000)throw new IOException("views");
+                var name=clean(in.readUTF());
+                if(name.isEmpty()||name.length()>28)throw new IOException("name");
+                var place=book.getOrCreate(name);
+                int visits=in.readInt(),views=in.readInt();
+                if(views<0||views>in.available()/220||visits<1||visits>100000)throw new IOException("views");
+                place.visits=Math.max(place.visits,visits);
                 for(int j=0;j<views;j++){
                     int n=in.readInt();
                     if(n<12||n>PlacePrint.CAP)throw new IOException("features");
-                    PlacePrint.Feature[] f=new PlacePrint.Feature[n];
-                    for(int k=0;k<n;k++){
-                        int x=in.readUnsignedByte(),y=in.readUnsignedByte();
-                        if(x>=128||y>=192)throw new IOException("bounds");
-                        f[k]=new PlacePrint.Feature(x,y,in.readLong(),in.readLong());
-                    }
-                    place.views.add(new PlacePrint.Signature(f));
+                    byte[] data=new byte[n*18];in.readFully(data);place.views.add(new View(data));
                 }
-                book.places.add(place);
             }
             var crc=new CRC32();crc.update(bytes,0,bytes.length-8);
             if(in.readLong()!=crc.getValue()||in.available()!=0)throw new IOException("damaged");
         }
-        return book;
+        book.startVisit();return book;
     }
 }

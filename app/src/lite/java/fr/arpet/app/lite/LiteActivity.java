@@ -28,7 +28,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Lite camera experience. UI commands are serialized on the GL thread. */
-public final class LiteActivity extends Activity {
+public final class LiteActivity extends Activity implements fr.arpet.app.ScreenRecording.VisitHost {
     private static final int CAMERA_REQUEST=63, STEP_REQUEST=64;
     private GLSurfaceView surface;
     private LiteRenderer renderer;
@@ -38,6 +38,61 @@ public final class LiteActivity extends Activity {
     private SurfaceTexture texture;
     private TextView status,title,smallClock,key;
     private ImageButton clearView;
+    private LinearLayout visitBar;
+    private Button currentPlace,changePlace;
+    private String quickPlace="";
+    private final Runnable updatePlace=new Runnable(){
+        @Override public void run(){
+            if(!foreground||destroyed)return;
+            var memory=renderer.spatial.perception;
+            var state=memory.visit();
+            boolean show=!clear&&panel.placeAvailable()&&!panel.expanded()&&state.ready();
+            visitBar.setVisibility(show?View.VISIBLE:View.GONE);
+            if(show){
+                var info=memory.places();
+                quickPlace=state.suggestion();
+                if(quickPlace.isEmpty()&&info.length==1)quickPlace=info[0].name();
+                boolean assigned=!state.selected().isEmpty();
+                String text=assigned?"● "+state.selected()+" · "+state.views()+" vues":
+                    quickPlace.isEmpty()?"Lieu · Choisir":"Ici · "+quickPlace+" ?";
+                if(!text.contentEquals(currentPlace.getText()))currentPlace.setText(text);
+                String change=assigned?"Changer":quickPlace.isEmpty()?"+ Nouveau":"Autre lieu";
+                if(!change.contentEquals(changePlace.getText()))changePlace.setText(change);
+            }
+            ui.postDelayed(this,650);
+        }
+    };
+    private static final int ORIGINAL=65;
+    void chooseOriginal(){
+        var pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("video/mp4");
+        try{startActivityForResult(pick,ORIGINAL);}
+        catch(android.content.ActivityNotFoundException e){show("Aucun sélecteur de fichiers disponible");}
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==ORIGINAL&&result==RESULT_OK&&data!=null&&data.getData()!=null&&
+                "content".equals(data.getData().getScheme()))renderer.spatial.perception.restore(data.getData());
+    }
+    private void pickPlace(boolean end,Runnable resume){
+        var memory=renderer.spatial.perception;
+        PlaceDialog.choose(this,memory,end,name->{
+            memory.remember(name);
+            memory.visitComplete(()->{if(!destroyed)resume.run();});
+        },resume);
+    }
+    private boolean unassigned(){
+        var s=renderer.spatial.perception.visit();
+        return panel.placeAvailable()&&s.ready()&&s.selected().isEmpty()&&s.views()>0;
+    }
+    @Override public boolean beforeVideoDelivery(Runnable resume){
+        if(!panel.placeAvailable()||!renderer.spatial.perception.visit().selected().isEmpty())return false;
+        pickPlace(true,resume);return true;
+    }
+    private void exitScene(){
+        if(unassigned())pickPlace(true,this::finish);
+        else finish();
+    }
     private boolean clear,mapAtEnd;
     private void labelView(){
         String action=clear?"Rétablir les commandes":"Dégager la vue";
@@ -167,7 +222,7 @@ public final class LiteActivity extends Activity {
         Button traces=headerAction(header,"Tracés");
         Button menu=headerAction(header,"Menu");
         fr.arpet.app.ScreenRecording.attach(this, header);
-        menu.setOnClickListener(v->finish());
+        menu.setOnClickListener(v->exitScene());
         LinearLayout filters=Ui.row(this);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(filters);
@@ -239,6 +294,17 @@ public final class LiteActivity extends Activity {
             if(last<0||SystemClock.elapsedRealtimeNanos()-last>1_500_000_000L||!camera.running()||status.getText().toString().startsWith("Aperçu interrompu"))
                 restartCamera(true);
         });
+        visitBar=Ui.row(this);visitBar.setVisibility(View.GONE);top.addView(visitBar);
+        currentPlace=Ui.chip(visitBar,"Lieu · Choisir",39,14);
+        changePlace=Ui.chip(visitBar,"Autre lieu",39,13);
+        ((LinearLayout.LayoutParams)currentPlace.getLayoutParams()).weight=2.1f;
+        Ui.tint(currentPlace,Ui.INK,Ui.GREEN,15);Ui.fit(currentPlace,10,14);
+        currentPlace.setOnClickListener(v->{
+            var memory=renderer.spatial.perception;
+            if(memory.visit().selected().isEmpty()&&!quickPlace.isEmpty())memory.remember(quickPlace);
+            else pickPlace(false,()->{});
+        });
+        changePlace.setOnClickListener(v->pickPlace(false,()->{}));
         var topFrame=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         topFrame.setMargins(dp(10),dp(8),dp(10),0);root.addView(top,topFrame);
         panel=new LitePanel(bottom,renderer,poseSource,surface::queueEvent,this::recenter,this::steps,effects);
@@ -251,6 +317,7 @@ public final class LiteActivity extends Activity {
         clearView.setOnClickListener(v->{
             clear=!clear;
             labelView();
+            if(clear)visitBar.setVisibility(View.GONE);
             int normal=clear?View.GONE:View.VISIBLE;
             stats.setVisibility(normal);traces.setVisibility(normal);menu.setVisibility(normal);
             messages.setVisibility(normal);bottom.setVisibility(normal);
@@ -294,7 +361,7 @@ public final class LiteActivity extends Activity {
             showGuides=details=false;
             surface.queueEvent(()->{renderer.guides(false,guideMode);renderer.diagnostics(false);});
         }
-        super.onBackPressed();
+        exitScene();
     }
     private void selectLayer(Button[] buttons,TextView key){
         for(int i=0;i<buttons.length;i++){
@@ -366,6 +433,7 @@ public final class LiteActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;ui.removeCallbacks(clock);clock.run();recovery.reset();ui.removeCallbacks(watchdog);ui.postDelayed(watchdog,800);
+        ui.removeCallbacks(updatePlace);updatePlace.run();
         orientationAvailable=poseSource.start();
         renderer.displayDegrees(getWindowManager().getDefaultDisplay().getRotation()*90);
         renderer.active(hasCamera());surface.onResume();
@@ -394,7 +462,7 @@ public final class LiteActivity extends Activity {
         }
     }
     @Override protected void onPause(){
-        foreground=false;ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        foreground=false;ui.removeCallbacks(updatePlace);ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
         renderer.spatial.reset();
         renderer.indicator.update(null,0);
         super.onPause();

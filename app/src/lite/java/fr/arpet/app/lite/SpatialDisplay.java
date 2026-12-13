@@ -17,7 +17,7 @@ final class SpatialDisplay {
     private final DepthMatte depth=new DepthMatte(W,H);
     private ScenePerception.Result last;
     private DepthMatte.Frame painted;
-    private DepthMatte.Layer layer,extra;
+    private DepthMatte.Layer layer,extra,previousMesh;
     private int epoch;
     private long paintedAt,recorded;
     GroundFlow.Frame recent;
@@ -25,7 +25,7 @@ final class SpatialDisplay {
         this.tracking=tracking;perception=new ScenePerception(app);epoch=tracking.room.epoch;
     }
     void reset(){
-        perception.reset();recent=null;painted=null;last=null;layer=extra=null;
+        perception.reset();recent=null;painted=null;last=null;layer=extra=previousMesh=null;
         epoch=tracking.room.epoch;paintedAt=0;tracking.room.terrain.clear();
     }
     void scene(SceneWorker.Result result,long now,boolean vision){
@@ -39,12 +39,18 @@ final class SpatialDisplay {
         if(update==last)return;
         last=update;
         var terrain=tracking.room.terrain;
-        if(update==null){terrain.clear();return;}
+        if(update==null){previousMesh=null;terrain.clear();return;}
         if(now-update.model().time()<1800*MS)terrain.update(update.model());
         var semantic=update.segmentation();
+        // An empty preview does not erase the last static measurement. Keep
+        // its original exposure and run every usual reprojection/age check.
+        if(semantic!=null&&semantic.view().mask()!=null&&semantic.view().mask().hasMotion())
+            previousMesh=null;
+        else if(update.geometry()!=null&&update.geometry().covered()>=10)
+            previousMesh=update.geometry();
         if(semantic!=null&&now-semantic.view().camera().time()<650*MS)
             terrain.objects(semantic.view().camera().time(),semantic.objects());
-        terrain.familiar(update.place()!=null&&update.place().known()?1:0);
+        terrain.familiar(!perception.visit().selected().isEmpty()||update.place()!=null&&update.place().known()?1:0);
     }
     void fallback(GroundFlow.Frame f,LivePoseFusion.Pose p){
         recent=f;
@@ -62,6 +68,8 @@ final class SpatialDisplay {
                    float[] view,int width,int height,boolean ready){
         var seg=last==null?null:last.segmentation();
         var mesh=last==null?null:last.geometry();
+        if((mesh==null||mesh.covered()<10)&&previousMesh!=null&&time>=previousMesh.view().camera().time()
+                &&time-previousMesh.view().camera().time()<=850*MS)mesh=previousMesh;
         var checked=perception.rechecked();
         if(checked!=null&&(mesh==null||checked.view().camera().time()>mesh.view().camera().time()))mesh=checked;
         DepthMatte.Layer surface=null;
@@ -98,9 +106,10 @@ final class SpatialDisplay {
             int shown=0;
             for(var obj:last.segmentation().objects()){
                 if(shown>=3)break;
-                if(!obj.usable()&&obj.shape().confidence()<.81)continue;
+                if(!obj.usable()&&!SceneObjects.fixed(obj.shape().label())&&obj.shape().confidence()<.81)continue;
                 text.append(shown++==0?"\n":" · ").append(SceneObjects.name(obj.shape().label()));
-                if(obj.usable())text.append(" ≈ ").append(Math.round(obj.depth()*100)).append(" cm");
+                if(obj.source()==ObjectRanges.Source.BOUND)text.append(" ≤ ").append(Math.round(obj.far()*100)).append(" cm");
+                else if(obj.usable())text.append(" ≈ ").append(Math.round(obj.depth()*100)).append(" cm");
                 else text.append(" ?");
             }
         }
@@ -122,6 +131,25 @@ final class SpatialDisplay {
             for(int i=0;i<edges.length;i+=6)
                 g.world("surface.base",0xDE65C8FF,vp,edges[i],edges[i+1],edges[i+2],
                     edges[i+3],edges[i+4],edges[i+5]);
+        }
+        // Project the contour of the actual instance rather than a rectangle.
+        var sem=last==null?null:last.segmentation();
+        if(sem!=null&&now>=sem.view().camera().time()&&now-sem.view().camera().time()<750*MS){
+            var mask=sem.view().mask();var lens=sem.view().camera();
+            int left=150;
+            for(var obj:sem.objects()){
+                if(!obj.usable()||obj.mobile()||!SceneObjects.fixed(obj.shape().label()))continue;
+                var s=obj.shape();int w=mask.w();
+                for(int y=Math.max(1,s.bottom());y<=Math.min(mask.h()-2,s.top())&&left>0;y+=2)
+                    for(int x=Math.max(1,s.left());x<=Math.min(w-2,s.right())&&left>0;x++){
+                        int k=y*w+x;var g0=mask.groups();
+                        if(g0[k]!=s.id()||g0[k-1]==s.id()&&g0[k+1]==s.id()&&g0[k-w]==s.id()&&g0[k+w]==s.id())continue;
+                        var a=lens.centre().plus(lens.ray(x,y).times(obj.depth()));
+                        g.world("surface.object",0xFFBB94FF,vp,(float)a.x(),(float)a.y(),(float)a.z(),
+                            (float)a.x(),(float)a.y()+.017f,(float)a.z());
+                        left--;
+                    }
+            }
         }
         int cap=Math.max(1,(map.cloud().size()+149)/150);
         for(int i=0;i<map.cloud().size();i+=cap){

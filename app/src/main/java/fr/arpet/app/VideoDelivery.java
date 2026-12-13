@@ -28,7 +28,8 @@ final class VideoDelivery {
     private static boolean copying;
     private final ScreenRecording host;
     private AlertDialog dialog;
-    private CapturePacket selected;
+    private CapturePacket selected,checked;
+    private boolean assigning;
     private int picking;
     private boolean closed;
 
@@ -77,7 +78,18 @@ final class VideoDelivery {
     }
     void present(){
         if(closed||picking!=0||copying||queue.isEmpty()||(dialog!=null&&dialog.isShowing()))return;
+        if(assigning)return;
+        if(checked!=queue.peekFirst()&&activity() instanceof ScreenRecording.VisitHost visit){
+            checked=queue.peekFirst();
+            assigning=true;
+            if(visit.beforeVideoDelivery(()->{
+                assigning=false;
+                if(!closed)ScreenRecording.presentVideo();
+            }))return;
+            assigning=false;
+        }
         CapturePacket clip=queue.removeFirst();
+        checked=null;
         // A 0.9.6 grant for video alone never enables sharing the journal.
         if(clip.paired()&&prefs().getBoolean("autoPair",false)&&prefs().contains("tree"))
             copy(clip,Uri.parse(prefs().getString("tree","")),true,true);

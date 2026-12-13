@@ -118,9 +118,9 @@ final class LitePanel implements LiteInteraction.Listener {
             quality.edit().putBoolean("usePlaces",value).apply();
             renderer.spatial.perception.places(value);
         });
-        panel.addView(Ui.label(context,"Seuls les lieux que tu choisis sont enregistrés. Leurs repères visuels et leur nom restent sur le téléphone. Aucune photo ni position GPS.",13,0xFFE0EAE5));
+        panel.addView(Ui.label(context,"Le lieu choisi apprend pendant toute la visite. Sans choix, les repères attendent en mémoire vive. Ni photo ni GPS.",13,0xFFE0EAE5));
         Ui.gap(panel,6);
-        Button learn=Ui.button(context,"Mémoriser ce lieu",Ui.INK,Ui.GREEN,14);
+        Button learn=Ui.button(context,"Choisir ou changer de lieu",Ui.INK,Ui.GREEN,14);
         panel.addView(learn,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
         learn.setOnClickListener(v->learn(null));
         Ui.gap(panel,6);
@@ -145,14 +145,14 @@ final class LitePanel implements LiteInteraction.Listener {
             android.widget.Toast.makeText(context,"Active le suivi visuel pour mémoriser le lieu",android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        if(!context.getSharedPreferences("scene",0).getBoolean("localObjects",true)||
-                !context.getSharedPreferences("scene",0).getBoolean("usePlaces",true)){
-            android.widget.Toast.makeText(context,"Active les objets et les lieux",android.widget.Toast.LENGTH_SHORT).show();return;
+        if(!context.getSharedPreferences("scene",0).getBoolean("usePlaces",true)){
+            android.widget.Toast.makeText(context,"Active les lieux",android.widget.Toast.LENGTH_SHORT).show();return;
         }
         Consumer<String> begin=name->{expand(false);renderer.spatial.perception.remember(name);};
-        if(existing==null)PlaceDialog.learn(context,begin);
+        if(existing==null)PlaceDialog.choose(context,renderer.spatial.perception,false,begin,()->{});
         else begin.accept(existing);
     }
+    boolean placeAvailable(){return vision&&renderer.spatial.perception.placesEnabled();}
     boolean expanded(){return controls.getVisibility()==View.VISIBLE;}
     void expand(boolean open){
         controls.setVisibility(open?View.VISIBLE:View.GONE);

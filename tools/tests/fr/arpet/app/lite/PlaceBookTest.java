@@ -37,23 +37,24 @@ public final class PlaceBookTest {
         check(!PlacePrint.extract(frame(511,0,0,0,.8),SceneObjects.components(128,192,labels,confidences)).usable(),"person");
         var book=new PlaceBook();
         book.observe(a,1000*MS);book.observe(a,1500*MS);
-        check(book.size()==0,"no implicit save");
+        check(book.size()==0&&book.captured()==1,"only volatile until selection");
         check(book.remember("Bibliothèque",1800*MS),"explicit");
-        check(!book.observe(a,1900*MS).changed(),"one observation");
+        check(book.views()==1,"include views from before selection");
         book.discontinuity();
-        check(book.learning()&&!book.observe(a,2000*MS).changed()&&book.observe(a,2400*MS).changed(),
-            "fresh pair after camera recovery");
+        check(book.learning()&&!book.observe(a,22000*MS).changed(),"selection survives pauses and duplicates");
         var empty=new PlaceBook();
         empty.remember("Escalier",100*MS);empty.discontinuity();
-        check(empty.observe(a,12_101*MS).timedOut(),"do not extend a request on recovery");
-        empty.remember("Escalier",13_000*MS);empty.interrupt();
-        check(!empty.learning(),"pause cancels capture");
-        empty.remember("Escalier",14_000*MS);
-        empty.observe(a,13_999*MS);
-        check(!empty.observe(a,14_400*MS).changed(),"exclude queued exposures from before consent");
-        empty.observe(PlacePrint.extract(flat,null),14_700*MS);
-        check(!empty.observe(a,14_900*MS).changed(),"broken pair on blank input");
-        check(empty.observe(a,15_200*MS).changed(),"two new reliable observations");
+        for(int i=1;i<=29;i++){
+            var view=PlacePrint.extract(frame(700+i,0,0,0,.8),null);
+            check(empty.observe(view,i*15000*MS).changed(),"no duration or view quota");
+        }
+        check(empty.views()==29&&empty.learning(),"entire scene");
+        var more=PlaceBook.decode(empty.encode());
+        more.remember("  escalier   ",600000*MS);
+        more.observe(a,630000*MS);
+        check(more.size()==1&&more.views()==30&&more.summary()[0].visits()==2,"same room across launches");
+        more.interrupt();more.observe(other,660000*MS);more.interrupt();
+        check(more.captured()==0&&more.views()==30,"decline clears only the draft");
         check(book.size()==1&&book.views()==1,"unique view");
         var sparse=new PlacePrint.Signature(Arrays.copyOf(a.points(),14));
         var staticRoom=new PlaceBook();
@@ -73,8 +74,10 @@ public final class PlaceBookTest {
         check(restored.observe(b,3800*MS).visits()==2,"one visit");
         check(restored.summary()[0].equals(new PlaceBook.Info("Bibliothèque",1,2)),"local summary");
         check(!restored.observe(other,7900*MS).known(),"expired match");
+        check(restored.suggested().equals("Bibliothèque"),"confirmed suggestion persists");
+        restored.interrupt();
         check(restored.remember("Salle",8100*MS),"second room");
-        restored.observe(other,8450*MS);
+        restored.observe(a,8450*MS);
         check(restored.observe(other,8900*MS).changed(),"second room views");
         check(restored.size()==2,"room count");
         restored.forget("Salle");

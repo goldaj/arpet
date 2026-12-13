@@ -63,8 +63,8 @@ android {
         applicationId 'fr.arpet.app'
         minSdk 26
         targetSdk 35
-        versionCode 25
-        versionName '1.0.0-rc.7'
+        versionCode 26
+        versionName '1.0.0-rc.8'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'POSE_ADDRESS', '"' + remote.getProperty('address', '') + '"'
         buildConfigField 'String', 'POSE_CERTIFICATE', '"' + remote.getProperty('certificate', '') + '"'
@@ -75,6 +75,14 @@ android {
             if (providers.gradleProperty('sceneFixtures').isPresent()) {
                 assets.srcDir providers.gradleProperty('sceneFixtures').get()
             }
+        }
+        // Only the private update can carry an authenticated, encrypted visit.
+        if (providers.gradleProperty('privateUpdate').orNull == 'true' &&
+                providers.gradleProperty('visitDirectory').isPresent()) {
+            def source = file(providers.gradleProperty('visitDirectory').get())
+            if (!source.isDirectory() || source.list().toList() != ['visit.bin'])
+                throw new GradleException('Répertoire de récupération invalide')
+            release.assets.srcDir source
         }
         main {
             java.srcDirs += ['src/ar/java', 'src/simulation/java', 'src/lite/java']

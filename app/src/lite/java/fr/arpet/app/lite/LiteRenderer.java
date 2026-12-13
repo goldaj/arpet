@@ -391,8 +391,6 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         previousPet=s.position();maxPetStep=0;needsCentre=false;rechecking=false;event=reason;
     }
     private void status(String text){
-        String learning=spatial.perception.learningStatus();
-        if(!learning.isEmpty())text=learning+"\n"+text;
         if(!text.equals(previousMessage)){
             previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);
         }

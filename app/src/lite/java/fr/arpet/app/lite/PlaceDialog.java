@@ -54,9 +54,36 @@ final class PlaceDialog {
         return b;
     }
 
-    static void learn(Context c,Consumer<String> save){
-        var pane=new PlaceDialog(c,"Mémoriser ce lieu",
-            "Cadre des détails fixes puis déplace-toi lentement pendant 12 s. Tu pourras ajouter d’autres angles dans « Gérer mes lieux ».");
+    static void choose(Context c,ScenePerception memory,boolean end,Consumer<String> select,Runnable resume){
+        var state=memory.visit();
+        boolean current=!state.selected().isEmpty();
+        String suggestion=state.suggestion();
+        String intro=end?(state.views()==0?"Pas encore de vue nette. Choisis une pièce pour la suite ou ignore cette visite.":
+            state.views()+" vue"+(state.views()>1?"s distinctes":" distincte")+" en attente. Où étais-tu ?"):
+            current?"Lieu actuel · "+state.selected()+". Un changement concerne la suite de la visite.":
+            "Choisis une pièce pour lui ajouter les vues depuis ton arrivée et jusqu’à la sortie de Lite.";
+        var pane=new PlaceDialog(c,end?"Garder les repères de cette visite ?":"Dans quelle pièce es-tu ?",intro);
+        gap(pane.body,12);
+        if(!suggestion.isEmpty()){
+            pane.action("Confirmer · "+suggestion,INK,GREEN,()->select.accept(suggestion));
+            gap(pane.body,6);
+        }
+        for(var item:memory.places()){
+            if(item.name().equals(suggestion))continue;
+            pane.action(item.name()+"  ·  "+item.views()+" vues",LIGHT,FOREST,()->select.accept(item.name()));
+            gap(pane.body,6);
+        }
+        pane.action("+ Nouveau lieu",FOREST,FAINT,()->learn(c,select,()->choose(c,memory,end,select,resume)));
+        if(current)pane.action("Continuer sans lieu",FOREST,Color.TRANSPARENT,()->{memory.discard();resume.run();});
+        if(end)pane.action("Ne pas enregistrer ces repères",REMOVE,Color.TRANSPARENT,()->{memory.discard();resume.run();});
+        else pane.action("Fermer",FOREST,Color.TRANSPARENT,resume);
+        pane.dialog.setOnCancelListener(d->resume.run());
+        pane.dialog.show();
+    }
+
+    private static void learn(Context c,Consumer<String> save,Runnable back){
+        var pane=new PlaceDialog(c,"Nom du lieu",
+            "Un nom existant complète la même pièce. La visite entière est prise en compte, même avant le choix.");
         gap(pane.body,16);
         var field=new EditText(c);
         field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -68,7 +95,7 @@ final class PlaceDialog {
         field.setBackground(round(c,FAINT,14));field.setTextColor(INK);field.setHintTextColor(MUTED);
         field.setMinHeight(dp(c,48));pad(field,13,9);
         pane.body.addView(field,line());gap(pane.body,14);
-        var launch=pane.action("Commencer",LIGHT,FOREST,null);
+        var launch=pane.action("Enregistrer",LIGHT,FOREST,null);
         launch.setOnClickListener(v->{
             String name=field.getText().toString().trim();
             if(name.isEmpty()){field.setError("Donne un nom à ce lieu");return;}
@@ -78,7 +105,8 @@ final class PlaceDialog {
             if(action!=EditorInfo.IME_ACTION_DONE)return false;
             return launch.performClick();
         });
-        pane.action("Annuler",FOREST,Color.TRANSPARENT,null);
+        pane.action("Retour",FOREST,Color.TRANSPARENT,back);
+        pane.dialog.setOnCancelListener(d->back.run());
         var window=pane.dialog.getWindow();
         if(window!=null)window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         field.requestFocus();pane.dialog.show();
@@ -87,8 +115,8 @@ final class PlaceDialog {
     static void manage(Context c,ScenePerception memory,Consumer<String> add){
         var info=memory.places();
         var pane=new PlaceDialog(c,"Mes lieux",info.length==0?
-            "Aucun lieu mémorisé sur ce téléphone. Choisis « Mémoriser ce lieu » pour ajouter le premier.":
-            "Jusqu’à six angles par lieu. Pour compléter un lieu, place-toi sur place avant de commencer.");
+            "Aucun lieu mémorisé sur ce téléphone. Choisis « Lieu » dans la scène.":
+            "Chaque visite ajoute des angles à la même pièce. Seuls les repères visuels sont conservés.");
         for(var item:info){
             gap(pane.body,13);
             var box=column(c);
@@ -96,11 +124,11 @@ final class PlaceDialog {
             var title=label(c,item.name(),17,INK);
             emphasis(title);box.addView(title,line());
             gap(box,3);
-            box.addView(label(c,item.views()+" / "+PlaceBook.VIEWS+" vues  ·  "+item.visits()+
+            box.addView(label(c,item.views()+" vues  ·  "+item.visits()+
                 (item.visits()>1?" visites":" visite"),13,MUTED),line());
             gap(box,6);
             var controls=row(c);
-            var plus=button(c,"Compléter",LIGHT,FOREST,13);
+            var plus=button(c,"Je suis ici",LIGHT,FOREST,13);
             plus.setContentDescription("Ajouter une vue à "+item.name());fit(plus,11,15);
             plus.setOnClickListener(v->{pane.dialog.dismiss();add.accept(item.name());});
             share(controls,plus,46,1.3f);
@@ -112,6 +140,10 @@ final class PlaceDialog {
             pane.body.addView(box,line());
         }
         gap(pane.body,14);
+        if(memory.needsOriginal()&&c instanceof LiteActivity lite){
+            pane.body.addView(label(c,"Pour retrouver les vues des anciennes prises, choisis un des MP4 originaux de la RC7.",14,MUTED),line());
+            pane.action("Récupérer avec une vidéo RC7",LIGHT,FOREST,lite::chooseOriginal);
+        }
         if(info.length>1)pane.action("Tout oublier",REMOVE,Color.TRANSPARENT,()->forget(c,memory,null));
         pane.action("Fermer",FOREST,Color.TRANSPARENT,null);
         pane.dialog.show();

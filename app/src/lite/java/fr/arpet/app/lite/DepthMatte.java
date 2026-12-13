@@ -65,6 +65,7 @@ final class DepthMatte {
                 }
             }
         }
+        SurfaceCover.extend(view,stereo,depth);
         for(byte d:depth)if(d!=0)mesh++;
         if(mask!=null)for(var object:objects){
             if(!object.usable())continue;
@@ -75,23 +76,24 @@ final class DepthMatte {
             V bottom=c.ray(.5*(s.left()+s.right()),s.bottom());
             double norm=Math.hypot(bottom.x(),bottom.z());
             double slopeX=bottom.x()/Math.max(.15,norm),slopeZ=bottom.z()/Math.max(.15,norm);
-            int minimum=145;
+            int minimum=object.source()==ObjectRanges.Source.BOUND?191:145;
             if(!dynamic&&s.confidence()<.78){
                 if(object.source()==ObjectRanges.Source.FEET)minimum=200;
+                if(object.source()==ObjectRanges.Source.STEREO)minimum=180;
                 if(object.source()==ObjectRanges.Source.BOTH&&object.samples()<10)minimum=215;
             }
             for(int y=s.bottom();y<=s.top();y++)for(int x=s.left();x<=s.right();x++){
                 int k=y*w+x;
                 if(mask.groups()[k]!=s.id()||(mask.weights()[k]&255)<minimum)continue;
                 double far=object.far();
-                if(dynamic){
+                if(dynamic||object.source()==ObjectRanges.Source.BOUND){
                     double tx=(x-c.cx())/c.fx(),ty=(y-c.cy())/c.fy();
                     double dot=(c.forward().x()+tx*c.right().x()+ty*c.up().x())*slopeX+
                         (c.forward().z()+tx*c.right().z()+ty*c.up().z())*slopeZ;
                     if(dot<.115)continue;
                     far=object.depth()*(norm/dot)+object.margin();
                     if(s.label()==SceneObjects.PERSON)far+=SilhouetteLimit.edge(mask,s.id(),x,y);
-                    moving[k]=(byte)s.id();
+                    if(dynamic)moving[k]=(byte)s.id();
                 }
                 write(depth,k,far);
             }
