@@ -81,7 +81,7 @@ final class ScenePerception {
         places=on;reset();
         worker.execute(()->{if(on)shelf.startVisit();else shelf.interrupt();});
     }
-    String[] names(){return shelf.names();}
+    PlaceBook.Info[] places(){return shelf.summary();}
     String learningStatus(){return places?shelf.progress():"";}
     synchronized void remember(String name){
         if(destroyed||!foreground)return;

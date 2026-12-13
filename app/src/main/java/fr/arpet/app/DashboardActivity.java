@@ -68,11 +68,11 @@ public final class DashboardActivity extends Activity {
         share(header,word,-2,1);
         ScreenRecording.attach(this,header);
         hero.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
-        garden=button(this,"",INK,0xF5FAF8EF,18);
+        garden=button(this,"",INK,0xFAE7F5E9,21);
         fit(garden,11,14);pad(garden,14,3);
-        garden.setOnClickListener(v->gardenDiary());
-        var ribbon=new FrameLayout.LayoutParams(-2,dp(42),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-        ribbon.setMargins(dp(12),0,dp(12),dp(6));
+        garden.setOnClickListener(v->GardenDiary.open(this));
+        var ribbon=new FrameLayout.LayoutParams(-2,dp(46),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        ribbon.setMargins(dp(12),0,dp(12),dp(2));
         hero.addView(garden,ribbon);
         root.addView(hero,new LinearLayout.LayoutParams(-1,dp(art)));
 
@@ -216,22 +216,6 @@ public final class DashboardActivity extends Activity {
         Symbol.add(garden,mark,16,FOREST,false);
         garden.setText(action.now+"   ›");
         garden.setContentDescription(action.now+" · ouvrir le carnet du jardin");
-    }
-    private void gardenDiary(){
-        var day=GardenStore.visit(this);
-        String name=BondStore.load(this).name();
-        var message=new StringBuilder(name+" a sa vie dans le jardin, même quand l’appli est fermée.\n\n");
-        if(day.moments()>0){
-            message.append("Ses derniers moments\n");
-            for(int i=0;i<4&&day.latest(i)!=null;i++)
-                message.append("• ").append(name).append(" ").append(day.latest(i).past).append(".\n");
-            message.append("\nFleurs  ·  ").append(day.flowers()).append("     Balades  ·  ").append(day.walks())
-                .append("     Siestes  ·  ").append(day.naps()).append("\n\n");
-        }
-        message.append("Un moment toutes les vingt minutes hors de la scène. Le temps écoulé est pris en compte au retour, sans caméra ni suivi en arrière-plan.\n\n")
-            .append("Sur l’écran d’accueil du téléphone, ajoute le widget AR Pet pour avoir de ses nouvelles.");
-        new AlertDialog.Builder(this).setTitle(day.label()).setMessage(message)
-            .setPositiveButton("Fermer",null).show();
     }
     private void refreshProfile(){
         Bond pet=BondStore.load(this);

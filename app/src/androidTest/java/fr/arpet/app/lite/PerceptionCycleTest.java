@@ -96,7 +96,7 @@ public final class PerceptionCycleTest {
         Context c=isolated();
         var shelf=new PlaceShelf(c);
         shelf.open();
-        if(shelf.names().length>0)shelf.forget(null);
+        if(shelf.summary().length>0)shelf.forget(null);
         var original=LocalSegmenterTest.frame(null);
         new Random(733).nextBytes(original.grey());
         var pose=new AnchoredPose.Pose(new Vec2(0,0),1.25);
@@ -108,7 +108,7 @@ public final class PerceptionCycleTest {
                 var f=tick(original,t+i*260_000_000L);
                 shelf.observe(new DepthSweep.View(f,SceneTriangulation.Camera.from(f,pose),null));
             }
-            assertArrayEquals(new String[]{"Coin test"},shelf.names());
+            assertArrayEquals(new PlaceBook.Info[]{new PlaceBook.Info("Coin test",1,1)},shelf.summary());
             File data=new File(c.getNoBackupFilesDir(),"places.v1");
             assertTrue(data.isFile()&&data.length()<1850);
             assertTrue(data.renameTo(new File(data.getPath()+".bak")));
@@ -125,7 +125,7 @@ public final class PerceptionCycleTest {
             assertFalse(data.exists());
             var reopened=new PlaceShelf(c);
             reopened.startVisit();
-            assertEquals(0,reopened.names().length);
-        }finally{if(shelf.names().length>0)shelf.forget(null);}
+            assertEquals(0,reopened.summary().length);
+        }finally{if(shelf.summary().length>0)shelf.forget(null);}
     }
 }

@@ -150,7 +150,7 @@ final class WelcomeScene extends View {
         int saved=c.save();
         float shift=playful?(float)Math.sin(t*.85)*w*.15f:0;
         float stride=playful?Math.abs((float)Math.sin(t*4.25))*s*7:0;
-        c.translate(w*.5f+shift,h*.511f);
+        c.translate(w*.5f+shift,h*.476f);
         fill(0x33213931);c.drawOval(-h*.28f,h*.214f,h*.28f,h*.274f,p);
         float breath=(float)Math.sin(t*(sleepy?1.56:2.35));
         c.translate(0,-lift*s*16-stride-breath*.65f*s+(sleepy?6*s:0));

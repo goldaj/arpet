@@ -19,7 +19,7 @@ final class PlaceShelf {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private PlaceBook book=new PlaceBook();
     private boolean loaded;
-    private volatile String[] names=new String[0];
+    private volatile PlaceBook.Info[] summary=new PlaceBook.Info[0];
     private String announced="";
     private long lastMessage;
     private volatile long until;
@@ -28,7 +28,7 @@ final class PlaceShelf {
         this.app=app;file=new AtomicFile(new File(app.getNoBackupFilesDir(),"places.v1"));
     }
     void note(String message){ui.post(()->Toast.makeText(app,message,Toast.LENGTH_SHORT).show());}
-    String[] names(){return names.clone();}
+    PlaceBook.Info[] summary(){return summary.clone();}
     String progress(){
         long left=until-SystemClock.elapsedRealtimeNanos();
         if(left<=0)return "";
@@ -57,9 +57,9 @@ final class PlaceShelf {
             note("Mémoire des lieux illisible · recrée tes lieux dans Réglages");
             SessionLog.event("lite.placeError","read",true);
         }
-        loaded=true;names=book.names();
+        loaded=true;summary=book.summary();
     }
-    void startVisit(){open();book.startVisit();announced="";until=0;}
+    void startVisit(){open();book.startVisit();announced="";lastMessage=until=0;}
     void discontinuity(){book.discontinuity();}
     void interrupt(){book.interrupt();announced="";until=0;}
     void learn(String name){
@@ -87,10 +87,10 @@ final class PlaceShelf {
                 catch(IOException ex){file.failWrite(stream);throw ex;}
                 if(!java.util.Arrays.equals(bytes,read()))throw new IOException("verification");
             }
-            names=book.names();
+            summary=book.summary();
             return true;
         }catch(IOException ex){
-            loaded=false;book.clear();names=new String[0];until=0;
+            loaded=false;book.clear();summary=new PlaceBook.Info[0];until=0;
             note("Écriture des lieux impossible · vérifie le stockage");
             SessionLog.event("lite.placeError","read",false);
             return false;
@@ -104,8 +104,10 @@ final class PlaceShelf {
         captured=book.captured();until=book.deadline();
         if(result.timedOut())note("Vue non ajoutée · vise des détails fixes et distinctifs");
         if(result.changed()&&!save())return null;
-        if(!result.known())announced="";
-        else if(!result.name().equals(announced)&&(lastMessage==0||view.camera().time()-lastMessage>4_000_000_000L)){
+        // A brief loss, a pose reset or a long inference does not start
+        // another visit. Only announce a change to another confirmed place.
+        if(result.known()&&!result.name().equals(announced)&&
+                (lastMessage==0||view.camera().time()-lastMessage>4_000_000_000L)){
             announced=result.name();lastMessage=view.camera().time();
             // The chosen name must never pass through the logged status line.
             note(result.learning()?"Lieu mémorisé · "+announced:"Lieu reconnu · "+announced+" · visite "+result.visits());

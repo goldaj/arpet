@@ -12,6 +12,15 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class GardenWidgetTest {
+    @Test public void visibleGardenChanges(){
+        var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var day=GardenWidget.portrait(context,Garden.Activity.OBSERVE,13,0);
+        assertTrue(day.getAllocationByteCount()<=102400);
+        assertFalse(day.sameAs(GardenWidget.portrait(context,Garden.Activity.OBSERVE,23,0)));
+        assertFalse(day.sameAs(GardenWidget.portrait(context,Garden.Activity.OBSERVE,13,5)));
+        assertFalse(day.sameAs(GardenWidget.portrait(context,Garden.Activity.REST,13,0)));
+    }
+
     @Test public void awayAndReturn(){
         var instance=InstrumentationRegistry.getInstrumentation();
         var context=new ContextWrapper(instance.getTargetContext()){

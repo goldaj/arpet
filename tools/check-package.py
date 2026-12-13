@@ -54,11 +54,18 @@ def check(args):
     verify("android.permission.INTERNET" in properties and "android.permission.RECORD_AUDIO" not in properties,
            "Autorisations incohérentes")
     manifest = command(args.tools, "aapt", "dump", "xmltree", args.apk, "AndroidManifest.xml")
-    for mode in ("MainActivity", "lite.LiteActivity", "simulation.SimulationActivity", "ScreenRecordingService"):
+    for mode in ("MainActivity", "lite.LiteActivity", "simulation.SimulationActivity",
+                 "ScreenRecordingService", "GardenWidget"):
         verify(f'"fr.arpet.app.{mode}"' in manifest, "Composant manquant "+mode)
+    verify("android.appwidget.action.APPWIDGET_UPDATE" in manifest and "android.appwidget.provider" in manifest,
+           "Déclaration du widget incomplète")
     verify(re.search(r'com\.google\.ar\.core".{0,180}\s+[^\n]*"optional"', manifest), "ARCore facultatif non confirmé")
     with zipfile.ZipFile(args.apk) as archive:
         verify(archive.testzip() is None, "Archive endommagée")
+        verify(not any(p.lower().endswith((".apd", ".apm", ".jsonl", ".jsonl.gz", ".tgz", ".mp4")) or
+                       p in ("assets/astronaut.jpg", "assets/chelsea.jpg", "assets/camera.jpg", "assets/chair.jpg",
+                             "assets/astronaut.png", "assets/chelsea.png", "assets/camera.png")
+                       for p in archive.namelist()), "Données de test présentes dans le paquet principal")
         verify(any("arcore_sdk" in p for p in archive.namelist()), "Bibliothèque ARCore absente")
         verify("assets/scene.tflite" in archive.namelist() and
                hashlib.sha256(archive.read("assets/scene.tflite")).hexdigest() ==

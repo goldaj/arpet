@@ -27,6 +27,21 @@ final class PlaceBook {
             for(var key:views)best=Math.max(best,PlacePrint.consensus(key,current));
             return best;
         }
+        boolean addsView(PlacePrint.Signature current){
+            for(var key:views){
+                // A fixed threshold alone makes every view with fewer
+                // than 23 points "new", even if it is an identical copy.
+                int n=Math.min(current.size(),key.size());
+                if(PlacePrint.consensus(key,current)>=Math.min(23,Math.max(8,(n*5+8)/9)))return false;
+                int same=0;
+                for(var a:key.points())for(var b:current.points()){
+                    if(Math.abs(a.x()-b.x())>3||Math.abs(a.y()-b.y())>3||a.distance(b)>34)continue;
+                    same++;break;
+                }
+                if(same>=Math.min(15,Math.max(7,(n+1)/2)))return false;
+            }
+            return true;
+        }
     }
     private final ArrayList<Place> places=new ArrayList<>();
     private final HashSet<String> visited=new HashSet<>();
@@ -37,9 +52,13 @@ final class PlaceBook {
     private long last,confirmed,until;
     int size(){return places.size();}
     int views(){int n=0;for(var p:places)n+=p.views.size();return n;}
-    String[] names(){
-        String[] result=new String[size()];
-        for(int i=0;i<result.length;i++)result[i]=places.get(i).name;
+    record Info(String name,int views,int visits){}
+    Info[] summary(){
+        Info[] result=new Info[size()];
+        for(int i=0;i<result.length;i++){
+            Place place=places.get(i);
+            result[i]=new Info(place.name,place.views.size(),place.visits);
+        }
         return result;
     }
     private Place find(String name){
@@ -93,7 +112,8 @@ final class PlaceBook {
             }
         }else{pending=null;repeat=0;}
         if(learning()&&time>=until){timeout=find(learning)==null;learning="";}
-        if(learning()&&signature.usable()){
+        if(learning()&&(!signature.usable()||time<until-12_000*MS))previous=null;
+        else if(learning()){
             // Even a user-requested registration requires repeated evidence.
             if(previous!=null&&PlacePrint.consensus(previous,signature)>=7){
                 var p=find(learning);
@@ -103,7 +123,7 @@ final class PlaceBook {
                 if(best!=null&&best!=p&&first>=9&&first-second>=3){
                     if(p.views.isEmpty())places.remove(p);
                     learning="";timeout=true;
-                }else if(p.score(signature)<23){
+                }else if(p.addsView(signature)){
                     if(p.views.size()>=VIEWS)p.views.remove(1);
                     p.views.add(signature);changed=true;
                     visited.add(p.name);confirmed=time;known=p;
