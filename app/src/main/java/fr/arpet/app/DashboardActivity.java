@@ -214,8 +214,8 @@ public final class DashboardActivity extends Activity {
             case FIREFLIES,GROW,OBSERVE -> Symbol.Shape.STAR;
         };
         Symbol.add(garden,mark,16,FOREST,false);
-        garden.setText(action.now+"   ›");
-        garden.setContentDescription(action.now+" · ouvrir le carnet du jardin");
+        garden.setText(getString(R.string.garden_link,action.now));
+        garden.setContentDescription(getString(R.string.garden_description,action.now));
     }
     private void refreshProfile(){
         Bond pet=BondStore.load(this);

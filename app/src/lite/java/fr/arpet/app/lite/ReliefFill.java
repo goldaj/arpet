@@ -39,7 +39,9 @@ final class ReliefFill {
 
     // Require a small cluster. Depth error grows with distance.
     private static boolean supported(List<Point> points,Point p){
-        int required=p.depth()>1.38?3:2;
+        // A low leg may have only one neighbour within the footprint.
+        // Give that pair a small core but challenge its extension below.
+        int required=p.depth()>1.38?3:p.world().y()<.34?1:2;
         for(Point q:points){
             if(q==p||!q.checked()||q.world().y()<.11)continue;
             int x=q.x()-p.x(),y=q.y()-p.y();
@@ -108,11 +110,15 @@ final class ReliefFill {
             }
             double far=d+.10*d*Math.max(0,d-1)+(p.world().y()<.26?.13:.075)+.039*d+.003*Math.sqrt(distance);
             if(c.centre().y()+far*sy<.094)continue;
-            // Where the floor hypothesis also fits both references, let
-            // the subject remain visible instead of spreading that edge.
+            // Near the floor, beyond the four-pixel core, even one
+            // competing ground match can stop an uncertain lower edge.
             if(sy<-.18&&distance>4){
                 double floor=-c.centre().y()/sy;
-                if(floor<4.2&&left.fits(x,y,floor,mean,gx,gy,label)&&right.fits(x,y,floor,mean,gx,gy,label))continue;
+                if(floor<4.2){
+                    boolean a=left.fits(x,y,floor,mean,gx,gy,label);
+                    boolean b=right.fits(x,y,floor,mean,gx,gy,label);
+                    if(p.world().y()<.34?distance>16&&(a||b):a&&b)continue;
+                }
             }
             int start=y*w+x;
             byte q=(byte)Math.ceil(far/DepthMatte.STEP);

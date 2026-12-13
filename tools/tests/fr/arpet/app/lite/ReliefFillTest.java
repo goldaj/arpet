@@ -21,7 +21,32 @@ public final class ReliefFillTest {
         return DepthMatte.build(v,new DepthSweep.Result(List.of(),0,0,0,-1,depth),List.of());
     }
 
+    private static DepthSweep.View plain(int index,double x){
+        var view=DepthSweepTest.view(index,1,x,0,0,1.05);
+        return new DepthSweep.View(view.image(),view.camera(),null);
+    }
+
+    private static void lowFoot(){
+        // Isolate expansion after triangulation. Everything outside the
+        // supplied pair looks equally convincing at ground depth.
+        var now=plain(4,0);var left=plain(2,-.12);
+        var third=new DepthSweep.View[]{plain(3,.12)};
+        var seeds=new java.util.ArrayList<DepthSweep.Point>();
+        var c=now.camera();
+        for(int x:new int[]{58,64}){
+            var ray=c.ray(x,96);
+            double z=(.322-c.centre().y())/ray.y();
+            seeds.add(new DepthSweep.Point(x,96,c.centre().plus(ray.times(z)),z,.97,0,true));
+        }
+        var fill=new ReliefFill();
+        check(nonzero(fill.build(now,left,third,1,seeds.subList(0,1),new int[]{0}))==0,"lone point");
+        var field=fill.build(now,left,third,1,seeds,new int[2]);
+        check(nonzero(field)>12&&field[96*W+58]!=0,"thin low object");
+        check(field[96*W+70]==0&&field[96*W+52]==0&&field[104*W+58]==0,"ambiguous floor spread");
+    }
+
     public static void main(String[] args){
+        lowFoot();
         var stereo=new DepthSweep();
         int expanded=0,behind=0,fore=0,available=0;
         for(int n=0;n<9;n++){

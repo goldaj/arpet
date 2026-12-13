@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">AR Pet</string>
     <string name="garden_title">Le jardin de mon compagnon</string>
+    <string name="garden_link">%1$s\u2003›</string>
+    <string name="garden_description">%1$s · ouvrir le carnet du jardin</string>
     <string name="garden_status">Dans la prairie</string>
     <string name="video_auto">Copier automatiquement les prochaines vidéos et leurs journaux</string>
     <string name="pose_checking">Vérification du calcul distant…</string>
