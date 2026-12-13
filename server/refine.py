@@ -179,3 +179,111 @@ def estimate_motion(rows):
 
 def estimate(rows):
     return estimate_motion(rows)[:5]
+
+
+def sustained_step(rows):
+    """Try several recent change points *after* removing measured impulse.
+
+    The stationary or translating camera model is fitted to the prefix only.
+    Require agreement with both an independent short fit and the later frames.
+    In particular, do not erase a real acceleration, a drift, a single noisy
+    observation or an already completed local recovery.
+    """
+    count = len(rows)
+    if count < 9 or rows[-1][4] < .45 or rows[-2][4] < .45:
+        return None
+    # Fast reject for clean visual intervals. An anomalous speed change must
+    # be supported by more than just the last frame.
+    changes = []
+    for i in range(count-2, max(6, count-7)-1, -1):
+        a, b, d = rows[i-2:i+1]
+        old, dt = b[0]-a[0], d[0]-b[0]
+        if d[0] < -.70 or dt > .245 or old > .245:
+            break
+        step = tuple(d[k+1]-b[k+1]-d[k+8]-dt*((b[k+1]-a[k+1]-b[k+8])/old+b[k+5])
+                     for k in range(3))
+        if .018 < hypot(*step) < .20:
+            changes.append((i, step))
+    if not changes:
+        return None
+    t = [r[0] for r in rows]
+    drift = []
+    velocity = []
+    for k in range(3):
+        series = [rows[0][1+k]]
+        impulse = integrated = 0.
+        for i in range(1, count):
+            integrated += impulse*(t[i]-t[i-1])+rows[i][8+k]
+            impulse += rows[i][5+k]
+            series.append(rows[i][1+k]-integrated)
+        velocity.append(impulse)
+        drift.append(series)
+
+    def line(begin, end):
+        times = t[begin:end]
+        size = len(times)
+        mean = sum(times)/size
+        var = sum((x-mean)**2 for x in times)
+        slopes, offsets = [], []
+        for values in drift:
+            ys = values[begin:end]
+            centre = sum(ys)/size
+            slope = sum((x-mean)*(v-centre) for x, v in zip(times, ys))/var
+            slopes.append(slope)
+            offsets.append(centre-slope*mean)
+        return slopes, offsets
+
+    winner = None
+    for split, step in changes:
+        start = split-1
+        while start >= 0 and t[split]-t[start] < 1.17 and rows[start][4] >= .58:
+            start -= 1
+        start += 1
+        if split-start < 6 or t[split-1]-t[start] < .37:
+            continue
+        slopes, offsets = line(start, split)
+        later, second = line(split-4, split)
+        delta = [tuple(offsets[k]+slopes[k]*t[i]-drift[k][i] for k in range(3))
+                 for i in range(start, count)]
+        pre, post = delta[:split-start], delta[split-start:]
+        spread = sqrt(sum(hypot(*v)**2 for v in pre)/len(pre))
+        length = hypot(*post[0])
+        if not max(.021, 5*spread) <= length <= .17 or spread > .0095:
+            continue
+        if any(hypot(*v) > .016 for v in pre):
+            continue
+        if hypot(*(a+b for a, b in zip(post[0], step))) > .009+.24*length:
+            continue
+        # A true step leaves *parallel* trajectories. Test both position and
+        # velocity so continued bending or a slow floor bias cannot pass.
+        width = max(hypot(*(a-b for a, b in zip(v, post[0]))) for v in post)
+        if width > min(.021, .37*length):
+            continue
+        disagreement = hypot(*(a-b for a, b in zip(offsets, second)))
+        if disagreement > min(.024, .40*length) or hypot(*(a-b for a, b in zip(slopes, later))) > .075:
+            continue
+        rate = tuple(a+b for a, b in zip(slopes, velocity))
+        if hypot(*rate) > 2.85 or not .019 <= hypot(*post[-1]) <= .19:
+            continue
+        # A response is advice for one time instant. The client separately
+        # transports it to display time and cancels already repaired offsets.
+        quality = min(.91, .99-7*spread-3*width-2*disagreement)*(1+.38*t[split])
+        if quality < .54:
+            continue
+        if winner is not None:
+            return None  # Ambiguous split.
+        winner = (*post[-1], quality, max(spread, width*.40), *rate)
+    return winner
+
+
+def refine_motion(rows):
+    """ARP3 keeps the ARP2 payload. Only the server performs the extra fits."""
+    validate(rows)
+    if rows[-1][4] < .45 <= rows[-2][4] and rows[-3][4] < .45:
+        # A single isolated recovery between two failures is not a reliable
+        # terminal velocity, particularly at the turning point of a bend.
+        return NO_MOTION
+    result = sustained_step(rows)
+    if result is not None:
+        return result
+    return estimate_motion(rows)

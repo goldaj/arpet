@@ -32,7 +32,7 @@ final class SpatialDisplay {
         if(epoch!=tracking.room.epoch)reset();
         if(!vision)return;
         if(result!=null&&result.measured()&&!result.reset()&&result.pose()!=null){
-            perception.offer(result.frame(),result.pose(),result.lines(),true,tracking.stats.strained());
+            perception.offer(result.frame(),result.pose(),result.lines(),true,strained());
         }
         var update=perception.current();
         if(update==last)return;
@@ -47,7 +47,12 @@ final class SpatialDisplay {
     }
     void fallback(GroundFlow.Frame f,LivePoseFusion.Pose p){
         recent=f;
-        perception.offer(f,new AnchoredPose.Pose(p.horizontal(),p.height()),Collections.emptyList(),false,tracking.stats.strained());
+        perception.offer(f,new AnchoredPose.Pose(p.horizontal(),p.height()),Collections.emptyList(),false,strained());
+    }
+    // At risk of losing a visual update, give priority to tracking for the
+    // next interval. A supported camera may still segment moving people.
+    private boolean strained(){
+        return tracking.stats.strained()||!tracking.rest.resting()&&tracking.forecast.risk()>.38;
     }
 
     void occlusion(PetRenderer renderer,long time,LivePoseFusion.Pose lens,LiteGeometry.Crop crop,

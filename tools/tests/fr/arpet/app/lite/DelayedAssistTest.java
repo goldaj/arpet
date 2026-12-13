@@ -13,7 +13,8 @@ public final class DelayedAssistTest {
     private static final int STEP=33;
     private static final int SAMPLE=4;
     private static final int ANALYSIS=66;
-    private enum Case { CLEAN, OFFSET, DROP, BRIEF, SMALL, MEDIUM, NOISY, SOFT }
+    private enum Case { CLEAN, OFFSET, DROP, BRIEF, SMALL, MEDIUM, NOISY, SOFT, CONFIDENT }
+    private static int phase;
     private record Pose(Vec2 point,double height){
         double error(LivePoseFusion.Pose p){
             return Math.hypot(point.distance(p.horizontal()),height-p.height());
@@ -44,7 +45,7 @@ public final class DelayedAssistTest {
         }
     }
     private static Pose optical(int i,Case scenario){
-        int from=i>=132?132:60;
+        int from=i>=132+phase?132+phase:60+phase;
         int n=i-from;
         var p=at(i*STEP*.001);
         double t=(i/SAMPLE)*SAMPLE*.033;
@@ -56,13 +57,14 @@ public final class DelayedAssistTest {
             if(scenario==Case.NOISY){dy+=.011*Math.cos(t*25.8);x+=.013*Math.sin(t*35.2);}
             if(scenario==Case.SOFT&&n<28){dy+=.10*(1-Math.cos(2*Math.PI*n/28))*.5;x-=.020;}
             if(scenario==Case.OFFSET&&n<28){dy+=.102;x-=.034;}
+            if(scenario==Case.CONFIDENT&&n<28){dy+=.065;x-=.028;}
             if(scenario==Case.DROP&&n<8)return at((from-1)*STEP*.001);
             if(scenario==Case.BRIEF&&n<4){dy+=.12;x+=.07;}
         }
         return new Pose(p.point.plus(new Vec2(x,0)),p.height+dy);
     }
     private static double confidence(int i,Case scenario){
-        int n=i-(i>=132?132:60);
+        int n=i-(i>=132+phase?132+phase:60+phase);
         if(n>=0){
             boolean low=scenario==Case.OFFSET||scenario==Case.SMALL||scenario==Case.MEDIUM||scenario==Case.SOFT;
             if(low&&n<8||scenario==Case.BRIEF&&n<4)return .25;
@@ -99,7 +101,7 @@ public final class DelayedAssistTest {
             if(j>=0&&j%SAMPLE==0){
                 Pose seen=optical(j,scenario);
                 var q=w.observe(START+j*STEP*MS,new LivePoseFusion.Pose(seen.point,seen.height),
-                    confidence(j,scenario),xz,y);
+                    confidence(j,scenario),xz,y,"1".equals(System.getenv("ARPET_BASELINE"))?Double.NaN:.09);
                 if(q!=null&&pending==null){
                     pending=service.solve(q,lag);
                     arrival=time+lag*MS;
@@ -125,14 +127,19 @@ public final class DelayedAssistTest {
             throw new AssertionError("Correction obsolète ou régression "+scenario+" "+lag);
         if(lag==600&&(ctrl.used()!=0||local2!=shown2))
             throw new AssertionError("Réponse trop ancienne");
-        if(scenario==Case.OFFSET&&lag<=120&&shown2>local2*.58)
+        if(phase==0&&scenario==Case.OFFSET&&lag<=120&&shown2>local2*.58)
             throw new AssertionError("Décalage durable non corrigé");
-        if(scenario==Case.DROP&&lag==32&&maxAssist>maxLocal*.91)
+        if(phase==0&&scenario==Case.CONFIDENT&&lag<=120&&!"1".equals(System.getenv("ARPET_BASELINE"))&&shown2>local2*.70)
+            throw new AssertionError("Rupture cohérente à forte confiance");
+        if(phase==0&&scenario==Case.DROP&&lag==32&&maxAssist>maxLocal*.91)
             throw new AssertionError("Mouvement interrompu");
     }
     public static void main(String[] args)throws Exception{
         try(var solver=new Solver()){
-            for(var c:Case.values())for(int lag:new int[]{32,120,240,600})run(solver,c,lag);
+            boolean sweep=args.length>0&&"--sweep".equals(args[0]);
+            int[] lags=sweep?new int[]{32,83,120,172,240,366,600}:new int[]{32,120,240,600};
+            for(phase=0;phase<(sweep?8:1);phase++)
+                for(var c:Case.values())for(int lag:lags)run(solver,c,lag);
         }
     }
 }

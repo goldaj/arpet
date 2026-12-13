@@ -807,6 +807,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         var grid=tracking.spacing;
         var check=tracking.rapidCheck;
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
+            "riskNext",tracking.forecast.risk(),"riskModel",tracking.forecast.raw(),
             "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),
             "features",key.features(),"enhanced",key.enhanced(),"renewal",m.renewalId(),
             "axisDot",old==null?null:GroundFlow.dotAxis(old,m.next().view(),2),

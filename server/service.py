@@ -6,7 +6,7 @@ from pathlib import Path
 import ssl
 import time
 
-from refine import HEADER, MAX_SAMPLES, MIN_SAMPLES, MOTION_RESULT, RESULT, SAMPLE, estimate_motion
+from refine import HEADER, MAX_SAMPLES, MIN_SAMPLES, MOTION_RESULT, RESULT, SAMPLE, estimate_motion, refine_motion
 
 MAX_PEERS = 4
 PRIVATE = ipaddress.ip_network("100.64.0.0/10")
@@ -17,17 +17,18 @@ async def requests(reader, writer):
     while True:
         packet = await asyncio.wait_for(reader.readexactly(HEADER.size), 5.)
         magic, epoch, seq, stamp, count = HEADER.unpack(packet)
-        if magic not in (b"ARP1", b"ARP2") or not MIN_SAMPLES <= count <= MAX_SAMPLES:
+        if magic not in (b"ARP1", b"ARP2", b"ARP3") or not MIN_SAMPLES <= count <= MAX_SAMPLES:
             return
         data = await asyncio.wait_for(reader.readexactly(SAMPLE.size*count), 1.)
         elapsed = time.monotonic()-previous
         if elapsed < .065:
             await asyncio.sleep(.065-elapsed)
         previous = time.monotonic()
-        fit = estimate_motion(list(SAMPLE.iter_unpack(data)))
+        solver = refine_motion if magic == b"ARP3" else estimate_motion
+        fit = solver(list(SAMPLE.iter_unpack(data)))
         usec = int((time.monotonic()-previous)*1e6)
-        if magic == b"ARP2":
-            writer.write(MOTION_RESULT.pack(b"ARR2", epoch, seq, stamp, *fit, usec))
+        if magic in (b"ARP2", b"ARP3"):
+            writer.write(MOTION_RESULT.pack(b"ARR"+magic[-1:], epoch, seq, stamp, *fit, usec))
         else:
             writer.write(RESULT.pack(b"ARR1", epoch, seq, stamp, *fit[:5], usec))
         await asyncio.wait_for(writer.drain(), 1.)

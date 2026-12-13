@@ -44,12 +44,15 @@ final class LiveAssist {
         if(knownCycle!=cycle)reset();
         var l=link;
         if(l==null)return;
-        var q=window.observe(exposure,p,confidence,tracking.fusion.motion,tracking.vertical);
+        var q=window.observe(exposure,p,confidence,tracking.fusion.motion,tracking.vertical,tracking.forecast.risk());
         if(window.epoch()!=epoch){epoch=window.epoch();adjustment.reset(epoch);}
+        if(window.deferred())SessionLog.event("lite.remoteDeferred","captureNs",exposure,
+            "risk",tracking.forecast.risk(),"innovationM",window.innovation(),"saved",window.saved());
         if(q!=null){
             boolean sent=l.offer(q);
             SessionLog.event("lite.remoteRequest","captureNs",exposure,"epoch",q.epoch(),"serial",q.serial(),
-                "samples",window.size(),"trust",confidence,"queued",sent,"bytes",q.packet().length);
+                "samples",window.size(),"trust",confidence,"queued",sent,"bytes",q.packet().length,
+                "protocol",3,"risk",tracking.forecast.risk(),"innovationM",window.innovation(),"saved",window.saved());
         }
     }
     double remaining(){return adjustment.remaining();}

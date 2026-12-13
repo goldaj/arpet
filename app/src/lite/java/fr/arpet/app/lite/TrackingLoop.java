@@ -11,6 +11,7 @@ final class TrackingLoop {
     FloorGuide.Reading spacing;
     String floorUse="none";
     final RestEvidence rest=new RestEvidence();
+    final VisualForecast forecast=new VisualForecast();
     private boolean capturedAtRest;
     final DirectWorker direct=new DirectWorker();
     final RapidTrack rapid=new RapidTrack();
@@ -88,10 +89,12 @@ final class TrackingLoop {
     private String cause="initialisation";
 
     void reset(double height){
+        forecast.reset();
         paper.active(false);direct.paper(false);contact.place(null);worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
         referenceId=-1;restart("nouvelle session");
     }
     void restart(String reason){
+        forecast.reset();
         timing.reset();fusion.restartStream();worker.breakPair();obstacles.clear();
         clearPair();stats=new TrackingStats();cause=reason;
     }
@@ -170,6 +173,7 @@ final class TrackingLoop {
             scene.resolve(m.next(),null,false,false);
             cause="téléphone immobile";
             capture=-1;atCapture=null;
+            forecast.observe(m,accepted);
             return m;
         }
         if(retryGeneration>=0){
@@ -336,6 +340,7 @@ final class TrackingLoop {
         memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
         capture=-1;atCapture=null;
+        forecast.observe(selected,accepted);
         return selected;
     }
 

@@ -45,9 +45,10 @@ final class PoseAdjustment {
         // Newer local samples can already have corrected the displacement.
         // Fade older advice, and limit how much it can change an endpoint.
         double gain=result.trust()*Math.min(1,1.30-age*2.35e-9);
-        // A borderline result must not produce an abrupt step on screen.
-        // Allow for uncertainty in transport beyond the first 190 ms.
-        double noise=Math.max(.009,1.8*result.residual())+Math.max(0,age*1e-9-.19)*.055;
+        // The fit has an endpoint error and transport adds velocity error.
+        // A small correction delivered near the end of a bend can otherwise
+        // keep moving the contact after the local tracking has recovered.
+        double noise=Math.hypot(Math.max(.010,2*result.residual()),age*1e-9*.060);
         if(len<=noise)gain=0;
         else gain=Math.min(gain*Math.min(1,(len-noise)/Math.max(noise,.016)),.115/len);
         wanted=result.shift().times(gain);targetHeight=result.height()*gain;

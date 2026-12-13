@@ -68,7 +68,9 @@ final class RoomAssist implements AutoCloseable {
         if(loop.sampledPose==null)return;
         long epoch=window.epoch();
         double trust=loop.accepted?Math.min(.98,.44+loop.fusion.inliers()*.026):0;
-        var q=window.observe(exposure,loop.sampledPose,trust,loop.fusion.motion,loop.vertical);
+        boolean baseline="1".equals(System.getenv("ARPET_BASELINE"));
+        var q=window.observe(exposure,loop.sampledPose,trust,loop.fusion.motion,loop.vertical,
+            baseline?Double.NaN:loop.forecast.risk());
         if(epoch!=window.epoch())for(Path trial:trials)trial.control.reset(window.epoch());
         if(q==null)return;
         if(link!=null){

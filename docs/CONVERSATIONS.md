@@ -423,3 +423,8 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **07:46:14 à 07:51:14 · Assistant**. Présente la progression locale sans caméra, le widget, les contrôles du moteur, de la lumière et des expressions.
 - **07:53:16 à 07:55:33 · Assistant**. Embarque un segmentateur hors ligne et distingue onze lancements dans les journaux disponibles. Réserve le lancement RC5 à une évaluation indépendante de l’entraînement.
 - **07:58:47 à 08:00:59 · Assistant**. Décrit la stéréoscopie en mouvement, les contrôles Android de reconnaissance et les premières mesures synthétiques avec positions exactes.
+- **08:03:29 à 08:09:41 · Assistant**. Distingue sol et plateaux, teste le choix d’un abri, la présence d’un passant et les masques de premier plan.
+- **08:12:51 à 08:17:22 · Assistant**. Signale le rejet du shader d’ombre par OpenGL ES, corrige le nom réservé et vérifie le rendu de la géométrie réelle du compagnon sur émulateur. Décrit la commande locale de mémorisation des lieux.
+- **08:19:58 à 08:21:46 · Assistant**. Contrôle les 88 trajectoires de référence et le modèle prédictif. Le premier modèle généralise moins bien sur RC5. Le recalibrage causal améliore l’erreur de probabilité, sans commander la pose.
+- **08:25:43 · Propriétaire**. Demande à chaque avancée la liste intégrale des tâches, avec cases cochées pour les travaux terminés, vides avant démarrage et un repère distinct pour les travaux en cours.
+- **08:25:59 à 08:27:57 · Assistant**. Adopte la liste ordonnée à trois états, distingue l’intégration vérifiée de la recette sur téléphone et communique les premières mesures de requêtes et de résidu après flexion.
