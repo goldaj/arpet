@@ -25,7 +25,14 @@ import static fr.arpet.app.Ui.*;
 
 /** The home page never starts a camera, GL renderer or motion sensor. */
 public final class DashboardActivity extends Activity {
-    private Button arButton,calibrate;
+    private Button arButton,calibrate,garden;
+    private final Runnable gardenTick=new Runnable(){
+        @Override public void run(){
+            if(!foreground)return;
+            refreshGarden();
+            garden.postDelayed(this,60_000);
+        }
+    };
     private TextView arStatus,nickname,level,score,tip,history;
     private LinearLayout calibration,remote;
     private View earned,remaining;
@@ -61,6 +68,12 @@ public final class DashboardActivity extends Activity {
         share(header,word,-2,1);
         ScreenRecording.attach(this,header);
         hero.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        garden=button(this,"",INK,0xF5FAF8EF,18);
+        fit(garden,11,14);pad(garden,14,3);
+        garden.setOnClickListener(v->gardenDiary());
+        var ribbon=new FrameLayout.LayoutParams(-2,dp(42),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        ribbon.setMargins(dp(12),0,dp(12),dp(6));
+        hero.addView(garden,ribbon);
         root.addView(hero,new LinearLayout.LayoutParams(-1,dp(art)));
 
         LinearLayout content=column(this);
@@ -191,6 +204,35 @@ public final class DashboardActivity extends Activity {
             remote.addView(label(this,"AR Lite peut envoyer les mesures de mouvement au serveur privé via Tailscale. Les images restent ici. Le suivi local fonctionne hors ligne.",13,MUTED));
         }
     }
+    private void refreshGarden(){
+        var day=GardenStore.visit(this);
+        var action=day.current(GardenStore.hour(),BondStore.load(this));
+        meadow.activity(action,day.flowers(),GardenStore.hour());
+        Symbol.Shape mark=switch(action){
+            case REST,DREAM -> Symbol.Shape.MOON;
+            case RUN,STRETCH -> Symbol.Shape.REPLAY;
+            case FIREFLIES,GROW,OBSERVE -> Symbol.Shape.STAR;
+        };
+        Symbol.add(garden,mark,16,FOREST,false);
+        garden.setText(action.now+"   ›");
+        garden.setContentDescription(action.now+" · ouvrir le carnet du jardin");
+    }
+    private void gardenDiary(){
+        var day=GardenStore.visit(this);
+        String name=BondStore.load(this).name();
+        var message=new StringBuilder(name+" a sa vie dans le jardin, même quand l’appli est fermée.\n\n");
+        if(day.moments()>0){
+            message.append("Ses derniers moments\n");
+            for(int i=0;i<4&&day.latest(i)!=null;i++)
+                message.append("• ").append(name).append(" ").append(day.latest(i).past).append(".\n");
+            message.append("\nFleurs  ·  ").append(day.flowers()).append("     Balades  ·  ").append(day.walks())
+                .append("     Siestes  ·  ").append(day.naps()).append("\n\n");
+        }
+        message.append("Un moment toutes les vingt minutes hors de la scène. Le temps écoulé est pris en compte au retour, sans caméra ni suivi en arrière-plan.\n\n")
+            .append("Sur l’écran d’accueil du téléphone, ajoute le widget AR Pet pour avoir de ses nouvelles.");
+        new AlertDialog.Builder(this).setTitle(day.label()).setMessage(message)
+            .setPositiveButton("Fermer",null).show();
+    }
     private void refreshProfile(){
         Bond pet=BondStore.load(this);
         nickname.setText(pet.name());
@@ -222,7 +264,7 @@ public final class DashboardActivity extends Activity {
             .setMessage("18 caractères maximum. Ce nom reste sur ton téléphone.")
             .setView(wrapper).setNegativeButton("Annuler",null)
             .setPositiveButton("Enregistrer",(d,i)->{
-                BondStore.rename(this,text.getText().toString());refreshProfile();meadow.greet();
+                BondStore.rename(this,text.getText().toString());refreshProfile();GardenWidget.refresh(this);meadow.greet();
             }).create();
         dialog.show();
         text.setOnEditorActionListener((v,id,event)->{
@@ -291,7 +333,7 @@ public final class DashboardActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;launching=false;
-        refreshProfile();settings();meadow.animatePage(true);checkAgain();
+        refreshProfile();gardenTick.run();settings();meadow.animatePage(true);checkAgain();
     }
-    @Override protected void onPause(){foreground=false;serverCheck.close();meadow.animatePage(false);cancelCheck();super.onPause();}
+    @Override protected void onPause(){foreground=false;garden.removeCallbacks(gardenTick);serverCheck.close();meadow.animatePage(false);cancelCheck();super.onPause();}
 }

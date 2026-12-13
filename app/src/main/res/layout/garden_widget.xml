@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/garden_card" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:gravity="center_vertical"
+    android:orientation="horizontal" android:padding="9dp"
+    android:background="@drawable/garden_background">
+    <ImageView android:layout_width="64dp" android:layout_height="64dp"
+        android:importantForAccessibility="no" android:src="@drawable/pet_emblem"/>
+    <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="wrap_content">
+        <TextView android:id="@+id/garden_name" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/app_name"
+            android:textSize="17sp" android:textStyle="bold" android:textColor="#F9FFF7"
+            android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/garden_action" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/garden_status"
+            android:textSize="13sp" android:textColor="#B4EBD1" android:maxLines="2"
+            android:ellipsize="end"/>
+        <TextView android:id="@+id/garden_level" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/garden_title"
+            android:textSize="11sp" android:textColor="#FFDF97" android:maxLines="1"
+            android:ellipsize="end"/>
+    </LinearLayout>
+</LinearLayout>

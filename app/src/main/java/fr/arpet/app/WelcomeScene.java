@@ -10,6 +10,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.View;
+import fr.arpet.core.Garden;
 import java.util.Random;
 
 /** Illustrated front page. The shared emblem sits in an original landscape
@@ -21,6 +22,13 @@ final class WelcomeScene extends View {
     private Bitmap meadow;
     private long hello=-1;
     private boolean running;
+    private Garden.Activity activity=Garden.Activity.OBSERVE;
+    private int flowers;
+    private boolean night;
+    void activity(Garden.Activity next,int count,int hour){
+        activity=next;flowers=Math.min(12,count);night=hour<6||hour>=21;
+        invalidate();
+    }
     WelcomeScene(Context context){
         super(context);
         emblem=getResources().getDrawable(R.drawable.pet_emblem,context.getTheme()).mutate();
@@ -124,13 +132,30 @@ final class WelcomeScene extends View {
         boolean bounce=age<.85f;
         float lift=bounce?4*age/.85f*(1-age/.85f):0;
         float w=getWidth(),h=getHeight(),s=h/214;
+        boolean sleepy=activity==Garden.Activity.DREAM||activity==Garden.Activity.REST;
+        boolean playful=activity==Garden.Activity.RUN||activity==Garden.Activity.FIREFLIES;
+        if(night)c.drawColor(0x572B3056);
+        for(int i=0;i<flowers;i++){
+            float x=w*(.04f+.083f*i);
+            flower(c,x,h*(.78f-.05f*(i%3)),s*(1.9f+.25f*(i%4)));
+        }
+        if(night||activity==Garden.Activity.FIREFLIES){
+            for(int i=0;i<9;i++){
+                float x=(.12f+.095f*i)*w+s*7*(float)Math.sin(t*1.1+i);
+                float y=h*(.38f+.21f*(float)Math.cos(i*13+t*.48));
+                fill(0x3BFFF0A3);c.drawCircle(x,y,6*s,p);
+                fill(0xFFFFF2AB);c.drawCircle(x,y,(2+(float)Math.sin(i+t))*s,p);
+            }
+        }
         int saved=c.save();
-        c.translate(w*.5f,h*.545f);
+        float shift=playful?(float)Math.sin(t*.85)*w*.15f:0;
+        float stride=playful?Math.abs((float)Math.sin(t*4.25))*s*7:0;
+        c.translate(w*.5f+shift,h*.511f);
         fill(0x33213931);c.drawOval(-h*.28f,h*.214f,h*.28f,h*.274f,p);
-        float breath=(float)Math.sin(t*2.35);
-        c.translate(0,-lift*s*16-breath*.65f*s);
-        c.rotate(bounce?6*(float)Math.sin(age*7.4):0);
-        c.scale(1-breath*.005f,1+breath*.012f);
+        float breath=(float)Math.sin(t*(sleepy?1.56:2.35));
+        c.translate(0,-lift*s*16-stride-breath*.65f*s+(sleepy?6*s:0));
+        c.rotate(bounce?6*(float)Math.sin(age*7.4):sleepy?-10:playful?(float)Math.cos(t*.85)*5:0);
+        c.scale(1-breath*.005f,(sleepy?.87f:1)+breath*.012f);
         emblem.draw(c);
         c.restoreToCount(saved);
         glint(c,w*.294f,h*.38f,s*(6.5f+2*(float)Math.sin(t*2.1)));

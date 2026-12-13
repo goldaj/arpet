@@ -28,8 +28,13 @@ public final class PetApplication extends Application implements Application.Act
         started++;
         SessionLog.start(this);activity(a,"app.start");
     }
-    @Override public void onActivityResumed(Activity a){activity(a,"app.resume");}
-    @Override public void onActivityPaused(Activity a){activity(a,"app.pause");}
+    @Override public void onActivityResumed(Activity a){
+        activity(a,"app.resume");
+        GardenStore.camera(this,!(a instanceof DashboardActivity));
+    }
+    @Override public void onActivityPaused(Activity a){
+        activity(a,"app.pause");GardenStore.camera(this,false);
+    }
     @Override public void onActivityStopped(Activity a){
         activity(a,"app.stop");
         if(--started==0&&!a.isChangingConfigurations()&&!ScreenRecording.requesting()){
