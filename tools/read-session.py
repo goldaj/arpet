@@ -333,6 +333,15 @@ class Mode:
                 self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
         elif name == "lite.world":
             self.add("Rayon choisi (m)", d.get("roamM"))
+            self.add("Libre, distance au centre de marche (m)", d.get("walkerDistanceM"))
+            self.add("Libre, vues récentes du sol", d.get("seenViews"))
+            self.add("Libre, part du sol cadrée à cet endroit", d.get("seenScore"))
+            if d.get("walking") is True:
+                self.states["images de marche cohérente"] += 1
+            if d.get("passing") is True:
+                self.states["images de dépassement"] += 1
+            if d.get("landing") is True:
+                self.states["images avec point de chute fixé"] += 1
             focus, dt = d.get("focus"), d.get("dt")
             # LiteRenderer limite le pas du moteur à 100 ms. Ne pas attribuer
             # au regard un long saut d’horloge ou le temps passé hors scène.
@@ -691,9 +700,19 @@ class Mode:
             self.add("Lumière (Y)", d.get("mean"))
             self.add("Zones neutres", d.get("neutral"))
         elif name == "lite.direct":
+            guard = d.get("verticalGuard")
+            if guard == "IMPULSE":
+                self.states["ruptures de vitesse verticale"] += 1
+            elif guard == "CONFLICT":
+                self.states["contradictions verticales persistantes"] += 1
+            elif guard == "CONTINUATION":
+                self.states["prolongements verticaux écartés"] += 1
+            self.add("Vitesse verticale proposée (m/s)", d.get("verticalRateMps"))
+            self.add("Écart de vitesse verticale (m/s)", d.get("verticalInnovationMps"))
             if d.get("early"):
                 self.states["calculs lancés avant le rendu"] += 1
-            self.states["paires rapides retenues" if d.get("usable") else "paires rapides écartées"] += 1
+            # « usable » décrit le solveur optique avant les contrôles de fusion.
+            self.states["paires optiques résolues" if d.get("usable") else "paires optiques sans solution"] += 1
             if finite(d.get("skipped")) and d["skipped"] > 0:
                 self.states["images rapides remplacées"] += d["skipped"]
             self.add("Calcul rapide (ms)", d.get("costNs"), 1e-6)

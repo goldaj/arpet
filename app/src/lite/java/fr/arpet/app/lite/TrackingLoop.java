@@ -111,7 +111,7 @@ final class TrackingLoop {
     }
     ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta,DirectFloor.Close close){
         var step=rapid.foreground.filter(delta,time,fusion.motion,vertical,fusion.height(),floor.yaw(),close);
-        rapid.add(time,delta,step);
+        rapid.review(time,delta,step,vertical,fusion.height());
         var motion=rapid.foreground;
         if(delta!=null&&delta.time()==time&&delta.bearing()!=null&&(motion.directionGain>0||motion.turnGain>0)){
             motionLines=delta.bearing().segments();motionAt=time;

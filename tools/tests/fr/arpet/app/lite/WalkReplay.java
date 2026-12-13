@@ -18,6 +18,10 @@ public final class WalkReplay {
         return f.x()*v.x()+f.z()*v.z()>=.8660254037844386*v.length();
     }
     public static void main(String[] args) throws Exception {
+        if(args.length==1&&"--segments".equals(args[0])){
+            TrailReplay.run((map,view,crop,time)->map.seenFloor.observe(view,crop,time,true));
+            return;
+        }
         List<double[]> track=new ArrayList<>();
         int original=0,idle=0,wander=0;
         var in=new BufferedReader(new InputStreamReader(System.in));
@@ -48,8 +52,9 @@ public final class WalkReplay {
                 Vec2 feet=point(row,2),camera=point(row,4);
                 Vec2 before=world.snapshot().position();
                 for(int k=0;k<16;k++)view[k]=(float)row[10+k];
-                world.encounter.update(before,feet,camera,row[6],row[7],view,
-                    new LiteGeometry.Crop(1,1,row[8],row[9],90),(long)row[1]);
+                var crop=new LiteGeometry.Crop(1,1,row[8],row[9],90);
+                map.seenFloor.observe(view,crop,(long)row[1],true);
+                world.encounter.update(before,feet,camera,row[6],row[7],view,crop,(long)row[1]);
                 var frame=world.step(row[0],feet,null,true,map);
                 double step=before.distance(frame.position());
                 if(row[0]>0)maxSpeed=Math.max(maxSpeed,step/row[0]);

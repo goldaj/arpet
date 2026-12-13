@@ -267,6 +267,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void enableMovement(boolean value){
         if(value)stopPaper("free");
         SessionLog.event("lite.movement","enabled",value);
+        if(value!=world.movementEnabled()){
+            tracking.room.flank.clear();
+            tracking.room.seenFloor.clear();
+        }
         interaction.clear();world.setMovementEnabled(value);fixedYaw=yaw();
         fixedAnchor=value?null:world.snapshot().position();
         tracking.contact.place(fixedAnchor);
@@ -392,6 +396,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(adjustment!=null)logForegroundMotion(adjustment);
             tracking.rest.optical(d);
             var nearby=tracking.rapid.foreground;
+            var check=tracking.rapid.heightCheck;
             logDirection(r,nearby);
             if(d!=null)directSolved++;
             directSkipped+=r.skipped();
@@ -405,6 +410,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "layerRise",layer==null||layer.motion()==null?null:layer.rise(),
                 "biasMps2",nearby.horizontalBias(),"quietSeconds",nearby.calibratedSeconds(),
                 "blindNs",nearby.blindNs<0?null:nearby.blindNs,"driftLimited",nearby.driftLimited,"directionOnly",nearby.direction,
+                "verticalGuard",check.result,"verticalRateMps",Double.isFinite(check.rate)?check.rate:null,
+                "verticalInnovationMps",Double.isFinite(check.innovation)?check.innovation:null,
                 "referenceNs",d==null?null:d.from(),"deltaPerHeight",d==null?null:d.motion(),
                 "heightRatio",d==null?null:d.ratio(),"samples",d==null?0:d.samples(),
                 "bins",d==null?0:d.bins(),"correlation",d==null?null:d.correlation(),
@@ -702,6 +709,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 placement=image==null?null:image.initialFreeHit(owner,now,stream,world.initialRange());
             }
             tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
+            tracking.room.seenFloor.observe(view,crop,time,world.movementEnabled()&&world.placed());
             if(world.movementEnabled()){
                 world.encounter.update(world.snapshot().position(),owner,localCamera.horizontal(),localCamera.height(),heightMetres,view,crop,time);
             }
@@ -717,6 +725,10 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             SessionLog.event("lite.world","dt",dt,"centre",owner,"distanceM",s.position()==null?null:s.position().distance(lens),
                 "roamM",world.radius(),"focus",world.attention().focus(),"observer",world.attention().observer(),
                 "encounterPause",world.encounter.pausing(),"speedMps",world.speed(),
+                "walkerDistanceM",world.movementEnabled()&&point!=null?owner.distance(point):null,
+                "walking",tracking.room.flank.walking(),"passing",tracking.room.flank.passing(),
+                "landing",tracking.room.flank.landing(),"seenViews",world.movementEnabled()?tracking.room.seenFloor.samples():null,
+                "seenScore",world.movementEnabled()&&point!=null?tracking.room.seenFloor.coverage(point):null,
                 "discoveries",world.discoveries(),"diversions",world.diversions(),
                 "refuge",world.refuge()==null?null:world.refuge().kind(),"refugeVisits",world.visits(),
                 "nominalDepthM",depth,"nominalDiameterPx",depth>.04?width*projection[0]*radius/depth:null,

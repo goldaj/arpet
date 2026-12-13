@@ -24,6 +24,24 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_motion_checks_and_recent_floor(self):
+        mode = reader["Mode"]("lite")
+        for i, why in enumerate(("IMPULSE", "CONFLICT", "CONTINUATION", "NONE", "secret", None)):
+            mode.observe(event(i, "lite.direct", {"usable": True, "verticalGuard": why,
+                "verticalRateMps": -.4, "verticalInnovationMps": -.9 if i == 0 else None}), 1., None)
+        mode.observe(event(6, "lite.world", {"seenViews": 12, "walkerDistanceM": 1.5, "seenScore": .7,
+            "walking": True, "passing": True, "landing": True}), 1., None)
+        self.assertEqual(mode.states["paires optiques résolues"], 6)
+        for label in ("ruptures de vitesse verticale", "contradictions verticales persistantes",
+                      "prolongements verticaux écartés", "images avec point de chute fixé",
+                      "images de marche cohérente", "images de dépassement"):
+            self.assertEqual(mode.states[label], 1)
+        self.assertEqual(list(mode.metrics["Écart de vitesse verticale (m/s)"]), [-.9])
+        self.assertEqual(list(mode.metrics["Libre, distance au centre de marche (m)"]), [1.5])
+        with redirect_stdout(io.StringIO()) as out:
+            mode.report(0)
+        self.assertNotIn("secret", out.getvalue())
+
     def test_attention_uses_elapsed_time_and_excludes_locked_or_unknown_states(self):
         mode = reader["Mode"]("lite")
         for i, (focus, dt) in enumerate((("USER", .075), ("SURVEY", .1), ("SURVEY", .05),

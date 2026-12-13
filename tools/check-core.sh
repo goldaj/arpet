@@ -36,6 +36,15 @@ if [[ ${1:-} == --walk ]]; then
   java -cp "$tmp" fr.arpet.app.lite.WalkReplay
   exit
 fi
+if [[ ${1:-} == --trail ]]; then
+  java -cp "$tmp" fr.arpet.app.lite.WalkReplay --segments
+  exit
+fi
+if [[ ${1:-} == --rise ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.RiseReplay "$@"
+  exit
+fi
 if [[ ${1:-} == --relay ]]; then
   java -cp "$tmp" fr.arpet.app.lite.DelayedAssistTest --sweep
   exit

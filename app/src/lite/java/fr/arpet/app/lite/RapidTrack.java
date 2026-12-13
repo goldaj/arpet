@@ -38,11 +38,17 @@ final class RapidTrack {
     // or serve as the velocity source for a second extrapolation.
     private record Link(long from,long time,Vec2 motion,double ratio,DirectFloor.Delta raw,boolean filtered,double plane,double clearance,boolean measured){}
     final ForegroundMotion foreground=new ForegroundMotion();
+    final RapidHeightCheck heightCheck=new RapidHeightCheck();
     private final ArrayDeque<Link> recent=new ArrayDeque<>(64);
     private LivePoseFusion.Pose base;
     private long anchor=-1;
     private long observed=-1;
-    void reset(){foreground.reset();base=null;observed=anchor=-1;recent.clear();}
+    void reset(){foreground.reset();heightCheck.clear();base=null;observed=anchor=-1;recent.clear();}
+    void review(long time,DirectFloor.Delta d,ForegroundMotion.Step step,VerticalMotion vertical,double height){
+        if(time<=observed)return;
+        if(heightCheck.accept(vertical,height,time,d,step))add(time,d,step);
+        else add(time,null,null);
+    }
     void add(long time,DirectFloor.Delta d){add(time,d,null);}
     void add(long time,DirectFloor.Delta d,ForegroundMotion.Step step){
         if(time<=observed)return;

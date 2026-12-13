@@ -228,7 +228,8 @@ public final class PetController {
                     discovery=ground instanceof Ground.Navigation map?map.interest(position,lastDiscovery):null;
                     nextLook=age+1.6;
                 }
-                if ((visiting||invited) && !called && clearance >= .58 && clearance < range.follow() && ground.canOccupy(position)) {
+                boolean walking=ground instanceof Ground.Navigation map && map.walking();
+                if (((visiting&&!walking)||invited) && !called && clearance >= .58 && clearance < range.follow() && ground.canOccupy(position)) {
                     if (state == State.CATCH_UP || state == State.WANDER || blocked) idle();
                     remaining = Math.max(remaining, 1.4);
                 } else navigate(dt, owner, ground);
@@ -286,11 +287,21 @@ public final class PetController {
             blockedRetry = 0;
         }
         double distance = position.distance(owner);
-        if (distance < PetTuning.PERSONAL_SPACE || (ownerApproaching && distance < PetTuning.ANTICIPATE_RETREAT)) {
+        // A confirmed run of steps can close the remaining gap before the
+        // next bound. Check the walker's swept path, not just speed. A hand
+        // reaching toward a stationary pet must not start this early exit.
+        boolean crossing=ownerApproaching&&distance<Math.min(1.52,range.follow())
+            &&ground instanceof Ground.Navigation m&&m.walking()
+            &&PersonalSpace.segmentDistance(owner,owner.plus(ownerVelocity.times(.36)),position)<PetTuning.PERSONAL_SPACE;
+        if (distance < PetTuning.PERSONAL_SPACE || (ownerApproaching && distance < PetTuning.ANTICIPATE_RETREAT)||crossing) {
             if (!retreating) { detour = null; blockedRetry = 0; bypassSide = 0; }
             retreating = true;
         }
-        if (retreating && distance >= PetTuning.RELEASE_AT && (!ownerApproaching || distance >= PetTuning.RELEASE_AT + .12)) idle();
+        boolean passing=ground instanceof Ground.Navigation navigation && navigation.passing();
+        if (retreating && !crossing && distance >= PetTuning.RELEASE_AT && (!ownerApproaching || distance >= PetTuning.RELEASE_AT + .12)) {
+            if(passing)retreating=false;
+            else idle();
+        }
         if (distance >= range.follow() || (ownerLeaving && distance >= range.anticipate()) || retreating) {
             if (state != State.CATCH_UP) {
                 called = false;
@@ -302,7 +313,8 @@ public final class PetController {
                 deepRest = false;
             }
         } else if (state == State.CATCH_UP && distance >= PetTuning.PERSONAL_SPACE
-                && distance <= range.settle() && !ownerLeaving && !retreating) {
+                && distance <= range.settle() && !ownerLeaving && !retreating
+                && !passing) {
             idle();
         }
         if (state == State.CATCH_UP) {
@@ -318,8 +330,8 @@ public final class PetController {
             }
             destination = owner.plus(route.times(goal));
             if (blockedRetry <= 0) {
-                Vec2 side = !retreating && detour == null && ground instanceof Ground.Navigation map
-                    ? map.followTarget(position, owner, end -> validRoute(end, owner, ground)) : null;
+                Vec2 side = distance>=PetTuning.PERSONAL_SPACE && detour == null && ground instanceof Ground.Navigation map
+                    ? map.followTarget(position, owner, range.metres(),retreating,end -> validRoute(end, owner, ground)) : null;
                 if (side != null) destination = side;
                 move(dt, owner, ground, true, side != null);
             }
@@ -453,6 +465,7 @@ public final class PetController {
                 double novelty=previousStop==null?0:Math.min(.8,candidate.distance(previousStop));
                 double room=Math.min(.35,Math.max(0,map.room(position,candidate)));
                 double score=.40*novelty+.8*room+.24*map.familiarity(candidate)-.006*i;
+                score+=.39*map.coverage(candidate);
                 score-=.85*Math.max(0,d-range.anticipate());
                 if(discovery!=null&&(lastDiscovery==null||lastDiscovery.distance(discovery)>.40)){
                     score+=1.25*Math.max(0,1-Math.abs(.62-candidate.distance(discovery)));
@@ -524,7 +537,7 @@ public final class PetController {
         travelTime = (position.distance(target) - (fast ? 0 : .035)) / speed;
         if (fast && (ownerLeaving || ownerApproaching)) travelTime = PetTuning.FAST_PERIOD;
         position = next;
-        lastSpeed=speed;
+        lastSpeed=Math.min(speed,diff.length()/dt);
         moving = true;
         blocked = false;
     }

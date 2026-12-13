@@ -16,7 +16,8 @@ final class RoomMap implements Ground.Navigation {
     static final double BODY=PetTuning.DIAMETER*.65,RADIUS=BODY+.12;
     private static final int[] EXIT_DEGREES={0,20,-20,40,-40,60,-60,75,-75,84,-84};
     private final ObstacleMemory points;
-    final WalkingFlank flank=new WalkingFlank();
+    final SeenFloor seenFloor=new SeenFloor();
+    final WalkingFlank flank=new WalkingFlank(seenFloor);
     final RoomTerrain terrain=new RoomTerrain();
     private final SupportedView stand=new SupportedView();
     int epoch;
@@ -48,7 +49,7 @@ final class RoomMap implements Ground.Navigation {
     void clear(){
         epoch++;
         posts.clear();last=seen=-1;
-        flank.clear();terrain.clear();stand.clear();
+        flank.clear();seenFloor.clear();terrain.clear();stand.clear();
         added=contradicted=expired=checks=0;
         exits=exitSteps=exitWaits=0;exitTarget=null;
     }
@@ -217,8 +218,10 @@ final class RoomMap implements Ground.Navigation {
         for(var post:posts)if(post.active()&&post.at.distance(position)<RADIUS)return;
         exits++;exitTarget=null;
     }
-    @Override public Vec2 followTarget(Vec2 from,Vec2 owner,Predicate<Vec2> reachable){
-        return flank.target(from,owner,reachable);
+    @Override public boolean walking(){return flank.walking();}
+    @Override public boolean passing(){return flank.passing();}
+    @Override public Vec2 followTarget(Vec2 from,Vec2 owner,double radius,boolean clearing,Predicate<Vec2> reachable){
+        return flank.target(from,owner,radius,clearing,reachable);
     }
     @Override public Vec2 interest(Vec2 from,Vec2 previous){
         Vec2 found=terrain.interest(from,previous);
@@ -237,6 +240,7 @@ final class RoomMap implements Ground.Navigation {
         return gap;
     }
     @Override public double familiarity(Vec2 p){return terrain.familiarity(p);}
+    @Override public double coverage(Vec2 p){return seenFloor.coverage(p);}
     @Override public Refuge refuge(Vec2 from,Predicate<Vec2> reachable){
         return terrain.refuge(from,p->canOccupy(p)&&supportsSegment(from,p)&&reachable.test(p));
     }
