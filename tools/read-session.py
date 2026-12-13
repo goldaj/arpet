@@ -178,10 +178,20 @@ def export_svg(path, data, groups, visible_only=False):
 
 
 class Mode:
+    # Valeurs fermées. Ne pas recopier une chaîne arbitraire du journal.
+    FOCUS = {"USER": "utilisateur", "TRAIL": "trajet", "SURVEY": "observation",
+             "DISCOVERY": "découverte", "REST": "repos"}
+    # DepthMatte.accumulate compare les instants des images. Le temps
+    # écoulé jusqu’à la fin du calcul est un indice de charge, jamais un rejet observé.
+    MOBILE_NS = 510_000_000
+    STATIC_NS = 850_000_000
+
     def __init__(self, mode):
         self.mode = mode
         self.events = Counter()
         self.states = Counter()
+        self.focus_seconds = Counter()
+        self.mask_delays = Counter()
         self.causes = Counter()
         self.geometry = Counter()
         self.metrics = defaultdict(lambda: array("d"))
@@ -323,6 +333,11 @@ class Mode:
                 self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
         elif name == "lite.world":
             self.add("Rayon choisi (m)", d.get("roamM"))
+            focus, dt = d.get("focus"), d.get("dt")
+            # LiteRenderer limite le pas du moteur à 100 ms. Ne pas attribuer
+            # au regard un long saut d’horloge ou le temps passé hors scène.
+            if isinstance(focus, str) and focus in self.FOCUS and type(dt) in (float, int) and 0 < dt <= .1:
+                self.focus_seconds[self.FOCUS[focus]] += dt
             self.add("Vitesse de Moka (m/s)", d.get("speedMps"))
             self.add("Découvertes cumulées", d.get("discoveries"))
             self.add("Détours cumulés", d.get("diversions"))
@@ -373,17 +388,34 @@ class Mode:
                 self.add("Relief, pixels revalidés", d.get("revalidated"))
                 if finite(d.get("sourceAgeNs")) and d["sourceAgeNs"] > 0:
                     self.add("Relief, âge de la source revalidée (ms)", d["sourceAgeNs"], 1e-6)
-            if finite(d.get("inferenceNs")) and d["inferenceNs"] > 0:
+            if type(d.get("inferenceNs")) in (int, float) and finite(d["inferenceNs"]) and d["inferenceNs"] > 0:
                 self.add("Segmentation (ms)", d["inferenceNs"], 1e-6)
                 self.add("Pixels du masque proposé", d.get("matte"))
+                age = d.get("latencyNs")
+                timed = type(age) in (int, float) and finite(age) and age >= d["inferenceNs"]
+                if timed:
+                    self.add("Segmentation, âge du résultat (ms)", age, 1e-6)
+                    self.mask_delays["total"] += 1
+                    self.mask_delays["mobile"] += age > self.MOBILE_NS
+                    self.mask_delays["static"] += age > self.STATIC_NS
+                    self.mask_delays["model"] += d["inferenceNs"] > self.MOBILE_NS
+                    elapsed = d.get("elapsedNs")
+                    if type(elapsed) in (int, float) and d["inferenceNs"] <= elapsed <= age:
+                        self.add("Âge avant traitement (ms)", age - elapsed, 1e-6)
+                        self.add("Calcul après segmentation (ms)", elapsed - d["inferenceNs"], 1e-6)
                 if isinstance(d.get("objectData"), list):
                     objects = d["objectData"]
                     self.add("Silhouettes par segmentation", len(objects) // 12)
+                    person = False
                     for start in range(0, len(objects) - 11, 12):
                         if objects[start] == 15:
+                            person = True
                             self.states["silhouettes humaines estimées"] += 1
                         if objects[start + 11] == 1:
                             self.states["silhouettes avec distance"] += 1
+                    if person and timed:
+                        self.mask_delays["people"] += 1
+                        self.mask_delays["people_late"] += age > self.MOBILE_NS
             for key, title in (("retained", "points retenus"), ("floor", "points au sol"), ("blocks", "obstacles"),
                                ("shelves", "plateaux"), ("views", "vues des lieux"), ("agreement", "accord du lieu")):
                 self.add("Carte, " + title, d.get(key))
@@ -838,6 +870,19 @@ class Mode:
         print(f"\n{self.mode.upper()} · {counts(self.events)}")
         print("  Géométrie ·", counts(self.geometry) if self.geometry else "aucun tracé enregistré")
         print("  États ·", counts(self.states))
+        total = sum(self.focus_seconds.values())
+        if total:
+            print(f"  Attention en Libre · {total:.2f} s d’activité observée ·",
+                  ", ".join(f"{key} {seconds:.2f} s ({seconds / total:.1%})"
+                            for key, seconds in self.focus_seconds.most_common()))
+        delay = self.mask_delays
+        n = delay["total"]
+        if n:
+            print(f"  Âge en fin de traitement · > 510 ms {delay['mobile']}/{n}",
+                  f"· > 850 ms {delay['static']}/{n} · segmentation seule > 510 ms {delay['model']}/{n}")
+            if delay["people"]:
+                print(f"  Avec personne · > 510 ms {delay['people_late']}/{delay['people']} analyses")
+            print("  Repères de délai RC6, sans déduction de masquage ni de rejet à l’écran.")
         print("  Résultats et causes par rendu ·", counts(self.causes))
         for label, periods in self.periods.items():
             longest = sorted(periods, key=lambda x: x[1]-x[0], reverse=True)[:3]

@@ -24,6 +24,36 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_attention_uses_elapsed_time_and_excludes_locked_or_unknown_states(self):
+        mode = reader["Mode"]("lite")
+        for i, (focus, dt) in enumerate((("USER", .075), ("SURVEY", .1), ("SURVEY", .05),
+                                         ("FIXED", .07), ("REST", -1), ("NomPrivé", .03), ([], .1),
+                                         ("TRAIL", True), ("TRAIL", .11), ("DISCOVERY", None))):
+            mode.observe(event(i, "lite.world", {"focus": focus, "dt": dt}), 1., None)
+        self.assertEqual(set(mode.focus_seconds), {"utilisateur", "observation"})
+        self.assertAlmostEqual(mode.focus_seconds["observation"], .15)
+        with redirect_stdout(io.StringIO()) as out:
+            mode.report(0)
+        self.assertIn("(33.3%)", out.getvalue())
+        self.assertNotIn("NomPrivé", out.getvalue())
+
+    def test_mask_delay_is_by_new_analysis_and_distinct_from_rejection(self):
+        mode = reader["Mode"]("lite")
+        person = [15] + [0]*10 + [1]
+        for i, (model, age, boxes) in enumerate(((500, 510, person), (500, 850, person*2),
+                                                (852, 870, []), (0, 900, person), (600, 51, []))):
+            mode.observe(event(i, "lite.spatial", {"latencyNs": age*1_000_000, "objectData": boxes,
+                "inferenceNs": model*1_000_000, "elapsedNs": (model+5)*1_000_000}), 1., None)
+        mode.observe(event(6, "lite.spatial", {"inferenceNs": 15, "objectData": person}), 1., None)
+        self.assertEqual(mode.mask_delays, {"total": 3, "mobile": 2, "static": 1, "model": 1,
+                                           "people": 2, "people_late": 1})
+        self.assertEqual(list(mode.metrics["Âge avant traitement (ms)"]), [5., 345., 13.])
+        self.assertEqual(list(mode.metrics["Calcul après segmentation (ms)"]), [5., 5., 5.])
+        with redirect_stdout(io.StringIO()) as out:
+            mode.report(0)
+        self.assertIn("Avec personne · > 510 ms 1/2 analyses", out.getvalue())
+        self.assertNotIn("Attention en Libre", out.getvalue())
+
     def test_delayed_camera_and_perception_errors(self):
         mode = reader["Mode"]("lite")
         for i, key in enumerate(("lite.readError", "lite.spatialError", "lite.lumaError", "lite.segmentError")):
