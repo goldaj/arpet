@@ -17,6 +17,9 @@ final class TrackingLoop {
     final RapidTrack rapid=new RapidTrack();
     boolean usedDirect,raisedRejected;
     SupportPlane.Evidence surface;
+    MotionPlane.Evidence motionSurface;
+    private double heightOfSurface(){return surface!=null?surface.height():motionSurface!=null?motionSurface.height():0;}
+    private boolean elevated(){return surface!=null||motionSurface!=null;}
     double surfaceRatio=1;
     long layerFrom=-1,layerCells;
     boolean layerUsed;
@@ -73,7 +76,7 @@ final class TrackingLoop {
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
         contact.clear();
-        surface=null;surfaceRatio=1;
+        surface=null;motionSurface=null;surfaceRatio=1;
         sampledPose=null;raisedRejected=usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
         protectedReturn=false;recoveredDelta=null;accepted=localSaved=revisited=false;localKeyTime=-1;relativeFit=null;
@@ -113,7 +116,16 @@ final class TrackingLoop {
         return directResult(time,delta,null);
     }
     ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta,DirectFloor.Close close){
+        return directResult(time,delta,close,null);
+    }
+    ForegroundMotion.Step directResult(long time,DirectFloor.Delta delta,DirectFloor.Close close,DirectFloor.Probe probe){
+        boolean floorKnown=floor.spacing()>0||contact.recent(time);
+        var metric=rapid.planes.measure(time,delta,probe,fusion.motion,vertical,floor.yaw(),fusion.height(),floorKnown);
         var step=rapid.foreground.filter(delta,time,fusion.motion,vertical,fusion.height(),floor.yaw(),close);
+        if(metric!=null){
+            step=metric;
+            if(probe!=null)delta=probe.optical();
+        }
         rapid.review(time,delta,step,vertical,fusion.height());
         var motion=rapid.foreground;
         if(delta!=null&&delta.time()==time&&delta.bearing()!=null&&(motion.directionGain>0||motion.turnGain>0)){
@@ -207,10 +219,14 @@ final class TrackingLoop {
             var source=m.local()!=null?m.local().key():worker.placed(m);
             if(source!=null&&!m.next().blurred()){
                 surface=SupportPlane.select(source,m.local()!=null?m.relative():m.anchor().fit(),room.epoch);
-                if(surface!=null)surfaceRatio=surface.ratio(source.pose().height());
+                // The motion estimate is local to this exact interval. It
+                // never changes the scale of a protected or revisited key.
+                if(surface==null&&m.local()!=null&&floor.spacing()==0&&!contact.recent(time))
+                    motionSurface=rapid.planes.select(source,m.local().fit(),time);
+                if(elevated())surfaceRatio=1-heightOfSurface()/source.pose().height();
             }
             boolean registered=m.local()==null&&worker.accept(m,references,atCapture.horizontal(),atCapture.height(),now,
-                surface==null?0:surface.height(),
+                heightOfSurface(),
                 solved->observeProtected(m,source,solved,now,optical));
             AnchoredPose.Pose base=new AnchoredPose.Pose(atCapture.horizontal(),atCapture.height());
             if(registered){
@@ -272,7 +288,7 @@ final class TrackingLoop {
                 base=new AnchoredPose.Pose(estimate,base.height());
             }
             var edges=scene.peek(time);
-            if(surface==null&&edges!=null&&edges.pattern()!=null){
+            if(!elevated()&&edges!=null&&edges.pattern()!=null){
                 // Even if the optical search missed, parallel joints can
                 // still bound height. Never infer a stride or an obstacle.
                 boolean absolute=registered||revisited||protectedReturn;
@@ -307,7 +323,7 @@ final class TrackingLoop {
             if(accepted)bridge.observe(m.next(),base.height());
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
-            var measured=accepted&&surface==null&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
+            var measured=accepted&&!elevated()&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
             if(revisited||protectedReturn||contact.recovered||registered&&m.anchor().seed())
                 rapid.foreground.reset();
@@ -327,7 +343,7 @@ final class TrackingLoop {
             window=advanced;
             // Never feed an estimate conditioned on the reconstructed
             // plane back into the measurement of that plane.
-            scene.resolve(m.next(),accepted&&surface==null?base:null,contact.recovered||revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
+            scene.resolve(m.next(),accepted&&!elevated()?base:null,contact.recovered||revisited||protectedReturn||registered&&m.anchor().seed(),sceneUsed);
         }else{
             scene.resolve(m.next(),null,true,false);
             oldView.clear();returns.clear();window=null;vertical.reset();cause="analyse tardive";
@@ -368,7 +384,7 @@ final class TrackingLoop {
             raisedRejected=true;
             return false;
         }
-        if(surface!=null){
+        if(elevated()){
             rapidCheck=RapidTrack.compare(incremental,solved,time,true);
             protectedConflict=rapidCheck!=null&&rapidCheck.conflict();
             return !protectedConflict&&fusion.observe(solved,raw,time,now,fit.inliers(),fit.residual());
@@ -402,13 +418,13 @@ final class TrackingLoop {
         var key=m.local().key();
         var source=key.reference().frame();
         if(m.local().fromSaved())localKeyTime=source.time();
-        double support=surface==null?0:surface.height();
+        double support=heightOfSurface();
         double clearance=key.pose().height()-support;
         var scaled=RelativeScale.mobileFit(m.relative(),source,m.next(),clearance,m.trace());
         var fit=vertical.constrain(scaled,source,m.next(),clearance,
             window.image().time(),window.pose().height()-support,m.trace());
         relativeFit=fit;
-        var local=surface==null?fromKey(key,fit):new AnchoredPose.Pose(
+        var local=!elevated()?fromKey(key,fit):new AnchoredPose.Pose(
             key.pose().horizontal().plus(fit.translation().times(clearance/source.heightMetres())),
             support+clearance*fit.heightRatio());
         if(latePairNs>=0&&(!LocalWindow.strong(m.relative())||!LocalWindow.strong(fit)
@@ -428,7 +444,7 @@ final class TrackingLoop {
         if(local.horizontal().distance(window.pose().horizontal())>.045+2.25*dt
                 ||Math.abs(dy)>.035+(inertialSupport?1.65:1.15)*dt)return null;
         var probe=m.probe();
-        if(surface==null&&probe!=null&&probe.fit()!=null&&LocalWindow.strong(fit)
+        if(!elevated()&&probe!=null&&probe.fit()!=null&&LocalWindow.strong(fit)
                 &&SupportPlane.select(probe.key(),probe.fit(),room.epoch)==null){
             var original=probe.key().reference().frame();
             var restored=RelativeScale.mobileFit(probe.fit(),original,m.next(),probe.key().pose().height(),probe.trace());
@@ -448,7 +464,7 @@ final class TrackingLoop {
         rapidCheck=RapidTrack.compare(incremental,local,time,false);
         if(rapidCheck!=null&&rapidCheck.conflict())return null;
         Vec2 confirmed=null;
-        if(surface==null&&!m.local().fromSaved()&&source.time()==window.image().time()&&fit.residual()<=.021){
+        if(!elevated()&&!m.local().fromSaved()&&source.time()==window.image().time()&&fit.residual()<=.021){
             Vec2 second=local.horizontal().minus(window.pose().horizontal());
             confirmed=fusion.confirmedBase(source.time(),time,second);
             if(confirmed!=null)local=new AnchoredPose.Pose(confirmed.plus(second),local.height());
@@ -456,7 +472,7 @@ final class TrackingLoop {
         var detection=scene.peek(time);
         var hint=detection!=null&&fusion.fresh(now)&&!inertialSupport&&confirmed==null
             &&Math.abs(atCapture.height()-local.height())<.035?detection.hint():null;
-        if(!worker.acceptLocal(m,local,surface==null?fit:null,solved->fusion.observe(solved,m.next().steps(),
+        if(!worker.acceptLocal(m,local,!elevated()?fit:null,solved->fusion.observe(solved,m.next().steps(),
             time,now,fit.inliers(),fit.residual(),inertialSupport,hint),obstacles))return null;
         sceneUsed=edgeConfirmed=fusion.edgeConfirmed;
         if(confirmed!=null)recoveredDelta=confirmed.minus(window.pose().horizontal());

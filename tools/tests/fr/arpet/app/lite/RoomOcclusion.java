@@ -75,7 +75,7 @@ public final class RoomOcclusion {
         switch(step.source()){
             case "inertia"->inertial++;
             case "blend"->blends++;
-            case "plane"->nearer++;
+            case "plane","metric"->nearer++;
             default->throw new AssertionError(step.source());
         }
     }

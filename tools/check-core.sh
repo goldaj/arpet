@@ -17,6 +17,15 @@ for file in app/src/lite/java/fr/arpet/app/lite/*.java; do
 done
 if [[ ${1:-} == --audit ]]; then sources+=(docs/audit/{Presence,Suivi,Parallaxe}.java); fi
 javac --release 17 -encoding UTF-8 -d "$tmp" "${sources[@]}"
+if [[ ${1:-} == --horizon ]]; then
+  java -cp "$tmp" fr.arpet.app.lite.HorizonTest --full
+  exit
+fi
+if [[ ${1:-} == --inertial ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.InertialReplay "$@"
+  exit
+fi
 if [[ ${1:-} == --support ]]; then
   shift
   java -cp "$tmp" fr.arpet.app.lite.SupportPlaneReplay "$@"

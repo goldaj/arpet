@@ -6,7 +6,8 @@ import java.util.ArrayDeque;
  * camera thread, GL, or the independent full reference search. */
 final class DirectWorker {
     record Result(long time,DirectFloor.Delta delta,long costNs,int skipped,boolean failed,boolean early,
-                  long profileNs,long directionNs,boolean deferred,DirectFloor.Close close){}
+                  long profileNs,long directionNs,boolean deferred,DirectFloor.Close close,
+                  DirectFloor.Probe probe){}
     private final ArrayDeque<Result> done=new ArrayDeque<>(12);
     private Thread thread;
     final PaperWorker paper=new PaperWorker();
@@ -112,7 +113,7 @@ final class DirectWorker {
             long elapsed=System.nanoTime()-start;
             budget.finish(frame.time(),elapsed,lost,deferred);
             Result result=new Result(frame.time(),delta,elapsed,lost,failed,direct,
-                                     align.profileNs(),align.directionNs(),deferred,align.close());
+                                     align.profileNs(),align.directionNs(),deferred,align.close(),failed?null:align.probe());
             synchronized(this){
                 if(self!=thread)return;
                 if(token==epoch){

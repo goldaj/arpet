@@ -236,7 +236,7 @@ public final class RoomReplay {
                 var c=at(t,route,shake);
                 if(imu!=null)imu.sensors(route,loop,i*33);
                 if(rapid&&directAt>0){
-                    if(box!=null&&box.guard)box.count(loop.directResult(directAt,delta,align.close()));
+                    if(box!=null&&box.guard)box.count(loop.directResult(directAt,delta,align.close(),align.probe()));
                     else loop.rapid.add(directAt,delta);
                     directAt=-1;
                 }

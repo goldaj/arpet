@@ -53,7 +53,7 @@ final class PaperReplay {
                 long stamp=stamp(i),now=stamp+87*MS;
                 var c=at(t,route,true);
                 steps.sensors(route,loop,i*33);
-                if(i>0)loop.directResult(stamp(i-1),delta);
+                if(i>0)loop.directResult(stamp(i-1),delta,null,direct.probe());
                 if(i%5==2){
                     long deadline=System.nanoTime()+3_000*MS;
                     while(loop.scene.peek(stamp(i-2))==null&&System.nanoTime()<deadline)Thread.sleep(1);

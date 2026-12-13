@@ -24,6 +24,27 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_inertial_plane_is_distinct_from_mapped_surface(self):
+        mode = reader["Mode"]("lite")
+        for i, data in enumerate((dict(shallow=True, decision="NO_SCALE", applied=False),
+                                  dict(shallow=True, confirmed=True, depthM=.64, decision="SCALED", applied=True,
+                                       dispersionM=.02, votes=4, ageNs=30000000),
+                                  dict(decision="ESTABLISHED", applied=False))):
+            mode.observe(event(i, "lite.metricPlane", data), i, None)
+        mode.observe(event(3, "lite.rangePlane", dict(heightM=.68, accepted=False)), 3, None)
+        mode.observe(event(4, "lite.rangePlane", dict(heightM=.73, factor=.5, accepted=True)), 4, None)
+        mode.observe(event(5, "lite.foregroundMotion", dict(source="metric")), 5, None)
+        self.assertEqual(mode.states["paires proches de l’horizon"], 2)
+        self.assertEqual(mode.states["pentes et mouvements concordants"], 1)
+        self.assertEqual(mode.states["échelles rapides retenues"], 1)
+        self.assertEqual(mode.states["échelle rapide · ESTABLISHED"], 1)
+        self.assertEqual(mode.states["paires à échelle mesurée par blocs"], 1)
+        self.assertEqual(mode.states["poses locales à échelle mesurée"], 1)
+        self.assertEqual(mode.states["poses acceptées sur un plateau reconnu"], 0)
+        self.assertEqual(list(mode.metrics["Échelle locale par mouvement (%)"]), [50.])
+        self.assertEqual(list(mode.metrics["Distance groupée au plan (cm)"]), [64.])
+        self.assertEqual(list(mode.metrics["Âge des votes (ms)"]), [30.])
+
     def test_support_plane_requires_acceptance(self):
         mode = reader["Mode"]("lite")
         for i, data in enumerate((dict(heightM=.76, factor=.5, accepted=True, verified=10, ageNs=352000000),

@@ -116,8 +116,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--chroma", action="store_true", help="Ajouter Cb et Cr pour le contrôle Android")
     args = parser.parse_args()
-    if not 45 <= args.spacing_ms <= 1000:
-        parser.error("Espacement attendu entre 45 et 1 000 ms")
+    if not 18 <= args.spacing_ms <= 1000:
+        parser.error("Espacement attendu entre 18 et 1 000 ms")
     if args.output:
         with args.output.open("xb") as out:
             emit(args.archive, out, args.width, args.spacing_ms, args.chroma)

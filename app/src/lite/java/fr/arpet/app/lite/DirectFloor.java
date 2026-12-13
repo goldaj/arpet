@@ -99,13 +99,31 @@ final class DirectFloor {
     private int mask;
     DirectFloor(){for(int i=0;i<tiles.length;i++)tiles[i]=new Tile();}
     private double quality,error,spread;
+    // A very shallow pair is a scale probe. It is never a floor delta
+    // by itself, even when the horizontal model appears plausible.
+    record Probe(Delta optical,double slope,double information,boolean confirmed){}
+    private boolean shallow;
+    private Probe probe;
+    private double slope,information;
+    Probe probe(){return probe;}
     private int used,bins;
     private Delta prior;
-    void reset(){close=null;previous.clear();current.clear();prior=null;layerTime=directionTime=0;allowLayers=true;}
+    void reset(){close=null;probe=null;shallow=false;previous.clear();current.clear();prior=null;layerTime=directionTime=0;allowLayers=true;}
     Delta track(GroundFlow.Frame next){
         layerTime=directionTime=0;
+        boolean wasShallow=shallow;
+        shallow=next.view()[6]<.21;
+        var older=probe;
+        probe=null;
+        slope=information=Double.NaN;
+        if(wasShallow!=shallow)prior=null;
         Delta last=prior;
         Delta result=align(next);
+        if(shallow){
+            if(result!=null)probe=new Probe(result,slope,information,
+                levelPlane()&&older!=null&&confirmed(older.optical(),result));
+            return null;
+        }
         if(result==null&&last!=null&&last.time()<next.time()&&next.time()-last.time()<=136_000_000L
                 &&previous.frame!=null&&previous.frame.time()==last.time()
                 &&previous.frame.crop().equals(next.crop())){
@@ -182,7 +200,8 @@ final class DirectFloor {
         if(old==null||old.time()>=next.time()||next.time()-old.time()>158_000_000L
                 ||old.width()!=next.width()||old.height()!=next.height()||!old.crop().equals(next.crop())
                 ||next.width()<96||next.height()<96||GroundFlow.dotAxis(old.view(),next.view(),2)<.92
-                ||GroundFlow.dotAxis(old.view(),next.view(),0)<.91||next.view()[6]<.21)return prior=null;
+                ||GroundFlow.dotAxis(old.view(),next.view(),0)<.91||next.view()[6]<-.01)return prior=null;
+        if(shallow&&(!FloorBand.possible(old)||!FloorBand.possible(next)))return prior=null;
         double dt=(next.time()-old.time())*1e-9;
         float[] v=next.view();
         bx=by=bz=bias=0;mask=-1;
@@ -221,15 +240,30 @@ final class DirectFloor {
         if(used<72||bins<6||quality<.70||error>1.16||spread<.007||Math.abs(bias)>65
                 ||Math.abs(y)>.009+2.35*dt||Math.hypot(x,z)>.012+3.1*dt
                 ||!Double.isFinite(x+y+z+quality+error+spread)){
-            if(dt>=.009&&dt<=.085&&used>=158&&bins>=9&&quality>.89&&error<1.04&&spread>.00235&&Math.abs(bias)<52&&Double.isFinite(quality+error+spread)&&
+            if(!shallow&&dt>=.009&&dt<=.085&&used>=158&&bins>=9&&quality>.89&&error<1.04&&spread>.00235&&Math.abs(bias)<52&&Double.isFinite(quality+error+spread)&&
                     Math.hypot(Math.hypot(x,z),y)>1.85*dt&&Math.hypot(Math.hypot(x,z),y)<8.7*dt){
                 close=new Close(old.time(),next.time(),new Vec2(x,z),y,used,quality,spread);
             }
             return prior=null;
         }
-        return prior=new Delta(old.time(),next.time(),new Vec2(x,z),1+y,used,bins,quality,error,spread,inspect(),estimate());
+        return prior=new Delta(old.time(),next.time(),new Vec2(x,z),1+y,used,bins,quality,error,spread,shallow?null:inspect(),shallow?null:estimate());
     }
 
+    // Compare successive velocities in the same height units. A noisy
+    // rotation on a wall can accidentally pass an isolated slope test.
+    private static boolean confirmed(Delta old,Delta next){
+        if(old==null||next==null||old.time()!=next.from())return false;
+        double a=1e9/((old.time()-old.from())*old.ratio());
+        double b=1e9/(next.time()-next.from());
+        Vec2 p=old.motion().times(a),q=next.motion().times(b);
+        double y=(old.ratio()-1)*a,z=(next.ratio()-1)*b;
+        double i=Math.hypot(p.length(),y),j=Math.hypot(q.length(),z);
+        return (p.x()*q.x()+p.z()*q.z()+y*z)>.82*i*j&&Math.hypot(p.distance(q),y-z)<.19+.45*Math.min(i,j);
+    }
+    private boolean levelPlane(){
+        // Require stronger evidence as the uncertainty in slope grows.
+        return information>=16&&Math.abs(slope)+.45/Math.sqrt(information)<.245&&quality>.81&&error<.62&&bins>=6&&used>=120;
+    }
     /** At unit source height a ray intersects the floor at inverse depth q.
      * Its destination projection is (R ray - q t) divided by forward depth.
      * A 3x3 Schur complement eliminates the unknown global exposure change. */
@@ -243,6 +277,7 @@ final class DirectFloor {
         int spacing=level==0?4:level==1?3:level==2?2:1;
         double hxx=0,hxy=0,hxz=0,hyy=0,hyz=0,hzz=0,hx=0,hy=0,hz=0,sw=0;
         double gx=0,gy=0,gz=0,gb=0;
+        double sxq=0,syq=0,szq=0,sbq=0,sqq=0,gq=0;
         int count=0,area=0;
         double cross=0,v1=0,v2=0,s1=0,s2=0,abs=0;
         for(int j=1;j<h-1&&j<h*.90;j+=spacing){
@@ -290,9 +325,18 @@ final class DirectFloor {
                 // Prefer steep rays by incidence, independently of roll or
                 // screen position. Retain some support on shallow views.
                 double incidence=q/Math.sqrt(1+nx*nx+ny*ny);
-                weight*=Math.max(.020,Math.min(1,(incidence-.52)*4));
+                weight*=shallow?Math.max(.28,Math.min(1,(incidence-.34)*4)):Math.max(.020,Math.min(1,(incidence-.52)*4));
                 double kx=ix*fx*q/d,ky=iy*fy*q/d,kz=kx*u+ky*v;
                 if(check){
+                    if(shallow){
+                        // Perturb the assumed normal toward the horizontal
+                        // viewing direction. Its inverse-depth derivative
+                        // is proportional to 1-q*a[6]. A wall should need
+                        // a large perturbation, even at high correlation.
+                        double g=(kx*bx+ky*by+kz*bz)*(1/q-a[6]);
+                        double gw=g*weight;
+                        sxq+=kx*gw;syq+=ky*gw;szq+=kz*gw;sbq+=gw;sqq+=g*gw;gq+=residual*gw;
+                    }
                     double variance=8+norm;
                     double diff=residual*residual/variance;
                     abs+=Math.min(3,Math.sqrt(diff));
@@ -320,6 +364,17 @@ final class DirectFloor {
         double trace=hxx+hyy+hzz;
         if(!(determinant>1e-6*trace*trace*trace))return Double.NaN;
         if(check){
+            if(shallow){
+                // Eliminate exposure and all three components of motion
+                // before testing slope. Little information means the two
+                // planes cannot be distinguished on this pair.
+                sxq-=hx*sbq/sw;syq-=hy*sbq/sw;szq-=hz*sbq/sw;sqq-=sbq*sbq/sw;gq-=gb*sbq/sw;
+                double x=(ax*sxq+ay*syq+az*szq)/determinant;
+                double y=(ay*sxq+byy*syq+byz*szq)/determinant;
+                double z=(az*sxq+byz*syq+bzz*szq)/determinant;
+                information=sqq-x*sxq-y*syq-z*szq;
+                slope=(gq-x*gx-y*gy-z*gz)/information;
+            }
             used=count;bins=Integer.bitCount(area);
             double aa=v1-s1*s1/count,bb=v2-s2*s2/count;
             if(aa<9*count||bb<7*count)return Double.NaN;

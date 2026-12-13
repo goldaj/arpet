@@ -426,7 +426,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         var motion=tracking.rapid.foreground;
         SessionLog.event("lite.foregroundMotion","captureNs",step.time(),"fromNs",step.from(),
             "source",step.source(),"ageNs",step.age(),"deltaPerHeight",step.motion(),"heightRatio",step.ratio(),
-            "mismatchMps",Double.isFinite(step.mismatch())?step.mismatch():null,"thresholdMps",step.threshold(),
+            "mismatchMps",Double.isFinite(step.mismatch())?step.mismatch():null,"thresholdMps",Double.isFinite(step.threshold())?step.threshold():null,
             "layerGain",motion.layerGain,"layerUsed",motion.layerGain>0,"layerRefined",motion.layerRefined,
             "layerMismatchMps",Double.isFinite(motion.layerMismatch)?motion.layerMismatch:null,
             "layerVotes",step.votes(),"clearanceM",Double.isFinite(step.clearance())?step.clearance():null,
@@ -457,7 +457,24 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         for(DirectWorker.Result r;(r=tracking.direct.poll(through))!=null;){
             var d=r.delta();
             var layer=d==null?null:d.layer();
-            var adjustment=tracking.directResult(r.time(),d,r.close());
+            var adjustment=tracking.directResult(r.time(),d,r.close(),r.probe());
+            var planes=tracking.rapid.planes;
+            var estimate=planes.measured;
+            var probe=r.probe();
+            if(probe!=null||estimate!=null){
+                SessionLog.event("lite.metricPlane","captureNs",r.time(),"shallow",probe!=null,
+                    "slope",probe!=null&&Double.isFinite(probe.slope())?probe.slope():null,
+                    "information",probe!=null&&Double.isFinite(probe.information())?probe.information():null,
+                    "confirmed",probe!=null&&probe.confirmed(),
+                    "probeFromNs",probe==null?null:probe.optical().from(),
+                    "probeMotion",probe==null?null:probe.optical().motion(),
+                    "probeRatio",probe==null?null:probe.optical().ratio(),
+                    "depthM",estimate==null?null:estimate.depth(),"votes",estimate==null?null:estimate.votes(),
+                    "dispersionM",estimate==null?null:estimate.deviation(),"ageNs",estimate==null?null:estimate.age(),
+                    "correlation",estimate==null?null:estimate.score(),"supportAllowed",planes.available,
+                    "decision",planes.decision,"applied",planes.applied&&tracking.rapid.heightCheck.result==RapidHeightCheck.Result.NONE,
+                    "guard",tracking.rapid.heightCheck.result);
+            }
             if(adjustment!=null)logForegroundMotion(adjustment);
             tracking.rest.optical(d);
             var nearby=tracking.rapid.foreground;
@@ -901,6 +918,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         var grid=tracking.spacing;
         var check=tracking.rapidCheck;
+        var estimate=tracking.motionSurface;
+        if(estimate!=null)SessionLog.event("lite.rangePlane","captureNs",m.next().time(),
+            "referenceNs",m.local().key().reference().frame().time(),"heightM",estimate.height(),
+            "factor",tracking.surfaceRatio,"difference",estimate.difference(),"votes",estimate.metric().votes(),
+            "ageNs",estimate.metric().age(),"correlation",estimate.metric().score(),"accepted",tracking.accepted);
         var surface=tracking.surface;
         if(surface!=null)SessionLog.event("lite.supportPlane","captureNs",m.next().time(),
             "referenceNs",m.trace().referenceTime(),"heightM",surface.height(),"factor",tracking.surfaceRatio,

@@ -37,13 +37,14 @@ final class RapidTrack {
     // pair. Specifically, it cannot veto an independently matched view
     // or serve as the velocity source for a second extrapolation.
     private record Link(long from,long time,Vec2 motion,double ratio,DirectFloor.Delta raw,boolean filtered,double plane,double clearance,boolean measured){}
+    final MotionPlane planes=new MotionPlane();
     final ForegroundMotion foreground=new ForegroundMotion();
     final RapidHeightCheck heightCheck=new RapidHeightCheck();
     private final ArrayDeque<Link> recent=new ArrayDeque<>(64);
     private LivePoseFusion.Pose base;
     private long anchor=-1;
     private long observed=-1;
-    void reset(){foreground.reset();heightCheck.clear();base=null;observed=anchor=-1;recent.clear();}
+    void reset(){planes.clear();foreground.reset();heightCheck.clear();base=null;observed=anchor=-1;recent.clear();}
     void review(long time,DirectFloor.Delta d,ForegroundMotion.Step step,VerticalMotion vertical,double height){
         if(time<=observed)return;
         if(heightCheck.accept(vertical,height,time,d,step))add(time,d,step);

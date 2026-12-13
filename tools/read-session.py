@@ -643,6 +643,30 @@ class Mode:
                 self.states["zones ambiguës ou contradictoires"] += 1
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
+        elif name == "lite.metricPlane":
+            if d.get("shallow") is True:
+                self.states["paires proches de l’horizon"] += 1
+                if d.get("confirmed") is True:
+                    self.states["pentes et mouvements concordants"] += 1
+                self.add("Écart à une surface horizontale", d.get("slope"))
+                self.add("Information sur la pente", d.get("information"))
+            if d.get("applied") is True:
+                self.states["échelles rapides retenues"] += 1
+            if str(d.get("decision")) in {"NO_SENSOR", "NO_SCALE", "UNCONFIRMED", "ESTABLISHED", "NOMINAL",
+                                     "INVALID", "OUTSIDE", "SCALED"}:
+                self.states["échelle rapide · " + d["decision"]] += 1
+            self.add("Distance groupée au plan (cm)", d.get("depthM"), 100)
+            self.add("Votes sur la distance", d.get("votes"))
+            self.add("Dispersion des distances (cm)", d.get("dispersionM"), 100)
+            self.add("Âge des votes (ms)", d.get("ageNs"), 1e-6)
+            self.add("Accord des blocs de vitesse", d.get("correlation"))
+        elif name == "lite.rangePlane":
+            self.states["hypothèses locales de hauteur par mouvement"] += 1
+            if d.get("accepted") is True:
+                self.states["poses locales à échelle mesurée"] += 1
+            self.add("Hauteur locale estimée par mouvement (cm)", d.get("heightM"), 100)
+            self.add("Échelle locale par mouvement (%)", d.get("factor"), 100)
+            self.add("Désaccord des deux mesures optiques", d.get("difference"))
         elif name == "lite.supportPlane":
             self.states["mesures sur un plateau reconnu"] += 1
             if d.get("accepted") is True:
@@ -860,6 +884,7 @@ class Mode:
                     self.add("Correction A4 affichée (cm)", delta, 100)
         elif name == "lite.foregroundMotion":
             kind = {"plane": "paires sur une surface surélevée", "blend": "paires pondérées",
+                    "metric": "paires à échelle mesurée par blocs",
                     "inertia": "paires remplacées par inertie"}.get(str(d.get("source")))
             if kind:
                 self.states[kind] += 1

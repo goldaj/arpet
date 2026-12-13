@@ -104,6 +104,63 @@ public final class PerceptionCycleTest {
         assertTrue(measured>=20);
     }
 
+    // A real vertical distance of 90 cm to a raised surface. Give the
+    // optical solver only the standoff to the floor (1.80 m). The synthetic
+    // accelerometer supplies no position, velocity, depth or camera height.
+    private GroundFlow.Frame tabletop(long stamp,double position){
+        int w=128,h=192;
+        var crop=new LiteGeometry.Crop(.88,1,.359,.723,90);
+        double angle=Math.toRadians(6),c=Math.cos(angle),s=Math.sin(angle);
+        float[] v=new float[16];v[0]=1;v[5]=v[10]=(float)c;v[6]=(float)s;v[9]=(float)-s;
+        v[13]=(float)(-1.80*c);v[14]=(float)(-1.80*s);v[15]=1;
+        var bytes=new byte[w*h];
+        for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+            double u=(2*(i+.5)/w-1)*crop.tanX(),t=(2*(j+.5)/h-1)*crop.tanY();
+            double d=.90/Math.max(.09,s-c*t),x=position+u*d,z=(-c-s*t)*d;
+            double signal=120+30*Math.sin(27*x-5*z)+19*Math.sin(8*x+19*z)+12*Math.sin(31*x-37*z);
+            bytes[j*w+i]=(byte)Math.round(signal);
+        }
+        return new GroundFlow.Frame(w,h,bytes,v,crop,1.8,stamp,new Vec2(0,0));
+    }
+    @Test public void shallowMotionNeedsAnIndependentScale(){
+        var track=new DirectFloor();
+        var loop=new TrackingLoop();loop.reset(1.8);
+        var silent=new TrackingLoop();silent.reset(1.8);
+        int n=48;
+        long[] cpu=new long[n],wall=new long[n];
+        int measured=0,probes=0;double worst=0;
+        for(int i=0;i<=n;i++){
+            long stamp=2_000_000_000L+30_000_000L*i;
+            for(int j=-2;j<=0;j++){
+                loop.fusion.motion.sample(stamp+j*10_000_000L,.60,0);
+                loop.vertical.sample(stamp+j*10_000_000L,9.80665);
+            }
+            double t=i*.03;
+            var frame=tabletop(stamp,.22*t+.30*t*t);
+            long start=System.nanoTime(),before=android.os.Debug.threadCpuTimeNanos();
+            var optical=track.track(frame);
+            var step=loop.directResult(stamp,optical,track.close(),track.probe());
+            if(i==0)continue;
+            cpu[i-1]=(android.os.Debug.threadCpuTimeNanos()-before)/1000;
+            wall[i-1]=(System.nanoTime()-start)/1000;
+            assertNull(optical);
+            assertNull(silent.directResult(stamp,optical,track.close(),track.probe()));
+            if(track.probe()!=null&&track.probe().confirmed())probes++;
+            if(step!=null){
+                assertEquals("metric",step.source());
+                measured++;
+                double dx=(.22+.60*(t-.015))*.03;
+                worst=Math.max(worst,Math.hypot(step.motion().x()*1.8-dx,
+                    Math.hypot(step.motion().z(),step.ratio()-1)*1.8));
+            }
+        }
+        Arrays.sort(cpu);Arrays.sort(wall);
+        android.util.Log.i("ARPet-test","metric="+measured+" probes="+probes+" worstMm="+worst*1000+
+            " cpuUs p50="+cpu[23]+" p95="+cpu[45]+" wallUs p50="+wall[23]+" p95="+wall[45]);
+        assertTrue(measured>=14);
+        assertTrue(worst<.006);
+    }
+
     @Test public void cameraLifecycle() throws Exception {
         var assets=InstrumentationRegistry.getInstrumentation().getContext().getAssets();
         assumeTrue(Arrays.asList(assets.list("")).contains("chair.jpg"));
