@@ -83,7 +83,19 @@ final class ObjectRanges {
             depth=ground;
             source=s.cutBottom()?Source.CROPPED:Source.FEET;
             margin=.065+depth*(person?.045:.09);
-            if(!person&&s.confidence()<.78)return unknown(s);
+            if(!person&&s.confidence()<.78){
+                // Narrow legs and a seat often give a confident core with
+                // uncertain edges. Keep only the core and add depth margin.
+                if(!SceneObjects.furniture(label)||s.confidence()<.735||s.pixels()<mask.w()*mask.h()/12)
+                    return unknown(s);
+                int core=0;
+                for(int y=s.bottom();y<=s.top();y++)for(int u=s.left();u<=s.right();u++){
+                    int i=y*mask.w()+u;
+                    if(mask.groups()[i]==s.id()&&(mask.weights()[i]&255)>=219)core++;
+                }
+                if(core<s.pixels()/6)return unknown(s);
+                margin+=.12;
+            }
             if(s.cutBottom())confidence*=.89;
         }else return unknown(s);
         // The position below a floor contact only serves navigation when

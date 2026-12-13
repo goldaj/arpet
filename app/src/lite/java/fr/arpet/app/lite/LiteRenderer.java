@@ -254,6 +254,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         visualEnabled=value;lighting.reset();assist.reset();latest=previous=null;
         if(!value){
             stopPaper("vision");luma.disable();tracking.contact.place(fixedAnchor);
+            spatial.reset();spatial.perception.visionStopped();
+            if(creature!=null)creature.clearDepth();
         }
         tracking.interrupt(value?"recherche":"désactivée");
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;

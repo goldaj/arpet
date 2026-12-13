@@ -35,10 +35,11 @@ final class SpatialDisplay {
             perception.offer(result.frame(),result.pose(),result.lines(),true,strained());
         }
         var update=perception.current();
+        if(update!=null&&now-update.stamp()>1800*MS)update=null;
         if(update==last)return;
         last=update;
         var terrain=tracking.room.terrain;
-        if(update==null||now-update.stamp()>1800*MS){terrain.clear();return;}
+        if(update==null){terrain.clear();return;}
         if(now-update.model().time()<1800*MS)terrain.update(update.model());
         var semantic=update.segmentation();
         if(semantic!=null&&now-semantic.view().camera().time()<650*MS)
@@ -82,10 +83,11 @@ final class SpatialDisplay {
         StringBuilder text=new StringBuilder("\nRelief · ").append(last.model().cloud().size()).append(" pts · ")
             .append(last.model().shelves().size()).append(" plateaux");
         if(last.place()!=null&&last.place().known())text.append(" · lieu familier");
-        if(last.segmentation()!=null){
+        if(last.segmentation()!=null&&SystemClock.elapsedRealtimeNanos()-last.segmentation().view().camera().time()<850*MS){
             int shown=0;
             for(var obj:last.segmentation().objects()){
                 if(shown>=3)break;
+                if(!obj.usable()&&obj.shape().confidence()<.81)continue;
                 text.append(shown++==0?"\n":" · ").append(SceneObjects.name(obj.shape().label()));
                 if(obj.usable())text.append(" ").append(Math.round(obj.depth()*100)).append(" cm");
                 else text.append(" ?");

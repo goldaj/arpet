@@ -26,7 +26,7 @@ final class LitePanel implements LiteInteraction.Listener {
     private final Consumer<Runnable> gl;
     private final Button fixed,free,settings,play,modeAction,dance,radius;
     private final LinearLayout roaming;
-    private boolean playing,resting,changingPaper,aiming;
+    private boolean playing,resting,changingPaper,aiming,vision=true;
     private android.widget.Switch paper;
     Runnable onExpansion=()->{};
     private volatile boolean unlocked;
@@ -108,7 +108,9 @@ final class LitePanel implements LiteInteraction.Listener {
             gl.accept(()->renderer.autoCoat(value));
         });
         panel.addView(Ui.label(context,"Désactive ce réglage pour garder le pelage léger.",12,0xFFD8E8DE));
-        SceneSettings.toggle(panel,"Suivi visuel",true,false,enabled->gl.accept(()->renderer.enableVisual(enabled)));
+        SceneSettings.toggle(panel,"Suivi visuel",true,false,enabled->{
+            vision=enabled;gl.accept(()->renderer.enableVisual(enabled));
+        });
         SceneSettings.toggle(panel,"Objets, relief et occultations",quality.getBoolean("localObjects",true),false,value->{
             quality.edit().putBoolean("localObjects",value).apply();
             gl.accept(()->{renderer.spatial.perception.enable(value);renderer.spatial.reset();});
@@ -125,7 +127,7 @@ final class LitePanel implements LiteInteraction.Listener {
         panel.addView(learn,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
         learn.setOnClickListener(v->learn(renderer));
         Ui.gap(panel,6);
-        Button manage=Ui.button(context,"Mes lieux et oubli",Ui.LIGHT,0x24FFFFFF,14);
+        Button manage=Ui.button(context,"Gérer mes lieux",Ui.LIGHT,0x24FFFFFF,14);
         panel.addView(manage,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
         manage.setOnClickListener(v->manage(renderer.spatial.perception));
         Ui.gap(panel,10);
@@ -142,6 +144,10 @@ final class LitePanel implements LiteInteraction.Listener {
         Ui.gap(panel,6);
     }
     private void learn(LiteRenderer renderer){
+        if(!vision){
+            android.widget.Toast.makeText(context,"Active le suivi visuel pour mémoriser le lieu",android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         if(!context.getSharedPreferences("scene",0).getBoolean("localObjects",true)||
                 !context.getSharedPreferences("scene",0).getBoolean("usePlaces",true)){
             android.widget.Toast.makeText(context,"Active les objets et les lieux",android.widget.Toast.LENGTH_SHORT).show();return;
@@ -206,7 +212,7 @@ final class LitePanel implements LiteInteraction.Listener {
         modeAction.setText(walk?"Viens":resting?"Réveil":"Sieste");
         Symbol.add(modeAction,walk?Symbol.Shape.CALL:Symbol.Shape.MOON,21,Ui.GREEN,true);
         modeAction.setOnClickListener(v->gl.accept(()->renderer.command(walk?Command.CALL:Command.NAP)));
-        dance.setText(unlocked?"Danse":"Danse · 10");
+        dance.setText(unlocked||walk?"Danse":"Danse · 10");
         dance.setContentDescription(unlocked?"Danser":"Danse à débloquer à 10 points");
         Symbol.add(dance,Symbol.Shape.DANCE,21,unlocked?Ui.GREEN:0xFFBDCBC6,true);
     }

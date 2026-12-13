@@ -1,0 +1,114 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.graphics.BitmapFactory;
+import android.os.SystemClock;
+import androidx.test.platform.app.InstrumentationRegistry;
+import fr.arpet.core.Vec2;
+import java.io.File;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Random;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+public final class PerceptionCycleTest {
+    // Test storage is separate from the target app's places and preferences.
+    private Context isolated(){
+        var base=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        return new ContextWrapper(base){
+            @Override public Context getApplicationContext(){return this;}
+            @Override public File getNoBackupFilesDir(){return getDir("qa-places",Context.MODE_PRIVATE);}
+            @Override public SharedPreferences getSharedPreferences(String name,int flags){
+                return super.getSharedPreferences("qa-"+name,flags);
+            }
+        };
+    }
+
+    private GroundFlow.Frame tick(GroundFlow.Frame f,long time){
+        return new GroundFlow.Frame(f.width(),f.height(),f.grey(),f.view(),f.crop(),1.25,time,
+            new Vec2(0,0),0,f.chroma());
+    }
+
+    @Test public void cameraLifecycle() throws Exception {
+        var assets=InstrumentationRegistry.getInstrumentation().getContext().getAssets();
+        assumeTrue(Arrays.asList(assets.list("")).contains("chair.jpg"));
+        var perception=new ScenePerception(isolated());
+        var pose=new AnchoredPose.Pose(new Vec2(0,0),1.25);
+        try(var in=assets.open("chair.jpg")){
+            var bitmap=BitmapFactory.decodeStream(in);
+            var f=LocalSegmenterTest.frame(bitmap);
+            bitmap.recycle();
+            long time=SystemClock.elapsedRealtimeNanos();
+            perception.offer(tick(f,time),pose,Collections.emptyList(),false,false);
+            assertNull(perception.current());
+            perception.active(true);
+            perception.offer(tick(f,time),pose,Collections.emptyList(),false,false);
+            long deadline=SystemClock.elapsedRealtime()+12000;
+            while(perception.current()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(10);
+            var update=perception.current();
+            assertNotNull(update);
+            assertEquals(time,update.stamp());
+            assertTrue(update.loaded());
+            assertNotNull(update.segmentation());
+            assertTrue(update.segmentation().matte().covered()>100);
+            assertTrue(update.model().blocks().isEmpty()); // no baseline
+            // A measured pose may arrive after its preview. A still camera
+            // must not starve the next stereo baseline of its first key.
+            long stamp=SystemClock.elapsedRealtimeNanos();
+            var measured=tick(f,stamp);
+            perception.offer(measured,pose,Collections.emptyList(),false,false);
+            perception.offer(measured,pose,Collections.emptyList(),true,false);
+            deadline=SystemClock.elapsedRealtime()+5000;
+            while(perception.current().model().time()!=stamp&&SystemClock.elapsedRealtime()<deadline)
+                SystemClock.sleep(10);
+            assertEquals(stamp,perception.current().model().time());
+            perception.reset();
+            assertNull(perception.current());
+            perception.offer(tick(f,SystemClock.elapsedRealtimeNanos()),pose,Collections.emptyList(),true,false);
+            perception.active(false);
+            SystemClock.sleep(150);
+            assertNull(perception.current()); // a late result cannot resurrect a mask
+        }finally{perception.close();}
+    }
+
+    @Test public void persistentButForgettable(){
+        Context c=isolated();
+        var shelf=new PlaceShelf(c);
+        shelf.open();
+        if(shelf.names().length>0)shelf.forget(null);
+        var original=LocalSegmenterTest.frame(null);
+        new Random(733).nextBytes(original.grey());
+        var pose=new AnchoredPose.Pose(new Vec2(0,0),1.25);
+        shelf.startVisit();
+        try{
+            shelf.learn("Coin test");
+            long t=SystemClock.elapsedRealtimeNanos();
+            for(int i=1;i<=2;i++){
+                var f=tick(original,t+i*260_000_000L);
+                shelf.observe(new DepthSweep.View(f,SceneTriangulation.Camera.from(f,pose),null));
+            }
+            assertArrayEquals(new String[]{"Coin test"},shelf.names());
+            File data=new File(c.getNoBackupFilesDir(),"places.v1");
+            assertTrue(data.isFile()&&data.length()<1400);
+            assertTrue(data.renameTo(new File(data.getPath()+".bak")));
+            var next=new PlaceShelf(c);
+            next.startVisit();
+            assertTrue("atomic backup recovery",data.isFile());
+            for(int i=3;i<=4;i++){
+                var f=tick(original,t+i*260_000_000L);
+                var r=next.observe(new DepthSweep.View(f,SceneTriangulation.Camera.from(f,pose),null));
+                assertEquals(i==4,r.known());
+                if(i==4)assertEquals(2,r.visits());
+            }
+            next.forget("Coin test");
+            assertFalse(data.exists());
+            var reopened=new PlaceShelf(c);
+            reopened.startVisit();
+            assertEquals(0,reopened.names().length);
+        }finally{if(shelf.names().length>0)shelf.forget(null);}
+    }
+}

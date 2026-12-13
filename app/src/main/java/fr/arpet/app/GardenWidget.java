@@ -25,6 +25,9 @@ public final class GardenWidget extends AppWidgetProvider {
         if(ids!=null&&ids.length>0)update(context,manager,ids);
     }
     private static void update(Context context,AppWidgetManager manager,int[] ids){
+        manager.updateAppWidget(ids,card(context));
+    }
+    static RemoteViews card(Context context){
         var garden=GardenStore.visit(context);
         var pet=BondStore.load(context);
         var scene=GardenStore.inScene();
@@ -36,6 +39,6 @@ public final class GardenWidget extends AppWidgetProvider {
             .addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         card.setOnClickPendingIntent(R.id.garden_card,PendingIntent.getActivity(context,9,home,
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
-        manager.updateAppWidget(ids,card);
+        return card;
     }
 }

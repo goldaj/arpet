@@ -7,7 +7,9 @@ import android.os.SystemClock;
 import android.util.AtomicFile;
 import android.widget.Toast;
 import fr.arpet.app.SessionLog;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /** Access only from the foreground spatial worker except the read-only UI summaries. */
@@ -25,20 +27,32 @@ final class PlaceShelf {
     }
     void note(String message){ui.post(()->Toast.makeText(app,message,Toast.LENGTH_SHORT).show());}
     String[] names(){return names.clone();}
+    private byte[] read() throws IOException {
+        // Open first to allow AtomicFile to recover a legacy .bak file.
+        try(var in=file.openRead()){
+            var bytes=new ByteArrayOutputStream();
+            byte[] data=new byte[4096];
+            for(int n;(n=in.read(data))>0;){
+                if(bytes.size()+n>65536)throw new IOException("size");
+                bytes.write(data,0,n);
+            }
+            return bytes.toByteArray();
+        }
+    }
     void open(){
         if(loaded)return;
-        if(file.getBaseFile().exists()){
-            try{
-                if(file.getBaseFile().length()>65536)throw new IOException("size");
-                book=PlaceBook.decode(file.readFully());
-            }catch(IOException ex){
-                note("Mémoire des lieux illisible · recrée tes lieux dans Réglages");
-                SessionLog.event("lite.placeError","read",true);
-            }
+        try{
+            book=PlaceBook.decode(read());
+        }catch(FileNotFoundException empty){
+            book=new PlaceBook();
+        }catch(IOException ex){
+            note("Mémoire des lieux illisible · recrée tes lieux dans Réglages");
+            SessionLog.event("lite.placeError","read",true);
         }
         loaded=true;names=book.names();
     }
     void startVisit(){open();book.startVisit();announced="";}
+    void discontinuity(){book.discontinuity();}
     void interrupt(){book.interrupt();announced="";}
     void learn(String name){
         open();
@@ -61,6 +75,7 @@ final class PlaceShelf {
                 var stream=file.startWrite();
                 try{stream.write(bytes);file.finishWrite(stream);}
                 catch(IOException ex){file.failWrite(stream);throw ex;}
+                if(!java.util.Arrays.equals(bytes,read()))throw new IOException("verification");
             }
             names=book.names();
             return true;
@@ -79,10 +94,10 @@ final class PlaceShelf {
         if(result.timedOut())note("Lieu non ajouté · vise des détails fixes et distinctifs");
         if(result.changed()&&!save())return null;
         if(!result.known())announced="";
-        else if(!result.name().equals(announced)&&view.camera().time()-lastMessage>4_000_000_000L){
+        else if(!result.name().equals(announced)&&(lastMessage==0||view.camera().time()-lastMessage>4_000_000_000L)){
             announced=result.name();lastMessage=view.camera().time();
             // The chosen name must never pass through the logged status line.
-            note(result.learning()?"Lieu mémorisé · "+announced:"Moka reconnaît "+announced+" · visite "+result.visits());
+            note(result.learning()?"Lieu mémorisé · "+announced:"Lieu reconnu · "+announced+" · visite "+result.visits());
         }
         return result;
     }

@@ -395,6 +395,7 @@ public final class LiteActivity extends Activity {
     }
     @Override protected void onPause(){
         foreground=false;ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
+        renderer.spatial.reset();
         renderer.indicator.update(null);
         super.onPause();
     }

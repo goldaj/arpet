@@ -46,15 +46,16 @@ final class PlaceBook {
         for(var p:places)if(p.name.equalsIgnoreCase(name))return p;
         return null;
     }
-    void interrupt(){
-        previous=null;known=pending=null;last=confirmed=until=0;repeat=0;learning="";
-    }
+    // A coordinate reset invalidates consecutive evidence, not the user's
+    // request. Require a fresh pair inside the original learning window.
+    void discontinuity(){previous=null;known=pending=null;last=confirmed=0;repeat=0;}
+    void interrupt(){discontinuity();until=0;learning="";}
     void clear(){interrupt();places.clear();visited.clear();}
     void startVisit(){interrupt();visited.clear();}
     boolean remember(String name,long now){
         name=name.trim();
         if(name.isEmpty()||name.length()>28||size()>=PLACES&&find(name)==null)return false;
-        learning=name;until=now+12_000*MS;previous=null;
+        learning=name;until=now+12_000*MS;discontinuity();
         return true;
     }
     void forget(String name){

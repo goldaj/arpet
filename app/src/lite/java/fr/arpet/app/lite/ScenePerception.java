@@ -22,19 +22,25 @@ final class ScenePerception {
     private final PlaceShelf shelf;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
         var t=new Thread(()->{
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);r.run();
+            // Foreground camera utility at lower priority than tracking.
+            // Background scheduling can starve the whole mask for seconds.
+            Process.setThreadPriority(6);r.run();
         },"ARPet-perception");
         t.setDaemon(true);return t;
     });
     private final DepthSweep sweep=new DepthSweep();
     private final SurfaceAtlas atlas=new SurfaceAtlas();
     private LocalSegmenter detector;
-    private boolean disabled;
-    private long epoch=-1,nextInfer,inferCost,geometryCost;
+    private volatile boolean disabled;
+    private volatile long nextInfer;
+    private long epoch=-1,inferCost,geometryCost;
     private volatile long generation;
     private volatile Result ready;
     private boolean busy,foreground,destroyed,enabled=true;
-    private long next,lastMeasured,lastOffer;
+    private long next,lastMeasured,lastPreview;
+    private record Request(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,
+                           boolean strained,long token){}
+    private Request pending;
     private int dropped,failed;
     private Semantic semantic;
     private PlaceBook.Reading familiar;
@@ -50,7 +56,7 @@ final class ScenePerception {
     synchronized void active(boolean yes){
         if(destroyed||foreground==yes)return;
         foreground=yes;reset();
-        if(yes)worker.execute(()->{if(places)shelf.startVisit();});
+        if(yes)worker.execute(shelf::startVisit);
         else worker.execute(this::release);
     }
     synchronized void close(){
@@ -59,7 +65,11 @@ final class ScenePerception {
         worker.shutdown();
     }
     synchronized void reset(){
-        generation++;lastMeasured=next=lastOffer=0;ready=null;dropped=0;
+        generation++;lastMeasured=next=lastPreview=nextInfer=0;pending=null;ready=null;dropped=0;
+    }
+    synchronized void visionStopped(){
+        reset();
+        if(!destroyed)worker.execute(this::release);
     }
     synchronized void enable(boolean on){
         if(destroyed||enabled==on)return;
@@ -75,10 +85,9 @@ final class ScenePerception {
     synchronized void remember(String name){
         if(destroyed||!foreground)return;
         if(!enabled||!places){shelf.note("Active les objets et les lieux dans Réglages");return;}
-        long token=generation;
         worker.execute(()->{
-            if(generation!=token)return;
-            if(epoch!=token){resetWorker();epoch=token;}
+            synchronized(this){if(destroyed||!foreground||!enabled||!places)return;}
+            if(disabled){shelf.note("Reconnaissance indisponible · lieu non ajouté");return;}
             shelf.learn(name);
         });
     }
@@ -88,54 +97,84 @@ final class ScenePerception {
     }
     private void release(){
         if(detector!=null)detector.close();
-        detector=null;resetWorker();inferCost=geometryCost=0;disabled=false;
+        detector=null;resetWorker();shelf.interrupt();inferCost=geometryCost=0;disabled=false;
     }
     private void resetWorker(){
-        semantic=null;familiar=null;shelf.interrupt();atlas.clear();sweep.clear();
+        semantic=null;familiar=null;shelf.discontinuity();atlas.clear();sweep.clear();
         model=SurfaceAtlas.Model.EMPTY;nextInfer=0;failed=0;
     }
 
-    /** GL thread. The scheduler rejects older frames, excessive blur and
-     * CPU work in flight. A camera never waits for the interpreter. */
+    /** A preview starts inference on a held phone. The solver can later
+     * supply a reliable pose for the very same exposure. Keep just the most
+     * recent measured request while busy, never a queue of previews. */
     synchronized void offer(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines,
                             boolean measured,boolean strained){
         if(!foreground||!enabled||destroyed||frame==null||pose==null)return;
         long time=frame.time(),now=SystemClock.elapsedRealtimeNanos();
-        if(measured)lastMeasured=time;
-        if(!measured&&lastMeasured>0&&time-lastMeasured<220*MS)return;
-        if(busy||now<next||time<=lastOffer||now-time>370*MS||frame.blurred()){dropped++;return;}
+        if(now-time>370*MS||frame.blurred()){dropped++;return;}
+        if(measured){
+            if(time<=lastMeasured)return;
+            lastMeasured=time;
+            if(now<next){dropped++;return;}
+        }else{
+            if(time<=lastPreview||disabled||now<nextInfer||lastMeasured>0&&time-lastMeasured<260*MS)return;
+            if(busy){dropped++;return;}
+            lastPreview=time;
+        }
         var camera=SceneTriangulation.Camera.from(frame,pose);
         if(camera==null)return;
-        lastOffer=time;busy=true;
+        var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,generation);
+        if(busy){
+            if(pending!=null)dropped++;
+            pending=q;return;
+        }
+        submit(q);
+    }
+    private void submit(Request q){
+        busy=true;
         int lost=dropped;dropped=0;
-        long token=generation;
+        long token=q.token;
         worker.execute(()->{
             try{
                 if(generation!=token)return;
                 if(epoch!=token){resetWorker();epoch=token;}
-                run(new DepthSweep.View(frame,camera,null),lines,measured,token,lost,strained);
+                run(q.raw,q.lines,q.measured,token,lost,q.strained);
             }catch(RuntimeException failure){
                 if(failed++<3)SessionLog.event("lite.spatialError","error",failure.getClass().getSimpleName());
-                synchronized(this){next=SystemClock.elapsedRealtimeNanos()+1_500*MS;}
-            }finally{synchronized(this){busy=false;}}
+                synchronized(this){if(token==generation)next=nextInfer=SystemClock.elapsedRealtimeNanos()+1_500*MS;}
+            }finally{
+                synchronized(this){
+                    busy=false;
+                    var follow=pending;pending=null;
+                    long now=SystemClock.elapsedRealtimeNanos();
+                    if(follow!=null&&follow.token==generation&&enabled&&foreground&&!destroyed){
+                        if(now>=next&&now-follow.raw.camera().time()<=370*MS)submit(follow);
+                        else dropped++;
+                    }
+                }
+            }
         });
     }
     Result current(){return ready;}
     private void run(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,long token,int lost,boolean strained){
         long start=SystemClock.elapsedRealtimeNanos(),t=raw.camera().time();
-        SceneObjects.Mask mask=null;
-        if(!disabled&&start>=nextInfer){
+        long cpu=android.os.Debug.threadCpuTimeNanos();
+        boolean reuse=measured&&semantic!=null&&semantic.view.camera().time()==t;
+        SceneObjects.Mask mask=reuse?semantic.view.mask():null;
+        long inference=0;
+        if(!reuse&&!disabled&&start>=nextInfer&&(semantic==null||t>semantic.view.camera().time())){
             try{
                 if(detector==null)detector=new LocalSegmenter(app.getAssets());
                 if(generation!=token)return;
                 long begin=SystemClock.elapsedRealtimeNanos();
                 mask=detector.detect(raw.image());
                 long cost=SystemClock.elapsedRealtimeNanos()-begin;
+                inference=SystemClock.elapsedRealtimeNanos()-start;
                 inferCost=inferCost==0?cost:(3*inferCost+cost)/4;
                 // Keep one core mostly available even when CPU inference is
                 // expensive. A slower phone still updates the map in between.
                 long period=Math.max(strained?445*MS:265*MS,Math.min(2100*MS,inferCost*(strained?6:4)));
-                nextInfer=begin+period;
+                synchronized(this){if(generation!=token)return;nextInfer=begin+period;}
             }catch(IOException|RuntimeException|LinkageError|OutOfMemoryError ex){
                 disabled=true;
                 if(detector!=null)detector.close();
@@ -154,23 +193,24 @@ final class ScenePerception {
         if(mask!=null){
             var ranges=ObjectRanges.solve(view,stereo,model);
             var matte=DepthMatte.build(view,stereo,ranges);
-            semantic=new Semantic(view,ranges,matte,before-start);
-            if(places)familiar=shelf.observe(view);
+            semantic=new Semantic(view,ranges,matte,reuse?semantic.elapsed:inference);
+            if(places&&!reuse)familiar=shelf.observe(view);
         }else if(!stereo.points().isEmpty()){
             mesh=DepthMatte.build(view,stereo,Collections.emptyList());
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
         long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
+        cpu=android.os.Debug.threadCpuTimeNanos()-cpu;
         if(measured)geometryCost=geometryCost==0?cost:(3*geometryCost+cost)/4;
         long delay=Math.max(strained?230*MS:135*MS,Math.min(920*MS,geometryCost*5));
         synchronized(this){
             if(generation!=token)return;
-            next=start+delay;
+            if(measured)next=start+delay;
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,detector!=null);
         }
         if(SessionLog.enabled()){
             SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"skipped",lost,"elapsedNs",finish-start,
-                "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",mask==null?0:before-start,
+                "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",inference,"cpuNs",cpu,"maskReused",reuse,
                 "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,
                 "baselineM",stereo.baseline(),"tested",stereo.tested(),"keyNs",stereo.keyTime(),
                 "points",stereo.points().size(),"checked",stereo.checked(),"retained",model.cloud().size(),

@@ -11,6 +11,8 @@ import org.tensorflow.lite.Interpreter;
 final class LocalSegmenter implements AutoCloseable {
     private static final int N=SceneObjects.SIZE;
     private final Interpreter engine;
+    private final float[] pixels=new float[3*N*N];
+    private float[] colors;
     private final ByteBuffer input=buffer(3*N*N*4),output=buffer(SceneObjects.CLASSES*N*N*4);
     private static ByteBuffer buffer(int n){return ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder());}
     LocalSegmenter(AssetManager assets) throws IOException {
@@ -30,7 +32,9 @@ final class LocalSegmenter implements AutoCloseable {
     SceneObjects.Mask detect(GroundFlow.Frame frame){
         var layout=SceneObjects.Layout.from(frame);
         input.clear();output.clear();
-        layout.encode(frame,input.asFloatBuffer());
+        int samples=3*frame.width()*frame.height();
+        if(colors==null||colors.length<samples)colors=new float[samples];
+        layout.encode(frame,input.asFloatBuffer(),colors,pixels);
         engine.run(input,output);
         output.rewind();
         return layout.decode(output.asFloatBuffer());

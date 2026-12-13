@@ -35,34 +35,53 @@ final class SceneObjects {
         }
     }
 
-    /** Letterbox with repeated edge pixels. Bound distortion for tall screens
-     * while keeping enough real samples to resolve small objects. */
+    /** Neutral padding avoids extending a curtain, arm or floor across
+     * the input. Aim for three quarters on the shorter axis while limiting
+     * stretch on the tallest displays. */
     record Layout(int w,int h,int nx,int ny,int x0,int y0){
+        private static int extent(double ratio){
+            return (int)Math.round(SIZE*Math.min(1,Math.max(ratio,Math.min(.75,ratio*1.45))));
+        }
         static Layout from(GroundFlow.Frame f){
             double aspect=f.crop().tanX()/f.crop().tanY();
-            int nx=(int)Math.round(SIZE*Math.min(1,Math.max(.66,aspect)));
-            int ny=(int)Math.round(SIZE*Math.min(1,Math.max(.66,1/aspect)));
+            int nx=extent(aspect),ny=extent(1/aspect);
             return new Layout(f.width(),f.height(),nx,ny,(SIZE-nx)/2,(SIZE-ny)/2);
         }
         int index(int x,int y){
             int px=x0+(int)((x+.5)*nx/w),py=y0+(int)((h-.5-y)*ny/h);
             return (py*SIZE+px)*CLASSES;
         }
-        void encode(GroundFlow.Frame f,FloatBuffer input){
-            input.clear();
+        void encode(GroundFlow.Frame f,FloatBuffer input,float[] colors,float[] pixels){
             byte[] uv=f.chroma();
             if(w%4!=0||h%4!=0||uv!=null&&uv.length!=w*h/8)uv=null;
-            for(int j=0;j<SIZE;j++){
-                int y=h-1-Math.max(0,Math.min(h-1,(int)((j-y0+.5)*h/ny)));
-                for(int i=0;i<SIZE;i++){
-                    int x=Math.max(0,Math.min(w-1,(int)((i-x0+.5)*w/nx)));
-                    int k=2*((y>>2)*(w>>2)+(x>>2));
-                    int u=uv==null?0:(uv[k]&255)-128,v=uv==null?0:(uv[k+1]&255)-128;
-                    float l=f.at(x,y);
-                    input.put(norm(l+1.402f*v)).put(norm(l-.344f*u-.714f*v)).put(norm(l+1.772f*u));
+            for(int y=0,d=0;y<h;y++)for(int x=0;x<w;x++){
+                int k=2*((y>>2)*(w>>2)+(x>>2));
+                int u=uv==null?0:(uv[k]&255)-128,v=uv==null?0:(uv[k+1]&255)-128;
+                float l=f.at(x,y);
+                colors[d++]=norm(l+1.402f*v);
+                colors[d++]=norm(l-.344f*u-.714f*v);
+                colors[d++]=norm(l+1.772f*u);
+            }
+            // Bilinear reconstruction avoids breaking narrow silhouettes
+            // into aliases. Conversion and interpolation happen off GL.
+            java.util.Arrays.fill(pixels,0f);
+            for(int j=0;j<ny;j++){
+                float py=Math.max(0,Math.min(h-1,h-.5f-(j+.5f)*h/ny));
+                int y=(int)py,y1=Math.min(h-1,y+1);
+                float fy=py-y;
+                int out=3*((j+y0)*SIZE+x0);
+                for(int i=0;i<nx;i++){
+                    float px=Math.max(0,Math.min(w-1,(i+.5f)*w/nx-.5f));
+                    int x=(int)px,step=x==w-1?0:3,a=3*(y*w+x),b=3*(y1*w+x);
+                    float fx=px-x;
+                    for(int c=0;c<3;c++,a++,b++){
+                        float top=colors[a]+fx*(colors[a+step]-colors[a]);
+                        float low=colors[b]+fx*(colors[b+step]-colors[b]);
+                        pixels[out++]=top+fy*(low-top);
+                    }
                 }
             }
-            input.rewind();
+            input.clear();input.put(pixels);input.rewind();
         }
         private float norm(float v){return Math.min(1f,Math.max(-1f,v/127.5f-1f));}
         Mask decode(FloatBuffer logits){

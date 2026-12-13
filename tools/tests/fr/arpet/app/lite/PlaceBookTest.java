@@ -39,7 +39,15 @@ public final class PlaceBookTest {
         book.observe(a,1000*MS);book.observe(a,1500*MS);
         check(book.size()==0,"no implicit save");
         check(book.remember("Bibliothèque",1800*MS),"explicit");
-        check(!book.observe(a,2000*MS).changed()&&book.observe(a,2400*MS).changed(),"two observations");
+        check(!book.observe(a,1900*MS).changed(),"one observation");
+        book.discontinuity();
+        check(book.learning()&&!book.observe(a,2000*MS).changed()&&book.observe(a,2400*MS).changed(),
+            "fresh pair after camera recovery");
+        var empty=new PlaceBook();
+        empty.remember("Escalier",100*MS);empty.discontinuity();
+        check(empty.observe(a,12_101*MS).timedOut(),"do not extend a request on recovery");
+        empty.remember("Escalier",13_000*MS);empty.interrupt();
+        check(!empty.learning(),"pause cancels capture");
         check(book.size()==1&&book.views()==1,"unique view");
         var raw=book.encode();
         check(raw.length<1100,"size");
