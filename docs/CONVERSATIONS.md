@@ -417,3 +417,9 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **07:21:39 · Assistant**. Prend la RC5 comme référence, avec maintien du fonctionnement local.
 - **07:22:34 · Propriétaire**. Demande également la suppression de l’ancienne IA du serveur privé.
 - **07:22:38 · Assistant**. Sépare cette opération du service de recalage et des autres services de production.
+- **07:26:30 à 07:27:32 · Assistant**. Identifie puis retire le moteur d’inférence obsolète, ses modèles et son interface dépendante. Vérifie la continuité des services à préserver et environ 3,56 Go libérés.
+- **07:28:23 à 07:34:31 · Assistant**. Analyse la prise RC5, signale l’absence de promenade autonome et l’orientation quasi constante vers la caméra durant les pauses. Vérifie la référence de départ.
+- **07:40:01 à 07:42:05 · Assistant**. Communique une relecture intermédiaire sur 32 variantes du trajet enregistré, puis les contrôles de marche, de rappel et de placement. Ces relectures ne mesurent pas la dérive réelle.
+- **07:46:14 à 07:51:14 · Assistant**. Présente la progression locale sans caméra, le widget, les contrôles du moteur, de la lumière et des expressions.
+- **07:53:16 à 07:55:33 · Assistant**. Embarque un segmentateur hors ligne et distingue onze lancements dans les journaux disponibles. Réserve le lancement RC5 à une évaluation indépendante de l’entraînement.
+- **07:58:47 à 08:00:59 · Assistant**. Décrit la stéréoscopie en mouvement, les contrôles Android de reconnaissance et les premières mesures synthétiques avec positions exactes.

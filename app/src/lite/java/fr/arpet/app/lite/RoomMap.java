@@ -17,6 +17,7 @@ final class RoomMap implements Ground.Navigation {
     private static final int[] EXIT_DEGREES={0,20,-20,40,-40,60,-60,75,-75,84,-84};
     private final ObstacleMemory points;
     final WalkingFlank flank=new WalkingFlank();
+    final RoomTerrain terrain=new RoomTerrain();
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
     private int added,contradicted,expired,checks;
@@ -44,11 +45,12 @@ final class RoomMap implements Ground.Navigation {
     int exitWaits(){return exitWaits;}
     void clear(){
         posts.clear();last=seen=-1;
-        flank.clear();
+        flank.clear();terrain.clear();
         added=contradicted=expired=checks=0;
         exits=exitSteps=exitWaits=0;exitTarget=null;
     }
     void expire(long time){
+        terrain.expire(time);
         // A long gap leaves old and new world positions incomparable.
         boolean lost=seen>0&&time-seen>2_000*MS;
         for(int i=posts.size()-1;i>=0;i--){
@@ -135,14 +137,14 @@ final class RoomMap implements Ground.Navigation {
     }
     @Override public boolean supports(Vec2 p){return points.supports(p);}
     @Override public boolean canOccupy(Vec2 p){
-        if(!points.canOccupy(p))return false;
+        if(!points.canOccupy(p)||terrain.room(p,p)<0)return false;
         for(var post:posts)if(post.active()&&post.at.distance(p)<RADIUS){
             checks++;return false;
         }
         return true;
     }
     @Override public boolean supportsSegment(Vec2 from,Vec2 to){
-        if(!points.clearSegment(from,to))return false;
+        if(!points.clearSegment(from,to)||terrain.room(from,to)<0)return false;
         for(var post:posts)if(post.active()&&ObstacleMemory.crosses(from,to,post.at,RADIUS)){
             checks++;return false;
         }
@@ -154,7 +156,7 @@ final class RoomMap implements Ground.Navigation {
      * A positive derivative of squared distance at the start ensures
      * strictly increasing clearance along the entire straight segment. */
     private boolean outward(Vec2 from,Vec2 to){
-        if(!points.clearSegment(from,to))return false;
+        if(!points.clearSegment(from,to)||!terrain.outward(from,to))return false;
         double dx=to.x()-from.x(),dz=to.z()-from.z();
         for(var post:posts)if(post.active()){
             Vec2 p=post.at;
@@ -167,7 +169,7 @@ final class RoomMap implements Ground.Navigation {
     }
 
     @Override public Vec2 marginExit(Vec2 from,Predicate<Vec2> reachable){
-        Vec2 sum=new Vec2(0,0);
+        Vec2 sum=terrain.away(from);
         for(var post:posts)if(post.active()&&post.at.distance(from)<RADIUS){
             if(post.at.distance(from)<BODY){exitWaits++;exitTarget=null;return null;}
             sum=sum.plus(from.minus(post.at).unit());
@@ -178,7 +180,7 @@ final class RoomMap implements Ground.Navigation {
             double heading=Math.atan2(sum.x(),sum.z());
             for(int offset:EXIT_DEGREES){
                 Vec2 dir=Vec2.polar(heading+Math.toRadians(offset),1);
-                double length=0;
+                double length=terrain.exitLength(from,dir);
                 for(var post:posts)if(post.active()){
                     double d=post.at.distance(from);
                     if(d>=RADIUS)continue;
@@ -196,6 +198,7 @@ final class RoomMap implements Ground.Navigation {
     }
     @Override public void exitStep(Vec2 position){
         exitSteps++;
+        if(terrain.room(position,position)<0)return;
         for(var post:posts)if(post.active()&&post.at.distance(position)<RADIUS)return;
         exits++;exitTarget=null;
     }
@@ -203,8 +206,8 @@ final class RoomMap implements Ground.Navigation {
         return flank.target(from,owner,reachable);
     }
     @Override public Vec2 interest(Vec2 from,Vec2 previous){
-        Vec2 found=null;
-        double best=2.65;
+        Vec2 found=terrain.interest(from,previous);
+        double best=found==null?2.65:from.distance(found)*.65;
         for(var p:posts)if(p.active()){
             double cost=p.at.distance(from)+(previous!=null&&previous.distance(p.at)<.40?1.2:0);
             if(cost<best){best=cost;found=p.at;}
@@ -213,9 +216,14 @@ final class RoomMap implements Ground.Navigation {
     }
     @Override public double room(Vec2 from,Vec2 to){
         if(to==null)return 0;
-        double gap=points.room(from,to);
+        double gap=Math.min(points.room(from,to),terrain.room(from,to));
         for(var p:posts)if(p.active())
             gap=Math.min(gap,ObstacleMemory.distance(from,to,p.at)-RADIUS);
         return gap;
     }
+    @Override public double familiarity(Vec2 p){return terrain.familiarity(p);}
+    @Override public Refuge refuge(Vec2 from,Predicate<Vec2> reachable){
+        return terrain.refuge(from,p->canOccupy(p)&&supportsSegment(from,p)&&reachable.test(p));
+    }
+    @Override public boolean present(Refuge spot){return canOccupy(spot.at())&&terrain.present(spot);}
 }

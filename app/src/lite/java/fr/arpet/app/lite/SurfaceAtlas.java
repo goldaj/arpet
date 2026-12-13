@@ -1,0 +1,229 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.app.lite.SceneTriangulation.Camera;
+import fr.arpet.app.lite.SceneTriangulation.V;
+import fr.arpet.core.Vec2;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+
+/** A small, volatile cloud anchored in the current Lite frame. No semantics
+ * can create a surface. A cell needs a spatial baseline and repeat evidence.
+ * Navigation uses a compact read-only projection of the cloud. */
+final class SurfaceAtlas {
+    private static final long MS=1_000_000L;
+    static final int CAP=1280;
+    private static final double STEP=.115;
+    record Surfel(V point,int label,int hits,long seen,boolean floor){}
+    record Block(Vec2 at,double width,double bottom,double top,int label,long seen){}
+    record Patch(Vec2 centre,Vec2 axis,double span,double depth,double height,int label,int points,long seen){
+        boolean includes(Vec2 p,double margin){
+            double x=p.x()-centre.x(),z=p.z()-centre.z();
+            return Math.abs(x*axis.x()+z*axis.z())<=span/2-margin
+                &&Math.abs(z*axis.x()-x*axis.z())<=depth/2-margin;
+        }
+    }
+    record Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
+                 int waiting,int retired,int conflicts){
+        static final Model EMPTY=new Model(0,Collections.emptyList(),Collections.emptyList(),
+            Collections.emptyList(),Collections.emptyList(),0,0,0);
+        double support(Vec2 p){
+            double quality=0;
+            for(var f:floor){
+                double d2=sq(f.x()-p.x())+sq(f.z()-p.z());
+                if(d2<.065)quality+=.55*(1-d2/.065);
+                if(quality>=1)return 1;
+            }
+            return quality;
+        }
+        // A visible horizontal slab and clear ground underneath it are
+        // separate observations. Never invite the pet onto a bounding box.
+        boolean shelter(Patch p){
+            if(p.label()!=SceneObjects.TABLE||p.height()<.765||p.height()>1.35
+                    ||p.span()<.57||p.depth()<.46||support(p.centre())<.59)return false;
+            for(var b:blocks)if(b.at().distance(p.centre())<.32+b.width())return false;
+            return true;
+        }
+        private static double sq(double x){return x*x;}
+    }
+    private static final class Cell {
+        V p,view,clearView;
+        long seen,cleared;
+        int hits,label,votes;
+        boolean verified;
+        Cell(V p){this.p=p;}
+        boolean active(){return hits>=2&&verified;}
+        void observe(V point,Camera c,int type,boolean checked){
+            if(seen==c.time())return;
+            double weight=1./Math.min(5,hits+1);
+            p=p.times(1-weight).plus(point.times(weight));
+            if(view==null||view.minus(c.centre()).norm()>=.055){
+                view=c.centre();hits=Math.min(50,hits+1);
+                if(SceneObjects.fixed(type)){
+                    if(label==0||label==type){label=type;votes=Math.min(6,votes+1);}
+                    else if(--votes<=0){label=type;votes=1;}
+                }
+            }
+            verified|=checked;
+            seen=c.time();clearView=null;
+        }
+        int type(){return votes>=2?label:0;}
+        boolean floor(){return Math.abs(p.y())<=.065;}
+    }
+    private final HashMap<Long,Cell> cells=new HashMap<>();
+    private int retired,conflicts;
+    private long time=-1;
+    void clear(){cells.clear();retired=conflicts=0;time=-1;}
+    private static long key(V v){
+        int x=(int)Math.round(v.x()/STEP),y=(int)Math.round(v.y()/.09),z=(int)Math.round(v.z()/STEP);
+        return (long)(x&0xffffff)<<40|(long)(z&0xffffff)<<16|(y&0xffff);
+    }
+
+    Model update(Camera c,DepthSweep.Result stereo,List<SceneTracks.Line> lines){
+        if(time>=0&&(c.time()<=time||c.time()-time>2_000*MS))clear();
+        time=c.time();
+        ArrayList<V> positive=new ArrayList<>();
+        for(var p:stereo.points()){
+            if(p.score()<.81||SceneObjects.moving(p.label())||!p.checked()&&p.score()<.93)continue;
+            observe(p.world(),c,p.label(),p.checked());
+            if(p.checked()&&Math.abs(p.world().y())<=.055)positive.add(p.world());
+        }
+        // Strong line tracks add details on thin uprights and table rims.
+        for(var line:lines){
+            double[] p=line.xyz();
+            if(p==null||p.length!=6||!(line.views()>=4&&line.residualPx()<.85&&line.parallaxDeg()>5.5))continue;
+            V a=new V(p[0],p[1],p[2]),b=new V(p[3],p[4],p[5]);
+            double length=a.minus(b).norm();
+            if(!(length>.10&&length<3.6))continue;
+            int n=(int)Math.ceil(length/.105);
+            for(int i=0;i<=n;i++)observe(a.plus(b.minus(a).times((double)i/n)),c,0,true);
+        }
+        prune(c,positive);
+        ArrayList<Surfel> visible=new ArrayList<>();
+        ArrayList<Vec2> ground=new ArrayList<>();
+        for(var cell:cells.values())if(cell.active()){
+            visible.add(new Surfel(cell.p,cell.type(),cell.hits,cell.seen,cell.floor()));
+            if(cell.floor())ground.add(xz(cell.p));
+        }
+        return new Model(time,Collections.unmodifiableList(visible),Collections.unmodifiableList(ground),
+            obstacles(visible),patches(visible),cells.size()-visible.size(),retired,conflicts);
+    }
+    private static Vec2 xz(V p){return new Vec2(p.x(),p.z());}
+    private void observe(V p,Camera c,int label,boolean checked){
+        if(!(p.y()>=-.075&&p.y()<=2.7&&p.minus(c.centre()).norm()<5.2))return;
+        Cell v=cells.computeIfAbsent(key(p),i->new Cell(p));
+        v.observe(p,c,label,checked);
+    }
+    private void prune(Camera c,ArrayList<V> positive){
+        var it=cells.values().iterator();
+        while(it.hasNext()){
+            var old=it.next();
+            if(time-old.seen>(old.active()?old.type()>0?24_000:14_000:2_100)*MS){
+                it.remove();retired++;continue;
+            }
+            if(old.floor()||old.p.y()>.55||time-old.seen<450*MS||!old.active())continue;
+            // Measured rays to floor beyond an old low obstacle must pass
+            // THROUGH it from two new viewpoints before carving it away.
+            double dh=c.centre().y()-old.p.y();
+            if(dh<.15)continue;
+            double t=dh/c.centre().y();
+            for(var p:positive){
+                double dx=c.centre().x()+(p.x()-c.centre().x())*t-old.p.x();
+                double dz=c.centre().z()+(p.z()-c.centre().z())*t-old.p.z();
+                if(dx*dx+dz*dz>.0064)continue;
+                if(old.clearView==null||time-old.cleared>1300*MS){
+                    old.clearView=c.centre();old.cleared=time;
+                }else if(old.clearView.minus(c.centre()).norm()>.10){
+                    it.remove();conflicts++;
+                }
+                break;
+            }
+        }
+        if(cells.size()>CAP){
+            var sorted=new ArrayList<>(cells.entrySet());
+            sorted.sort(Comparator.comparingLong(e->e.getValue().seen+(e.getValue().active()?3_000*MS:0)));
+            for(int i=0;i<sorted.size()-CAP;i++){cells.remove(sorted.get(i).getKey());retired++;}
+        }
+    }
+
+    private static List<Block> obstacles(List<Surfel> cloud){
+        ArrayList<Block> blocks=new ArrayList<>();
+        for(var a:cloud){
+            V p=a.point;
+            if(a.floor||p.y()<.105||p.y()>.685)continue;
+            int count=0;
+            double lo=p.y(),hi=lo;
+            // Isolated outliers never obstruct navigation.
+            for(var b:cloud){
+                if(b.floor||Math.abs(b.point.y()-p.y())>.29)continue;
+                double x=p.x()-b.point.x(),z=p.z()-b.point.z();
+                if(x*x+z*z>.042)continue;
+                count++;lo=Math.min(lo,b.point.y());hi=Math.max(hi,b.point.y());
+            }
+            if(count<3||hi-lo<.08&&count<4)continue;
+            Vec2 centre=xz(p);
+            boolean nearby=false;
+            for(var b:blocks)if(centre.distance(b.at)<.135){nearby=true;break;}
+            if(!nearby)blocks.add(new Block(centre,.115,lo,hi,a.label,a.seen));
+            if(blocks.size()>=96)break;
+        }
+        return Collections.unmodifiableList(blocks);
+    }
+
+    /** Connected components of near-horizontal points. Select a dominant
+     * height and use a two-dimensional covariance fit, not the camera axes. */
+    private static List<Patch> patches(List<Surfel> cloud){
+        ArrayList<Patch> patches=new ArrayList<>();
+        int n=cloud.size();
+        boolean[] used=new boolean[n];
+        int[] queue=new int[n];
+        for(int i=0;i<n;i++){
+            var seed=cloud.get(i);double y=seed.point.y();
+            if(used[i]||seed.floor||y<.18||y>1.45)continue;
+            queue[0]=i;used[i]=true;
+            int length=1;
+            for(int j=0;j<length;j++){
+                var a=cloud.get(queue[j]);
+                for(int k=0;k<n;k++){
+                    if(used[k])continue;
+                    var b=cloud.get(k);
+                    if(Math.abs(b.point.y()-y)>.045||Math.abs(b.point.y()-a.point.y())>.04)continue;
+                    double dx=a.point.x()-b.point.x(),dz=a.point.z()-b.point.z();
+                    if(dx*dx+dz*dz<.235*.235){queue[length++]=k;used[k]=true;}
+                }
+            }
+            if(length<7)continue;
+            var p=plane(cloud,queue,length);
+            if(p!=null)patches.add(p);
+        }
+        return Collections.unmodifiableList(patches);
+    }
+    private static Patch plane(List<Surfel> cloud,int[] queue,int n){
+        double x=0,z=0,h=0,xx=0,xz=0,zz=0;
+        long last=0;
+        int[] votes=new int[SceneObjects.CLASSES];int type=0;
+        for(int i=0;i<n;i++){
+            var a=cloud.get(queue[i]);var p=a.point;
+            x+=p.x();z+=p.z();h+=p.y();
+            xx+=p.x()*p.x();zz+=p.z()*p.z();xz+=p.x()*p.z();last=Math.max(last,a.seen);
+            if(a.label>0&&++votes[a.label]>votes[type])type=a.label;
+        }
+        x/=n;z/=n;h/=n;
+        double angle=.5*Math.atan2(2*(xz/n-x*z),xx/n-x*x-zz/n+z*z);
+        double ax=Math.cos(angle),az=Math.sin(angle);
+        double l=1e6,r=-1e6,b=1e6,t=-1e6;
+        int zones=0;
+        for(int i=0;i<n;i++){
+            var p=cloud.get(queue[i]).point;
+            double u=(p.x()-x)*ax+(p.z()-z)*az,v=(p.z()-z)*ax-(p.x()-x)*az;
+            l=Math.min(l,u);r=Math.max(r,u);b=Math.min(b,v);t=Math.max(t,v);
+            zones|=1<<((u<0?2:0)+(v<0?1:0));
+        }
+        if(zones!=15||r-l<.31||t-b<.18||n<16*(r-l)*(t-b))return null;
+        if(votes[type]<3||votes[type]<.26*n)type=0;
+        var centre=new Vec2(x+ax*(r+l)*.5-az*(t+b)*.5,z+az*(r+l)*.5+ax*(t+b)*.5);
+        return new Patch(centre,new Vec2(ax,az),r-l+STEP*.5,t-b+STEP*.5,h,type,n,last);
+    }
+}

@@ -1,0 +1,190 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.app.lite.SceneTriangulation.Camera;
+import fr.arpet.app.lite.SceneTriangulation.V;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.List;
+
+/** A low-resolution per-pixel far bound, in the same bottom-up viewport
+ * as the camera. The GPU compares it to each fur, eye and shadow fragment.
+ * The mask is transient. Neither a box nor the room map erases pixels. */
+final class DepthMatte {
+    private static final long MS=1_000_000L;
+    static final double STEP=.025;
+    record Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles){}
+    record Frame(int w,int h,ByteBuffer texture,int pixels,int shifted,int stale,long stamp){}
+    private final int w,h;
+    private final byte[] near;
+    private final ByteBuffer texture;
+    private final int[] sx=new int[25],sy=new int[25];
+    private final boolean[] valid=new boolean[25];
+    private final int[] dx=new int[29],dy=new int[29];
+
+    DepthMatte(int w,int h){
+        this.w=w;this.h=h;
+        near=new byte[w*h];texture=ByteBuffer.allocateDirect(w*h*2);
+    }
+    private static void write(byte[] distances,int at,double bound){
+        int n=(int)Math.ceil(bound/STEP);
+        if(n>0&&n<=255&&(distances[at]==0||(distances[at]&255)>n))distances[at]=(byte)n;
+    }
+    static Layer build(DepthSweep.View view,DepthSweep.Result stereo,List<ObjectRanges.Range> objects){
+        int w=view.image().width(),h=view.image().height();
+        byte[] depth=new byte[w*h],moving=new byte[w*h];
+        SceneObjects.Mask mask=view.mask();
+        var c=view.camera();
+        int mesh=0,mobiles=0;
+        // Only fill contiguous measured quadrilaterals. Never bridge the
+        // depth discontinuity between a table rim and the far wall.
+        if(stereo.points().size()>=4){
+            float[] z=new float[w*h];
+            for(var p:stereo.points())if(p.checked()&&p.world().y()>.095){
+                z[p.y()*w+p.x()]=(float)p.depth();
+            }
+            for(var p:stereo.points()){
+                int i=p.y()*w+p.x();
+                if(p.x()+6>=w||p.y()+6>=h||z[i]==0)continue;
+                double a=z[i],b=z[i+6],d=z[i+6*w],e=z[i+6*w+6];
+                double lo=Math.min(Math.min(a,b),Math.min(d,e)),hi=Math.max(Math.max(a,b),Math.max(d,e));
+                if(lo<=0||hi-lo>Math.min(.205,.09*lo+.035))continue;
+                for(int y=0;y<6;y++)for(int x=0;x<6;x++){
+                    int k=i+y*w+x;
+                    double range=((a*(6-x)+b*x)*(6-y)+(d*(6-x)+e*x)*y)/36;
+                    write(depth,k,range+.05+.028*range);mesh++;
+                }
+            }
+        }
+        if(mask!=null)for(var object:objects){
+            if(!object.usable())continue;
+            var s=object.shape();boolean dynamic=object.mobile();
+            if(dynamic)mobiles++;
+            // A standing person's points are roughly on the vertical plane
+            // through the feet. Camera-space depth varies along that plane.
+            V bottom=c.ray(.5*(s.left()+s.right()),s.bottom());
+            double norm=Math.hypot(bottom.x(),bottom.z());
+            double slopeX=bottom.x()/Math.max(.15,norm),slopeZ=bottom.z()/Math.max(.15,norm);
+            for(int y=s.bottom();y<=s.top();y++)for(int x=s.left();x<=s.right();x++){
+                int k=y*w+x;
+                if(mask.groups()[k]!=s.id()||(mask.weights()[k]&255)<145)continue;
+                double far=object.far();
+                if(dynamic){
+                    double tx=(x-c.cx())/c.fx(),ty=(y-c.cy())/c.fy();
+                    double dot=(c.forward().x()+tx*c.right().x()+ty*c.up().x())*slopeX+
+                        (c.forward().z()+tx*c.right().z()+ty*c.up().z())*slopeZ;
+                    if(dot<.115)continue;
+                    far=object.depth()*(norm/dot)+object.margin();
+                    moving[k]=(byte)s.id();
+                }
+                write(depth,k,far);
+            }
+        }
+        int count=0;
+        for(byte v:depth)if(v!=0)count++;
+        return new Layer(view,depth,moving,count,mesh,mobiles);
+    }
+
+    /** Reproject using the *current* lens, even between segmentation passes.
+     * Moving shapes additionally need matching patches on the current Y plane. */
+    Frame project(Layer layer,Camera target,GroundFlow.Frame recent){
+        if(layer==null||target==null||layer.covered<10||layer.distances.length!=near.length)return null;
+        var source=layer.view.camera();
+        long age=target.time()-source.time();
+        V delta=source.centre().minus(target.centre());
+        if(age<0||age>850*MS||delta.norm()>.48||source.forward().dot(target.forward())<.87)return null;
+        int stale=0,shifted=0;
+        Arrays.fill(near,(byte)0);
+        if(layer.mobiles>0){
+            Arrays.fill(valid,false);Arrays.fill(sx,0);Arrays.fill(sy,0);
+            for(var s:layer.view.mask().objects())if(SceneObjects.moving(s.label())){
+                if(age>510*MS){stale++;continue;}
+                boolean ok=age<=95*MS||recent!=null&&recent.width()==w&&recent.height()==h&&
+                    Math.abs(target.time()-recent.time())<=90*MS&&match(layer,s,target,recent,delta);
+                if(ok){
+                    valid[s.id()]=true;
+                    if(Math.abs(sx[s.id()])+Math.abs(sy[s.id()])>0)shifted++;
+                }else stale++;
+            }
+        }
+        double offX=delta.dot(target.right()),offY=delta.dot(target.up()),offZ=delta.dot(target.forward());
+        double xx=source.right().dot(target.right())/source.fx(),xy=source.up().dot(target.right())/source.fy();
+        double yx=source.right().dot(target.up())/source.fx(),yy=source.up().dot(target.up())/source.fy();
+        double zx=source.right().dot(target.forward())/source.fx(),zy=source.up().dot(target.forward())/source.fy();
+        double x0=source.forward().dot(target.right())-source.cx()*xx-source.cy()*xy;
+        double y0=source.forward().dot(target.up())-source.cx()*yx-source.cy()*yy;
+        double z0=source.forward().dot(target.forward())-source.cx()*zx-source.cy()*zy;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int i=y*w+x,n=layer.distances[i]&255;
+            if(n==0)continue;
+            int id=layer.moving[i]&255;
+            if(id!=0&&!valid[id])continue;
+            double range=STEP*n,z=offZ+range*(z0+zx*x+zy*y);
+            if(z<.13||z>255*STEP)continue;
+            double a=target.cx()+target.fx()*(offX+range*(x0+xx*x+xy*y))/z+sx[id];
+            double b=target.cy()+target.fy()*(offY+range*(y0+yx*x+yy*y))/z+sy[id];
+            if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5))continue;
+            int u=(int)(a+.5),v=(int)(b+.5),p=v*w+u;
+            if(id==0&&age>115*MS&&recent!=null&&recent.width()==w&&recent.height()==h&&
+                    Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48)continue;
+            write(near,p,z-1e-6);
+        }
+        texture.clear();
+        int count=0;
+        for(int i=0;i<near.length;i++){
+            int d=near[i]&255;
+            if(d==0&&i>w&&i<near.length-w-1&&i%w!=0&&i%w!=w-1){
+                int a=near[i-w]&255,b=near[i+w]&255,c=near[i+1]&255,e=near[i-1]&255;
+                if(a>0&&b>0&&c>0&&e>0&&Math.abs(a-b)+Math.abs(c-e)<8)
+                    d=Math.max(Math.max(a,b),Math.max(c,e));
+            }
+            if(d!=0)count++;
+            texture.put((byte)d).put((byte)(d==0?0:255));
+        }
+        texture.flip();
+        return count<10?null:new Frame(w,h,texture,count,shifted,stale,source.time());
+    }
+
+    // Median of locally unique displacement estimates. Never feed object
+    // motion into the camera pose. Bound the search even for a full screen.
+    private boolean match(Layer layer,SceneObjects.Shape shape,Camera to,GroundFlow.Frame recent,V delta){
+        int n=0,tested=0,same=0;
+        var old=layer.view.image();var a=layer.view.camera();
+        int skipX=Math.max(3,shape.width()/6),skipY=Math.max(3,shape.height()/7);
+        for(int y=Math.max(2,shape.bottom()+1);y<=Math.min(h-3,shape.top())&&n<dx.length&&tested<30;y+=skipY)
+            for(int x=Math.max(2,shape.left()+1);x<=Math.min(w-3,shape.right())&&n<dx.length&&tested<30;x+=skipX){
+                int i=y*w+x;
+                if(layer.moving[i]!=shape.id()||layer.distances[i]==0)continue;
+                var dir=delta.plus(a.ray(x,y).times((layer.distances[i]&255)*STEP));
+                double z=dir.dot(to.forward());if(z<.15)continue;
+                int u=(int)Math.round(to.cx()+to.fx()*dir.dot(to.right())/z);
+                int v=(int)Math.round(to.cy()+to.fy()*dir.dot(to.up())/z);
+                if(u<2||v<2||u>=w-2||v>=h-2)continue;
+                tested++;
+                int base=diff(old,recent,x,y,u,v);
+                if(base<72)same++;
+                if(base<32){dx[n]=0;dy[n++]=0;continue;}
+                int best=base,du=0,dv=0,rival=3000;
+                for(int j=-10;j<=10;j+=2)for(int k=-10;k<=10;k+=2){
+                    if(j==0&&k==0||u+k<2||v+j<2||u+k>=w-2||v+j>=h-2)continue;
+                    int cost=diff(old,recent,x,y,u+k,v+j);
+                    if(cost<best){rival=best;best=cost;du=k;dv=j;}
+                    else rival=Math.min(rival,cost);
+                }
+                if(best<108&&best+16<=rival){dx[n]=du;dy[n++]=dv;}
+            }
+        if(tested<4)return false;
+        if(same>=.72*tested)return true;
+        if(n<5||n<.34*tested)return false;
+        int[] xs=Arrays.copyOf(dx,n),ys=Arrays.copyOf(dy,n);
+        Arrays.sort(xs);Arrays.sort(ys);int u=xs[n/2],v=ys[n/2],agree=0;
+        for(int i=0;i<n;i++)if(Math.abs(dx[i]-u)+Math.abs(dy[i]-v)<=3)agree++;
+        if(agree<n*.62)return false;
+        sx[shape.id()]=u;sy[shape.id()]=v;
+        return true;
+    }
+    private static int diff(GroundFlow.Frame f,GroundFlow.Frame g,int x,int y,int u,int v){
+        int cost=0;
+        for(int j=-2;j<=2;j+=2)for(int i=-2;i<=2;i+=2)cost+=Math.abs(f.at(x+i,y+j)-g.at(u+i,v+j));
+        return cost;
+    }
+}

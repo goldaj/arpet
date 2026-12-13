@@ -5,6 +5,10 @@ public interface Ground {
     /** Optional local map. A margin exit certifies the whole outward segment,
      * including other obstacles. Normal occupancy checks remain strict. */
     interface Navigation extends Ground {
+        enum Shelter { UNDER_TABLE, BY_SEAT }
+        record Refuge(Vec2 at, Shelter kind) {}
+        default Refuge refuge(Vec2 from,java.util.function.Predicate<Vec2> reachable){return null;}
+        default boolean present(Refuge spot){return false;}
         Vec2 marginExit(Vec2 from, java.util.function.Predicate<Vec2> reachable);
         void exitStep(Vec2 position);
         Vec2 followTarget(Vec2 from, Vec2 owner, java.util.function.Predicate<Vec2> reachable);

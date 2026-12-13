@@ -32,6 +32,9 @@ public final class PetController {
     private Vec2 discovery, lastDiscovery, previousStop;
     private double nextLook, lastSpeed, lastWalk;
     private int discoveries, diversions;
+    private Ground.Navigation.Refuge refuge;
+    private double nextRefuge;
+    private int visits;
     private Vec2 position, destination, previousOwner, detour;
     private Vec2 ownerVelocity = ZERO, retreatDirection = new Vec2(0, 1);
     private double blockedRetry, motionMemory, travelTime;
@@ -48,6 +51,8 @@ public final class PetController {
     public Attention attention() { return attention; }
     public int discoveries() { return discoveries; }
     public int diversions() { return diversions; }
+    public Ground.Navigation.Refuge refuge() { return refuge; }
+    public int visits() { return visits; }
     public double speed() { return moving ? lastSpeed : 0; }
     public void range(RoamRange value) {
         if (range.equals(value)) return;
@@ -72,6 +77,7 @@ public final class PetController {
         previousStop=lastDiscovery=discovery=null;
         lastWalk=nextLook=lastSpeed=0;
         discoveries=diversions=0;
+        visits=0;refuge=null;nextRefuge=0;
         attention.reset(0);
         motion.reset();
     }
@@ -171,6 +177,7 @@ public final class PetController {
     /** Re-express state in a new anchor coordinate frame, without changing its world position. */
     public void rebase(UnaryOperator<Vec2> transform) {
         if (position == null) return;
+        if(refuge!=null)refuge=new Ground.Navigation.Refuge(transform.apply(refuge.at()),refuge.kind());
         Vec2 forward = transform.apply(position.plus(Vec2.polar(heading, 1)));
         Vec2 retreat = transform.apply(position.plus(retreatDirection));
         Vec2 velocity = transform.apply(position.plus(ownerVelocity));
@@ -259,6 +266,12 @@ public final class PetController {
 
     private void navigate(double dt, Vec2 owner, Ground ground) {
         blockedRetry = Math.max(0, blockedRetry - dt);
+        if(refuge!=null&&(!(ground instanceof Ground.Navigation navigation)||!navigation.present(refuge))){
+            // Withdraw an invitation on loss of evidence. A resting companion
+            // is already on the ground, so no change of position is needed.
+            if(state==State.WANDER)idle();
+            refuge=null;
+        }
         if (!ground.canOccupy(position)) {
             blocked = true;
             detour = null;
@@ -281,6 +294,7 @@ public final class PetController {
         if (distance >= range.follow() || (ownerLeaving && distance >= range.anticipate()) || retreating) {
             if (state != State.CATCH_UP) {
                 called = false;
+                refuge = null;
                 state = State.CATCH_UP;
                 destination = detour = null;
                 blockedRetry = 0;
@@ -322,6 +336,10 @@ public final class PetController {
                 blocked = obstruction;
             }
             else if (position.distance(destination) < .035) {
+                if(refuge!=null&&refuge.at().distance(position)<.055){
+                    settleInShelter();
+                    return;
+                }
                 if (discovery!=null && position.distance(discovery)<.88) {
                     lastDiscovery=discovery;discoveries++;attention.interrupt();
                 }
@@ -376,6 +394,7 @@ public final class PetController {
 
     private void idle() {
         called = false;
+        refuge = null;
         state = State.IDLE;
         destination = detour = null;
         deepRest = retreating = blocked = waitingOnMap = false;
@@ -393,8 +412,32 @@ public final class PetController {
         return null;
     }
 
+    private void settleInShelter(){
+        visits++;
+        state=State.REST;
+        destination=detour=null;
+        deepRest=refuge.kind()==Ground.Navigation.Shelter.UNDER_TABLE||random.nextBoolean();
+        remaining=4.5+random.nextDouble()*4;
+        nextRefuge=age+21+random.nextDouble()*17;
+        lastWalk=age;
+        attention.interrupt();
+    }
+
     private Vec2 chooseNearby(Vec2 owner, Ground ground) {
         Ground.Navigation map=ground instanceof Ground.Navigation m?m:null;
+        if(map!=null&&age>=nextRefuge){
+            var spot=map.refuge(position,p->{
+                double d=p.distance(owner),length=p.distance(position);
+                return d>=PetTuning.PREFERRED_MIN&&d<=range.preferred()&&length>=.08
+                    &&length<=Math.min(1.3,1.52*range.stride())&&validRoute(p,owner,ground);
+            });
+            if(spot!=null){
+                previousStop=position;
+                refuge=spot;
+                nextRefuge=age+6;
+                return spot.at();
+            }
+        }
         Vec2 pick=null;double best=Double.NEGATIVE_INFINITY;
         for (int i = 0; i < 36; i++) {
             Vec2 candidate = position.plus(Vec2.polar(random.nextDouble() * Math.PI * 2,

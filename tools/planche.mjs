@@ -172,6 +172,10 @@ function draw({ parts, meshes }) {
   surface.width = 820;
   surface.height = 654;
   const gl = surface.getContext("webgl", { preserveDrawingBuffer: true, antialias: true });
+  const scene = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, scene);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   function program(v, f) {
     let p = gl.createProgram();
     for (const [type, src] of [

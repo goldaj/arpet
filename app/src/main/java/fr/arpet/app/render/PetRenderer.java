@@ -9,6 +9,7 @@ import fr.arpet.core.PetPose;
 import fr.arpet.core.PetTuning;
 import fr.arpet.core.Vec2;
 import java.nio.FloatBuffer;
+import java.nio.ByteBuffer;
 import java.util.EnumMap;
 
 /** Procedural companion shared by Lite, ARCore and simulation. GL-thread only. */
@@ -54,6 +55,10 @@ public final class PetRenderer {
     private final float[] vp=new float[16], base=new float[16], model=new float[16], mvp=new float[16], scratch=new float[16];
     private final int program, position, normal, shade, matrix, normalMatrix, modelMatrix, light, side, open, gaze, camera, sole;
     private final int shadowProgram, shadowPosition, shadowMatrix, shadowHeight,shadowDirection,shadowContact;
+    private final int scene,scenePixel,shadowScene,shadowPixel;
+    private final int[] depthTexture=new int[1];
+    private int mapW,mapH;
+    private float pixelX,pixelY;
     private float ambient=.56f,contrast=.4f;
     public void contactLight(float brightness,float spread){
         ambient=brightness;contrast=spread;
@@ -93,6 +98,37 @@ public final class PetRenderer {
         shadowHeight = GLES20.glGetUniformLocation(shadowProgram,"uHeight");
         shadowDirection= GLES20.glGetUniformLocation(shadowProgram,"uDirection");
         shadowContact=GLES20.glGetUniformLocation(shadowProgram,"uContact");
+        scene=uniform("uScene");scenePixel=uniform("uPixel");
+        shadowScene=GLES20.glGetUniformLocation(shadowProgram,"uScene");
+        shadowPixel=GLES20.glGetUniformLocation(shadowProgram,"uPixel");
+        GLES20.glGenTextures(1,depthTexture,0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,depthTexture[0]);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_LUMINANCE_ALPHA,1,1,0,
+            GLES20.GL_LUMINANCE_ALPHA,GLES20.GL_UNSIGNED_BYTE,ByteBuffer.allocateDirect(4));
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+    }
+
+    public void clearDepth(){pixelX=pixelY=0;}
+    public void depth(ByteBuffer data,int w,int h,int width,int height){
+        if(data==null||width<1||height<1||w<2||h<2||data.remaining()!=w*h*2){clearDepth();return;}
+        pixelX=1f/width;pixelY=1f/height;
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,depthTexture[0]);
+        if(mapW!=w||mapH!=h){
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_LUMINANCE_ALPHA,w,h,0,
+                GLES20.GL_LUMINANCE_ALPHA,GLES20.GL_UNSIGNED_BYTE,data);
+            mapW=w;mapH=h;
+        }else GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D,0,0,0,w,h,
+                GLES20.GL_LUMINANCE_ALPHA,GLES20.GL_UNSIGNED_BYTE,data);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+    }
+    private void depthUniforms(int source,int pixel){
+        GLES20.glUniform1i(source,1);GLES20.glUniform2f(pixel,pixelX,pixelY);
     }
 
     private int uniform(String name) { return GLES20.glGetUniformLocation(program, name); }
@@ -132,6 +168,7 @@ public final class PetRenderer {
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_CULL_FACE);
         GLES20.glUseProgram(program);
+        depthUniforms(scene,scenePixel);
         // A preview can loop or change pose without changing the illumination.
         // Keep the filtered value across a clock reset, including the blink preview.
         double dt = Math.min(.10, Math.max(0, s.age() - lastAge));
@@ -239,6 +276,10 @@ public final class PetRenderer {
         Matrix.scaleM(model,0,radius*1.6f,1,radius*1.6f);
         Matrix.multiplyMM(mvp,0,vp,0,model,0);
         GLES20.glUseProgram(shadowProgram);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,depthTexture[0]);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        depthUniforms(shadowScene,shadowPixel);
         // The only preceding layer is the background or simulation floor.
         // Avoid competing with the floor's depth at long viewing distances.
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);

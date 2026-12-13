@@ -92,8 +92,19 @@ final class PetArt {
         }
         """;
 
-    static final String FRAGMENT = """
+    // Both geometry and contact shadows use the *linear optical* depth of
+    // each fragment. Invalid samples contribute zero to both channels.
+    private static final String OCCLUSION = """
         precision mediump float;
+        uniform sampler2D uScene;
+        uniform vec2 uPixel;
+        bool behindScene(){
+            if(uPixel.x==0.)return false;
+            vec4 mask=texture2D(uScene,gl_FragCoord.xy*uPixel);
+            return mask.a>.53 && (mask.r*6.375)*gl_FragCoord.w<.995*mask.a;
+        }
+        """;
+    static final String FRAGMENT = OCCLUSION + """
         varying vec3 vNormal, vLocal, vView;
         varying float vShade;
         uniform float uLight, uSide, uOpen;
@@ -159,6 +170,7 @@ final class PetArt {
             return mix(lid,globe*(.69+.31*smoothstep(0.,.17,edge)),mask);
         }
         void main(){
+            if(behindScene())discard;
             vec3 n=normalize(vNormal);
             vec3 v=normalize(vView);
             vec3 key=normalize(uKey);
@@ -177,12 +189,12 @@ final class PetArt {
         }
         """;
 
-    static final String SHADOW_FRAGMENT = """
-        precision mediump float;
+    static final String SHADOW_FRAGMENT = OCCLUSION + """
         varying vec2 v;
         uniform float uHeight;
         uniform vec2 uDirection,uContact;
         void main(){
+            if(behindScene())discard;
             float d=length(v);
             float air=smoothstep(0.,.16,uHeight);
             // Tight contact releases quickly. The larger cast shadow stays

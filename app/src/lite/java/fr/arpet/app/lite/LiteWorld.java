@@ -34,6 +34,8 @@ final class LiteWorld {
     double speed(){return pet.speed();}
     int discoveries(){return pet.discoveries();}
     int diversions(){return pet.diversions();}
+    Ground.Navigation.Refuge refuge(){return pet.refuge();}
+    int visits(){return pet.visits();}
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready){return step(dt,owner,centreHit,ready,FLAT);}
     PetController.Snapshot step(double dt,Vec2 owner,Vec2 centreHit,boolean ready,Ground ground){
         if(!ready||owner==null||ground==null){pet.suspend();return pet.snapshot();}
