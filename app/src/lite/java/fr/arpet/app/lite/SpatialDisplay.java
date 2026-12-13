@@ -48,7 +48,9 @@ final class SpatialDisplay {
     }
     void fallback(GroundFlow.Frame f,LivePoseFusion.Pose p){
         recent=f;
-        perception.offer(f,new AnchoredPose.Pose(p.horizontal(),p.height()),Collections.emptyList(),false,strained());
+        var pose=new AnchoredPose.Pose(p.horizontal(),p.height());
+        boolean held=tracking.room.supported(f,pose,tracking.rest.resting());
+        perception.offer(f,pose,Collections.emptyList(),false,strained(),held);
     }
     // At risk of losing a visual update, give priority to tracking for the
     // next interval. A supported camera may still segment moving people.

@@ -81,6 +81,11 @@ final class SurfaceAtlas {
         return (long)(x&0xffffff)<<40|(long)(z&0xffffff)<<16|(y&0xffff);
     }
 
+    /** A supported view can only age the existing evidence. Preserve the
+     * last actual observation time even while the pose solver is at rest. */
+    Model hold(Camera c){
+        return update(c,new DepthSweep.Result(Collections.emptyList(),0,0,0,-1),Collections.emptyList());
+    }
     Model update(Camera c,DepthSweep.Result stereo,List<SceneTracks.Line> lines){
         if(time>=0&&(c.time()<=time||c.time()-time>2_000*MS))clear();
         time=c.time();

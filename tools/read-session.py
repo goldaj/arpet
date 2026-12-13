@@ -339,6 +339,8 @@ class Mode:
             if finite(d.get("headingDeltaRad")):
                 self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
         elif name == "lite.spatial":
+            if d.get("supportedView"):
+                self.states["vues fixes confirmées"] += 1
             self.add("Perception, durée (ms)", d.get("elapsedNs"), 1e-6)
             self.add("Perception, temps CPU (ms)", d.get("cpuNs"), 1e-6)
             self.add("Perception, âge à la fin (ms)", d.get("latencyNs"), 1e-6)

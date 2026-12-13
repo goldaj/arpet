@@ -146,7 +146,7 @@ final class TrackingLoop {
             // change of world or a lasting outage invalidates retained posts.
             if(result.reset()&&result.measured())room.clear();
             else if(result.measured()&&now>=result.frame().time()&&now-result.frame().time()<=450_000_000L)
-                room.observe(result.frame().time(),result.pose(),result.lines());
+                room.measured(result.frame(),result.pose(),result.lines());
         }
         room.expire(now);
         return result;

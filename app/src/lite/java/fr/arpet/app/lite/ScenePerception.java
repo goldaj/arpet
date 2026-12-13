@@ -39,7 +39,7 @@ final class ScenePerception {
     private boolean busy,foreground,destroyed,enabled=true;
     private long next,lastMeasured,lastPreview;
     private record Request(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,
-                           boolean strained,long token){}
+                           boolean strained,boolean held,long token){}
     private Request pending;
     private int dropped,failed;
     private Semantic semantic;
@@ -108,8 +108,12 @@ final class ScenePerception {
     /** A preview starts inference on a held phone. The solver can later
      * supply a reliable pose for the very same exposure. Keep just the most
      * recent measured request while busy, never a queue of previews. */
+    void offer(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines,
+               boolean measured,boolean strained){
+        offer(frame,pose,lines,measured,strained,false);
+    }
     synchronized void offer(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines,
-                            boolean measured,boolean strained){
+                            boolean measured,boolean strained,boolean held){
         if(!foreground||!enabled||destroyed||frame==null||pose==null)return;
         long time=frame.time(),now=SystemClock.elapsedRealtimeNanos();
         if(now-time>370*MS||frame.blurred()){dropped++;return;}
@@ -118,13 +122,14 @@ final class ScenePerception {
             lastMeasured=time;
             if(now<next){dropped++;return;}
         }else{
-            if(time<=lastPreview||disabled||now<nextInfer||lastMeasured>0&&time-lastMeasured<260*MS)return;
+            boolean maintain=held&&ready!=null&&!ready.model.cloud().isEmpty()&&time-ready.model.time()>675*MS;
+            if(time<=lastPreview||!maintain&&(disabled||now<nextInfer)||lastMeasured>0&&time-lastMeasured<260*MS)return;
             if(busy){dropped++;return;}
             lastPreview=time;
         }
         var camera=SceneTriangulation.Camera.from(frame,pose);
         if(camera==null)return;
-        var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,generation);
+        var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,held,generation);
         if(busy){
             if(pending!=null)dropped++;
             pending=q;return;
@@ -139,7 +144,7 @@ final class ScenePerception {
             try{
                 if(generation!=token)return;
                 if(epoch!=token){resetWorker();epoch=token;}
-                run(q.raw,q.lines,q.measured,token,lost,q.strained);
+                run(q.raw,q.lines,q.measured,token,lost,q.strained,q.held);
             }catch(RuntimeException failure){
                 if(failed++<3)SessionLog.event("lite.spatialError","error",failure.getClass().getSimpleName());
                 synchronized(this){if(token==generation)next=nextInfer=SystemClock.elapsedRealtimeNanos()+1_500*MS;}
@@ -157,7 +162,8 @@ final class ScenePerception {
         });
     }
     Result current(){return ready;}
-    private void run(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,long token,int lost,boolean strained){
+    private void run(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,long token,int lost,
+                     boolean strained,boolean held){
         long start=SystemClock.elapsedRealtimeNanos(),t=raw.camera().time();
         long cpu=android.os.Debug.threadCpuTimeNanos();
         boolean reuse=measured&&semantic!=null&&semantic.view.camera().time()==t;
@@ -188,6 +194,8 @@ final class ScenePerception {
         var view=new DepthSweep.View(raw.image(),raw.camera(),mask);
         var stereo=measured?sweep.measure(view):new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         if(measured)model=atlas.update(raw.camera(),stereo,lines);
+        else if(held&&!model.cloud().isEmpty()&&t-model.time()>675*MS)
+            model=atlas.hold(raw.camera());
         else if(t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}
         if(generation!=token)return;
         DepthMatte.Layer mesh=null;
@@ -210,7 +218,8 @@ final class ScenePerception {
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,detector!=null);
         }
         if(SessionLog.enabled()){
-            SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"skipped",lost,"elapsedNs",finish-start,
+            SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"supportedView",held,
+                "skipped",lost,"elapsedNs",finish-start,
                 "latencyNs",finish-t,"stereoNs",cost,"inferenceNs",inference,"cpuNs",cpu,"maskReused",reuse,
                 "intervalNs",delay,"nextInferenceNs",nextInfer,"slow",strained,
                 "baselineM",stereo.baseline(),"tested",stereo.tested(),"keyNs",stereo.keyTime(),

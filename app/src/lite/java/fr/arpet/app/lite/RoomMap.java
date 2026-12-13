@@ -18,6 +18,7 @@ final class RoomMap implements Ground.Navigation {
     private final ObstacleMemory points;
     final WalkingFlank flank=new WalkingFlank();
     final RoomTerrain terrain=new RoomTerrain();
+    private final SupportedView stand=new SupportedView();
     int epoch;
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
@@ -47,7 +48,7 @@ final class RoomMap implements Ground.Navigation {
     void clear(){
         epoch++;
         posts.clear();last=seen=-1;
-        flank.clear();terrain.clear();
+        flank.clear();terrain.clear();stand.clear();
         added=contradicted=expired=checks=0;
         exits=exitSteps=exitWaits=0;exitTarget=null;
     }
@@ -95,6 +96,18 @@ final class RoomMap implements Ground.Navigation {
                 break;
             }
         }
+    }
+    void measured(GroundFlow.Frame frame,AnchoredPose.Pose pose,List<SceneTracks.Line> lines){
+        if(frame.time()<=last||pose==null)return;
+        observe(frame.time(),pose,lines);
+        stand.remember(frame,pose);
+    }
+    boolean supported(GroundFlow.Frame frame,AnchoredPose.Pose pose,boolean resting){
+        if(!resting||!stand.supports(frame,pose))return false;
+        // Keep the frame of reference alive. Individual obstacles retain
+        // their original last-seen time and expire even on a static stand.
+        seen=frame.time();
+        return true;
     }
     private static boolean crossesFloor(SceneTracks.Line line,Vec2 p){
         double[] a=line.xyz();
