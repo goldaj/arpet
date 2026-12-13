@@ -34,6 +34,17 @@ public final class VisualFrameReader {
         GLES20.glDeleteFramebuffers(1,new int[]{framebuffer},0);
         GLES20.glDeleteTextures(1,new int[]{texture},0);
     }
+    /** Decimated, interleaved CbCr of the very last readback for LiteRT. */
+    public byte[] chroma(){
+        byte[] out=new byte[WIDTH*HEIGHT/8];int i=0;
+        for(int y=2;y<HEIGHT;y+=4)for(int x=2;x<WIDTH;x+=4){
+            int rgba=pixels.getInt(4*(y*WIDTH+x));
+            int r=rgba&255,g=(rgba>>>8)&255,b=(rgba>>>16)&255;
+            out[i++]=(byte)(128+((-43*r-85*g+128*b)>>8));
+            out[i++]=(byte)(128+((128*r-107*g-21*b)>>8));
+        }
+        return out;
+    }
     public byte[] capture(LiteCameraTexture camera,LiteGeometry.Crop crop){
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,oldFramebuffer,0);
         GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,oldViewport,0);

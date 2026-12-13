@@ -14,7 +14,7 @@ import java.util.ArrayDeque;
 /** Separate latest-image path. No YUV callback or CPU copy on GL or UI.
  * Buffer lookup always matches the camera timestamp. GLES is a fallback. */
 final class CameraLuma {
-    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination){}
+    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination,byte[] chroma){}
     private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream,
                         ExposureHistory history,LitePoseSource sensors,int display){}
     private record Prepared(View layout,EarlyFrame early){}
@@ -103,8 +103,10 @@ final class CameraLuma {
                     var colour=SceneLighting.sample(grey,VisualFrameReader.WIDTH,
                         u.getBuffer(),u.getRowStride(),u.getPixelStride(),
                         v.getBuffer(),v.getRowStride(),v.getPixelStride(),w,h);
+                    byte[] chroma=sampler.chroma(u.getBuffer(),u.getRowStride(),u.getPixelStride(),
+                        v.getBuffer(),v.getRowStride(),v.getPixelStride(),warp);
                     long done=SystemClock.elapsedRealtimeNanos();
-                    var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length,colour);
+                    var s=new Sample(image.getTimestamp(),grey,done-start,done,light*8./grey.length,colour,chroma);
                     Sample previous;
                     synchronized(recent){
                         if(source!=reader||view!=current)return;

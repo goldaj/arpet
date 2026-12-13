@@ -71,6 +71,29 @@ final class PlaneSampler {
         }
     }
     byte[] read(ByteBuffer input){return read(input,null);}
+    // Chroma only for semantic inference. Decimated 4:1 in both axes.
+    // Use the very same crop and bottom-up orientation as the Y plane.
+    byte[] chroma(ByteBuffer u,int ur,int up,ByteBuffer v,int vr,int vp,ScanWarp warp){
+        if(outputWidth%4!=0||outputHeight%4!=0||ur<1||vr<1||up<1||vp<1)return null;
+        int u0=u.position(),v0=v.position();
+        byte[] out=new byte[outputWidth*outputHeight/8];
+        int n=0;
+        for(int j=2;j<outputHeight;j+=4)for(int i=2;i<outputWidth;i+=4){
+            int x,y;
+            if(warp==null){
+                int p=offsets[j*outputWidth+i];
+                x=(p%stride/pixel)>>1;y=(p/stride)>>1;
+            }else{
+                warp.map(2.*(i+.5)/outputWidth-1,2.*(j+.5)/outputHeight-1,edge,0);
+                x=Math.max(0,Math.min(width/2-1,(int)((width*.5+xx*edge[0]+xy*edge[1])*.5)));
+                y=Math.max(0,Math.min(height/2-1,(int)((height*.5+yx*edge[0]+yy*edge[1])*.5)));
+            }
+            int a=u0+y*ur+x*up,b=v0+y*vr+x*vp;
+            if(a>=u.limit()||b>=v.limit())return null;
+            out[n++]=u.get(a);out[n++]=v.get(b);
+        }
+        return out;
+    }
     byte[] read(ByteBuffer input,ScanWarp warp){
         if(input.remaining()<scratch.length)throw new IllegalArgumentException("Short plane");
         input.get(scratch);

@@ -429,7 +429,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             lighting.observe(capture,cpu.mean(),cpu.illumination(),groundView);
             snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
-                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear);
+                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,cpu.chroma());
             tracking.direct.offer(snap,stamp);
         }
         if(!tracking.worker.canCapture()||stamp<=lastCameraTimestamp||
@@ -463,7 +463,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
             readFailures=0;
             if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
-                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear);
+                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,reader.chroma());
             if(cpu==null)tracking.direct.offer(snap,stamp);
             tracking.offer(snap,camera);
         }catch(RuntimeException e){

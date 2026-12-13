@@ -60,6 +60,14 @@ def check(args):
     with zipfile.ZipFile(args.apk) as archive:
         verify(archive.testzip() is None, "Archive endommagée")
         verify(any("arcore_sdk" in p for p in archive.namelist()), "Bibliothèque ARCore absente")
+        verify("assets/scene.tflite" in archive.namelist() and
+               hashlib.sha256(archive.read("assets/scene.tflite")).hexdigest() ==
+               "ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3",
+               "Modèle de segmentation absent ou modifié")
+        verify({"assets/Apache-2.0.txt", "assets/NOTICE.txt"}.issubset(archive.namelist()),
+               "Licences du modèle absentes")
+        for arch in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+            verify(f"lib/{arch}/libtensorflowlite_jni.so" in archive.namelist(), "LiteRT absent pour " + arch)
         if args.previous:
             old_signer, old_code, _, _ = metadata(args.tools, args.previous)
             verify(signed == old_signer and old_code < code, "Signataire modifié ou code non incrémenté")

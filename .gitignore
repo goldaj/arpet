@@ -9,6 +9,7 @@ local.properties
 *.keystore
 *.apk
 *.aab
+*.tflite
 .env
 .env.*
 .DS_Store

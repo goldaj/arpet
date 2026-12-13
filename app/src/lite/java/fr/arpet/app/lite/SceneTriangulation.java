@@ -5,7 +5,7 @@ package fr.arpet.app.lite;
 final class SceneTriangulation {
     private SceneTriangulation() {}
 
-    private record V(double x, double y, double z) {
+    record V(double x, double y, double z) {
         V plus(V v) { return new V(x + v.x, y + v.y, z + v.z); }
         V minus(V v) { return new V(x - v.x, y - v.y, z - v.z); }
         V times(double a) { return new V(a*x, a*y, a*z); }

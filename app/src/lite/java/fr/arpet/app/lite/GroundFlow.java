@@ -17,7 +17,10 @@ final class GroundFlow {
     private static final Vec2 ZERO=new Vec2(0,0);
     record Pixel(double x,double y){}
     record Frame(int width,int height,byte[] grey,float[] view,LiteGeometry.Crop crop,
-                 double heightMetres,long time,Vec2 steps,double smear){
+                 double heightMetres,long time,Vec2 steps,double smear,byte[] chroma){
+        Frame(int w,int h,byte[] grey,float[] view,LiteGeometry.Crop crop,double height,long t,Vec2 steps,double smear){
+            this(w,h,grey,view,crop,height,t,steps,smear,null);
+        }
         Frame(int w,int h,byte[] grey,float[] view,LiteGeometry.Crop crop,double height,long t,Vec2 steps){
             this(w,h,grey,view,crop,height,t,steps,Double.NaN);
         }

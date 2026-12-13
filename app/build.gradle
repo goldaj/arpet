@@ -1,5 +1,49 @@
 plugins { id 'com.android.application' }
 
+// Exact input shared by CI and the private APK. No model or runtime download
+// on the phone. Cache outside the checkout also survives "clean --offline".
+def sceneAssets = layout.buildDirectory.dir('generated/sceneAssets')
+def sceneHash = 'ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3'
+def sceneUrls = [
+    'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite',
+    'https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3/resolve/main/deeplab_v3.tflite'
+]
+def modelCache = new File(gradle.gradleUserHomeDir, "caches/arpet/${sceneHash}.tflite")
+def offline = gradle.startParameter.offline
+def prepareScene = tasks.register('prepareScene') {
+    outputs.file(sceneAssets.map { it.file('scene.tflite') })
+    outputs.upToDateWhen { false }
+    doLast {
+        def good = { File f -> f.isFile() && f.length() == 2780176 &&
+            java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() == sceneHash }
+        def target = sceneAssets.get().file('scene.tflite').asFile
+        if (good(target)) return
+        if (!good(modelCache) && !offline) {
+            modelCache.parentFile.mkdirs()
+            for (def source : sceneUrls) {
+                def tmp = File.createTempFile('deeplab', '.part', modelCache.parentFile)
+                try {
+                    def connection = new URI(source).toURL().openConnection()
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 30000
+                    connection.inputStream.withCloseable { input -> tmp.bytes = input.readNBytes(2780177) }
+                    if (good(tmp)) {
+                        java.nio.file.Files.move(tmp.toPath(), modelCache.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        break
+                    }
+                } catch (IOException e) {
+                    logger.warn("Modèle de scène indisponible sur ${new URI(source).host}")
+                } finally { tmp.delete() }
+            }
+        }
+        if (!good(modelCache)) throw new GradleException('Modèle de scène absent ou empreinte incorrecte')
+        target.parentFile.mkdirs()
+        target.bytes = modelCache.bytes
+        if (!good(target)) throw new GradleException('Copie du modèle de scène incorrecte')
+    }
+}
+
 // Private builds carry only the VPN address and the public TLS certificate.
 // No machine paths or credentials in the repository or a generic CI build.
 def remote = new Properties()
@@ -21,13 +65,20 @@ android {
         targetSdk 35
         versionCode 24
         versionName '1.0.0-rc.6'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'POSE_ADDRESS', '"' + remote.getProperty('address', '') + '"'
         buildConfigField 'String', 'POSE_CERTIFICATE', '"' + remote.getProperty('certificate', '') + '"'
     }
     // One APK, separate logical mode packages; only main manifest/resources.
     sourceSets {
+        androidTest {
+            if (providers.gradleProperty('sceneFixtures').isPresent()) {
+                assets.srcDir providers.gradleProperty('sceneFixtures').get()
+            }
+        }
         main {
             java.srcDirs += ['src/ar/java', 'src/simulation/java', 'src/lite/java']
+            assets.srcDir sceneAssets
         }
     }
     compileOptions {
@@ -47,7 +98,11 @@ android {
         }
     }
 }
+tasks.named('preBuild').configure { dependsOn prepareScene }
 dependencies {
     implementation project(':core')
     implementation 'com.google.ar:core:1.48.0'
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
