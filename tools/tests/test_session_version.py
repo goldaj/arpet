@@ -24,6 +24,21 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_floor_band_reports_search_solution_and_revisit_separately(self):
+        mode = reader["Mode"]("lite")
+        for i, data in enumerate(({}, {"bandCoarse": -1, "bandSelected": -1},
+                {"bandCoarse": 5, "bandSelected": 9}, {"bandCoarse": 6, "bandSelected": 28, "bandFit": True},
+                {"bandFit": True, "accepted": True, "bandReturn": True},
+                {"accepted": True, "bandReturn": True, "revisited": True})):
+            mode.observe(event(i, "lite.analysis", data), i, None)
+        self.assertEqual(list(mode.metrics["Coins de la grille initiale"]), [5, 6])
+        self.assertEqual(list(mode.metrics["Coins dans la bande de sol"]), [9, 28])
+        self.assertEqual(mode.states["recherches dans la bande de sol"], 2)
+        self.assertEqual(mode.states["solutions de la bande de sol"], 2)
+        self.assertEqual(mode.states["poses acceptées de la bande de sol"], 1)
+        self.assertEqual(mode.states["vérifications de retour sur une bande de sol"], 2)
+        self.assertEqual(mode.states["retours confirmés sur une bande de sol"], 1)
+
     def test_only_anchored_camera_and_in_frame_projections_are_counted(self):
         mode = reader["Mode"]("lite")
         for i, delta in enumerate((None, 0, None)):

@@ -644,6 +644,18 @@ class Mode:
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
         elif name == "lite.analysis":
+            if finite(d.get("bandCoarse")) and d["bandCoarse"] >= 0:
+                self.states["recherches dans la bande de sol"] += 1
+                self.add("Coins de la grille initiale", d["bandCoarse"])
+                self.add("Coins dans la bande de sol", d.get("bandSelected"))
+            if d.get("bandFit") is True:
+                self.states["solutions de la bande de sol"] += 1
+                if d.get("accepted") is True:
+                    self.states["poses acceptées de la bande de sol"] += 1
+            if d.get("bandReturn") is True:
+                self.states["vérifications de retour sur une bande de sol"] += 1
+                if d.get("revisited") is True:
+                    self.states["retours confirmés sur une bande de sol"] += 1
             self.add("Risque du prochain rejet (%)", d.get("riskNext"), 100)
             self.add("Prédicteur brut (%)", d.get("riskModel"), 100)
             if d.get("raisedRejected"):

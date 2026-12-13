@@ -13,7 +13,11 @@ final class LocalGroundAnchor {
     private static final int GRID_X=5,GRID_Y=7,SEARCH=8;
     static final int GRID_SIZE=GRID_X*GRID_Y;
     record Feature(int x,int y,Vec2 ground){}
-    record Reference(GroundFlow.Frame frame,List<Feature> features,boolean enhanced){}
+    record Reference(GroundFlow.Frame frame,List<Feature> features,boolean enhanced,boolean band){
+        Reference(GroundFlow.Frame frame,List<Feature> features,boolean enhanced){
+            this(frame,features,enhanced,false);
+        }
+    }
     record Pair(Vec2 oldPoint,Vec2 newPoint,double cost,int oldX,int oldY){
         Pair(Vec2 oldPoint,Vec2 newPoint){this(oldPoint,newPoint,0,-1,-1);}
     }
@@ -67,7 +71,12 @@ final class LocalGroundAnchor {
 
     /** A direct solve only supplies a centre. Retain all the reverse checks. */
     static Fit near(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scale){
+        if(reference.band()&&(frame.blurred()||FloorContrast.periodic(frame)))return null;
         return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,prior,scale,3);
+    }
+    static Fit bandPair(Reference reference,GroundFlow.Frame frame,Fit original){
+        if(!reference.band())throw new IllegalArgumentException("Expected a floor band");
+        return search(reference,reference.enhanced()?FloorContrast.enhance(frame):frame,ZERO,1,3,original);
     }
     static Fit estimate(Reference reference,GroundFlow.Frame frame,Vec2 prior,double scalePrior){
         if(reference==null||frame==null)return null;
@@ -77,6 +86,7 @@ final class LocalGroundAnchor {
             if(trace!=null)trace.unavailable(reference,frame);
             return null;
         }
+        if(reference.band())return near(reference,frame,prior,scalePrior);
         if(reference.enhanced())frame=FloorContrast.enhance(frame);
         // Aiming at the same floor point during an orbit is a useful proposal.
         // It cannot authorize a pose by itself. Independent textured patches must agree.
@@ -110,7 +120,7 @@ final class LocalGroundAnchor {
      * Additional samples away from the fitted corners must also agree. */
     static Fit revisit(Reference reference,GroundFlow.Frame frame){
         GroundFlow.Frame old=reference.frame();
-        if(!GroundFlow.compatible(old,frame)||FloorContrast.periodic(frame))return null;
+        if(!GroundFlow.compatible(old,frame)||(reference.band()&&frame.blurred())||FloorContrast.periodic(frame))return null;
         if(reference.enhanced())frame=FloorContrast.enhance(frame);
         Fit fit=search(reference,frame,ZERO,1,5);
         if(fit==null||fit.inliers()<14||fit.inliers()<.84*fit.matches()||fit.residual()>.012
@@ -131,10 +141,15 @@ final class LocalGroundAnchor {
             x0=Math.min(x0,pair.oldX());x1=Math.max(x1,pair.oldX());
             y0=Math.min(y0,pair.oldY());y1=Math.max(y1,pair.oldY());
         }
-        if(x1-x0<.45*old.width()||y1-y0<.24*old.height())return null;
-        int checked=0,consistent=0;
-        for(int y=12;y<old.height()-5;y+=24)for(int x=11;x<old.width()-5;x+=21){
+        boolean narrow=reference.band()&&y1-y0<.24*old.height();
+        if(narrow){
+            if(!FloorBand.wideReturn(old,fit,x1-x0,y1-y0))return null;
+        }else if(x1-x0<.45*old.width()||y1-y0<.24*old.height())return null;
+        int checked=0,consistent=0,left=0,right=0,first=-1,rows=0;
+        int strideX=narrow?10:21,strideY=narrow?9:24;
+        for(int y=narrow?7:12;y<old.height()-5;y+=strideY)for(int x=narrow?7:11;x<old.width()-5;x+=strideX){
             if(Thread.currentThread().isInterrupted())return null;
+            if(narrow&&FloorBand.sampled(reference,x,y))continue;
             Vec2 point=GroundFlow.ground(old,x,y);
             if(point==null||GroundFlow.texture(old,x,y)<12||GroundFlow.cost(old,x,y,old,x,y)>.01)continue;
             GroundFlow.Pixel p=reproject(fit,frame,point);
@@ -144,8 +159,13 @@ final class LocalGroundAnchor {
             int cx=(int)Math.round(p.x()),cy=(int)Math.round(p.y());
             for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
                 best=Math.min(best,GroundFlow.cost(old,x,y,frame,cx+i,cy+j));
-            if(best<.27)consistent++;
+            if(best<.27){
+                consistent++;
+                if(x<old.width()/2)left++;else right++;
+                if(first!=y){rows++;first=y;}
+            }
         }
+        if(narrow)return consistent>=14&&consistent>=checked*.68&&left>=4&&right>=4&&rows>=3?fit:null;
         return consistent>=8&&consistent>=checked*.60?fit:null;
     }
 
@@ -192,7 +212,10 @@ final class LocalGroundAnchor {
         }
         Fit fit=fit(pairs,trace);
         if(fit!=null&&fit.translation().length()>.65)fit=null;
-        if(fit!=null&&previous!=null&&(fit.residual()>.72*previous.residual()
+        if(reference.band()){
+            if(!FloorBand.consistent(fit,previous,old.heightMetres())||
+                (radius==3&&!FloorBand.bounded(fit,prior,scalePrior,old.heightMetres())))fit=null;
+        }else if(fit!=null&&previous!=null&&(fit.residual()>.72*previous.residual()
                 ||fit.inliers()<.75*previous.inliers()))fit=null;
         if(trace!=null)trace.endSearch(reference,frame,prior,scalePrior,pairs.size(),fit);
         return fit;

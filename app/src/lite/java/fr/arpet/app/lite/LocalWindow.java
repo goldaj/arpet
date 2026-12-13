@@ -31,15 +31,19 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
      * the previous solution only to narrow the patch search around it. */
     Match search(GroundFlow.Frame next){return search(next,null);}
     Match search(GroundFlow.Frame next,LivePoseFusion.Pose guide){
+        return search(next,guide,true,()->true);
+    }
+    Match search(GroundFlow.Frame next,LivePoseFusion.Pose guide,boolean hasOrigin,
+                 java.util.function.BooleanSupplier spareTime){
         if(!fresh(next)||Thread.currentThread().isInterrupted())return null;
-        if(saved!=null&&next.time()-lastSeen<=MAX_GAP){
+        if(saved!=null&&(hasOrigin||saved.reference().band())&&next.time()-lastSeen<=MAX_GAP){
             var origin=saved.pose();
             Vec2 prior=pose.horizontal().minus(origin.horizontal()).times(next.heightMetres()/origin.height());
             var fit=guided(saved,next,guide);
             if(fit==null)fit=LocalGroundAnchor.estimate(saved.reference(),next,prior,pose.height()/origin.height());
             if(fit!=null)return new Match(saved,fit,true);
         }
-        if(backup!=null&&next.time()-backup.time()<=370_000_000L
+        if(hasOrigin&&backup!=null&&next.time()-backup.time()<=370_000_000L
                 &&(saved==null||backup.time()!=saved.reference().frame().time())
                 &&GroundFlow.compatible(backup,next)){
             var ref=LocalGroundAnchor.reference(backup);
@@ -47,10 +51,18 @@ record LocalWindow(GroundFlow.Frame image,AnchoredPose.Pose pose,Key saved,long 
             if(strong(fit))return new Match(new Key(ref,backupPose),fit,true);
         }
         if(!GroundFlow.compatible(image,next)||Thread.currentThread().isInterrupted())return null;
+        if(!hasOrigin&&(!FloorBand.possible(image)||next.blurred()||!spareTime.getAsBoolean()))return null;
         var ref=LocalGroundAnchor.reference(image);
         var key=new Key(ref,pose);
-        var fit=guided(key,next,guide);
-        if(fit==null)fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
+        var fit=hasOrigin?guided(key,next,guide):null;
+        if(hasOrigin&&fit==null)fit=LocalGroundAnchor.estimate(ref,next,ZERO,1);
+        if(!strong(fit)&&ref.features().size()<14&&spareTime.getAsBoolean()){
+            var band=FloorBand.select(ref,next);
+            if(band!=null){
+                var checked=LocalGroundAnchor.bandPair(band,next,fit);
+                if(checked!=null)return new Match(new Key(band,pose),checked,false);
+            }
+        }
         return fit==null?null:new Match(key,fit,false);
     }
 

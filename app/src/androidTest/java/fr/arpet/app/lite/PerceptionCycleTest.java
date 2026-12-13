@@ -52,6 +52,49 @@ public final class PerceptionCycleTest {
         assertEquals(1f,delayed.view()[0],0f);
     }
 
+    @Test public void shallowFloorBeforeFirstProtectedView(){
+        var crop=new LiteGeometry.Crop(1,1,.359,.723,90);
+        var pose=new AnchoredPose.Pose(new Vec2(0,0),1.8);
+        var random=new Random(381901);
+        long[] cpu=new long[24],wall=new long[24];
+        int measured=0,selected=0;
+        for(int i=0;i<cpu.length;i++){
+            // Same textured ground under a change in exposure. The shallow
+            // strip is too short to cover three rows of the regular grid.
+            byte[] a=new byte[128*192],b=new byte[a.length];
+            for(int j=0;j<a.length;j++){
+                a[j]=(byte)(48+random.nextInt(128));
+                b[j]=(byte)(a[j]+12);
+            }
+            double pitch=Math.toRadians(i%9);
+            float[] v=new float[16];v[0]=v[15]=1;
+            v[5]=v[10]=(float)Math.cos(pitch);v[6]=(float)Math.sin(pitch);v[9]=-v[6];
+            v[13]=-1.8f*v[5];v[14]=-1.8f*v[6];
+            var first=new GroundFlow.Frame(128,192,a,v,crop,1.8,1_000_000_000L,pose.horizontal());
+            var second=new GroundFlow.Frame(128,192,b,v,crop,1.8,1_085_000_000L,pose.horizontal());
+            var state=LocalWindow.advance(first,pose,null,null);
+            assertNull(state.search(second,null,false,()->false));
+            long start=System.nanoTime(),before=android.os.Debug.threadCpuTimeNanos();
+            MatchTrace.start();
+            var match=state.search(second,null,false,()->true);
+            var trace=MatchTrace.finish();
+            cpu[i]=(android.os.Debug.threadCpuTimeNanos()-before)/1000;
+            wall[i]=(System.nanoTime()-start)/1000;
+            if(match==null)continue;
+            assertTrue(match.key().reference().band());
+            assertTrue(trace.coarse()<14&&trace.band()>=14&&trace.band()<=32);
+            assertTrue(LocalWindow.strong(match.fit()));
+            assertTrue(match.fit().translation().length()<.005);
+            assertEquals(1,match.fit().heightRatio(),.005);
+            assertNull(LocalWindow.advance(second,pose,state,match).saved());
+            measured++;selected+=trace.band();
+        }
+        Arrays.sort(cpu);Arrays.sort(wall);
+        android.util.Log.i("ARPet-test","shallow="+measured+" selected="+selected+
+            " cpuUs p50="+cpu[11]+" p95="+cpu[22]+" wallUs p50="+wall[11]+" p95="+wall[22]);
+        assertTrue(measured>=20);
+    }
+
     @Test public void cameraLifecycle() throws Exception {
         var assets=InstrumentationRegistry.getInstrumentation().getContext().getAssets();
         assumeTrue(Arrays.asList(assets.list("")).contains("chair.jpg"));

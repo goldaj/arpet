@@ -74,8 +74,10 @@ final class VisualWorker {
                 boolean valid=observation!=null&&observation.fit()!=null;
                 long renewal=valid&&observation.renew()?proposal.renew(frame):-1;
                 // Root and active references always precede the local window.
-                LocalWindow.Match local=!valid&&observation!=null&&!observation.seed()&&window!=null
-                    ?window.search(frame,guide):null;
+                // Before the first protected origin, only a strictly
+                // verified, transient floor strip may supply a relative pair.
+                LocalWindow.Match local=!valid&&(observation==null||!observation.seed())&&window!=null
+                    ?window.search(frame,guide,observation!=null,()->clock.getAsLong()-start<55_000_000L):null;
                 MatchTrace trace=MatchTrace.finish();
                 LocalMemory.Probe probe=null;
                 if(candidate!=null&&local!=null&&LocalWindow.strong(local.fit())
