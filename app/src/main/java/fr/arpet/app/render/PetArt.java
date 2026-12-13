@@ -117,7 +117,7 @@ final class PetArt {
         vec3 eye(vec3 n,vec3 key,vec3 v){
             vec2 uv=vLocal.xy;
             float radius=length(uv);
-            float lift=.255*smoothstep(.22,.74,uGaze.y);
+            float lift=.255*smoothstep(.10,.74,uGaze.y)-.068*smoothstep(.0,.18,-uGaze.y);
             vec2 irisUv=uv-vec2(uGaze.x-uSide*.104,.018+lift);
             float iris=length(irisUv);
             float diffuse=max(0.,dot(n,key));
@@ -139,7 +139,7 @@ final class PetArt {
             vec3 h=normalize(key+.85*v);
             float spec=max(dot(n,h),0.);
             float sheen=pow(spec,22.);
-            vec2 centre=vec2(-.185,.222)+.084*v.xy;
+            vec2 centre=vec2(-.135,.19)+.084*v.xy+.092*key.xy;
             float glint=1.-smoothstep(.077,.115,length(irisUv-centre));
             float glint2=1.-smoothstep(.029,.053,length(irisUv-centre-vec2(.218,.063)));
             globe=globe*mix(1.,uLight,.46)+vec3(.14,.15,.18)*sheen
@@ -181,20 +181,25 @@ final class PetArt {
         precision mediump float;
         varying vec2 v;
         uniform float uHeight;
-        uniform vec2 uDirection;
+        uniform vec2 uDirection,uContact;
         void main(){
             float d=length(v);
             float air=smoothstep(0.,.16,uHeight);
-            // From above, perspective hides the centre of the ground patch under
-            // the coat. Keep a soft fringe beyond its footprint, then release
-            // the dark contact area as the companion leaves the floor.
-            float core=.73*(1.-smoothstep(.09,.50,d))*exp(-uHeight*40.);
-            float occlusion=.42*(1.-smoothstep(.26,.79,d))*(1.-air);
-            vec2 shift=uDirection*(.14+.09*air);
-            float radialDistance=length(v+shift);
-            float penumbra=(.34-.18*air)*(1.-smoothstep(.17,.95,radialDistance));
-            float opacity=1.-(1.-core)*(1.-occlusion)*(1.-penumbra);
-            gl_FragColor=vec4(.016,.017,.025,opacity*(1.-smoothstep(.90,1.,d)));
+            // Tight contact releases quickly. The larger cast shadow stays
+            // visible in midair, offset away from the estimated key light.
+            float direct=uContact.y;
+            float pressure=exp(-uHeight*53.);
+            float core=.84*(1.-smoothstep(.045,.42,d))*pressure;
+            float fringe=(.43+.08*pressure)*(1.-smoothstep(.22,.78,d))*(1.-air*.91);
+            vec2 key=uDirection/max(.25,length(uDirection));
+            vec2 cast=v+uDirection*(.15+.12*direct+.13*air);
+            float along=dot(cast,key);
+            float r=sqrt(max(0.,dot(cast,cast)-.22*direct*along*along));
+            float penumbra=(.25+.23*direct)*(1.-.49*air)
+                *(1.-smoothstep(.21+.18*direct-.09*air,.88+.09*air,r));
+            float opacity=1.-(1.-core)*(1.-fringe)*(1.-penumbra);
+            float floorGain=.70+.38*uContact.x;
+            gl_FragColor=vec4(.014,.019,.027,opacity*floorGain*(1.-smoothstep(.83,1.,d)));
         }
         """;
 }

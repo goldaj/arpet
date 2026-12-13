@@ -26,6 +26,32 @@ public final class SceneLightingTest {
         if(Math.abs(last-light.intensity())>.025)throw new AssertionError("Transition brutale");
         light.reset();
         if(light.intensity()!=1||light.red()!=1||light.blue()!=1)throw new AssertionError("Teinte persistante");
+        var straight=MotionFixture.orientation(0,0,0);
+        var crop=new LiteGeometry.Crop(1,1,.50,.75,0);
+        double dark=0;
+        for(double x:new double[]{-.7,.7}){
+            light.focus(straight,crop,new fr.arpet.core.Vec2(x,-2),0);
+            for(int i=0;i<100;i++)light.observe(t+=33_000_000L,125,colors,straight);
+            if(x<0)dark=light.ambient();
+            else if(light.ambient()-dark<.33||light.contrast()<.70)throw new AssertionError("Éclairage local");
+        }
+        light.focus(straight,crop,new fr.arpet.core.Vec2(.7,1),0);
+        for(int i=0;i<130;i++)light.observe(t+=33_000_000L,125,colors,straight);
+        if(Math.abs(light.ambient()-125./225)>.025)throw new AssertionError("Appui derrière le téléphone");
+        var pet=new fr.arpet.core.PetController(new java.util.Random(6));
+        pet.setMovementEnabled(false);
+        pet.placeFixed(new fr.arpet.core.Vec2(0,-1),new fr.arpet.core.Vec2(0,0),p->true);
+        int blinks=0;boolean shut=false;double peak=0,asym=0;
+        for(int i=0;i<3600;i++){
+            var s=pet.tick(1./60,new fr.arpet.core.Vec2(0,0),p->true);
+            var p=s.pose();
+            if(p.eyeOpen()<.1&&!shut)blinks++;
+            shut=p.eyeOpen()<.1;
+            asym=Math.max(asym,Math.abs(p.eyelid(s.age(),-1)-p.eyelid(s.age(),1)));
+            peak=Math.max(peak,Math.abs(1-p.verticalScale()));
+            if(p.elevation()!=0||s.heading()!=0||s.position().z()!=-1)throw new AssertionError("Ancre");
+        }
+        if(blinks<10||blinks>22||asym<.04||peak<.015||peak>.045)throw new AssertionError("Expression");
         System.out.println("Lumière · UV entrelacés, exposition, horloge et reprise vérifiés");
     }
 }

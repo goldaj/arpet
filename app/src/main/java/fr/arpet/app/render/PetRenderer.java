@@ -53,7 +53,11 @@ public final class PetRenderer {
     }
     private final float[] vp=new float[16], base=new float[16], model=new float[16], mvp=new float[16], scratch=new float[16];
     private final int program, position, normal, shade, matrix, normalMatrix, modelMatrix, light, side, open, gaze, camera, sole;
-    private final int shadowProgram, shadowPosition, shadowMatrix, shadowHeight,shadowDirection;
+    private final int shadowProgram, shadowPosition, shadowMatrix, shadowHeight,shadowDirection,shadowContact;
+    private float ambient=.56f,contrast=.4f;
+    public void contactLight(float brightness,float spread){
+        ambient=brightness;contrast=spread;
+    }
     private final int tint,key,sway;
     private float r=1,g=1,b=1,kx=-.48f,kz=.62f;
     private double lastHeading;
@@ -88,6 +92,7 @@ public final class PetRenderer {
         shadowMatrix = GLES20.glGetUniformLocation(shadowProgram,"uMvp");
         shadowHeight = GLES20.glGetUniformLocation(shadowProgram,"uHeight");
         shadowDirection= GLES20.glGetUniformLocation(shadowProgram,"uDirection");
+        shadowContact=GLES20.glGetUniformLocation(shadowProgram,"uContact");
     }
 
     private int uniform(String name) { return GLES20.glGetUniformLocation(program, name); }
@@ -169,11 +174,11 @@ public final class PetRenderer {
         look=Math.max(-.255f,Math.min(.255f,look+focusX));
         rise=Math.max(-.18f,Math.min(.90f,rise+focusY));
         GLES20.glUniform1f(sole,-1);
-        GLES20.glUniform1f(open,(float)pose.eyeOpen());
         GLES20.glUniform2f(gaze,look,rise);
         int eyesDrawn=0;
         for (int sign=-1; sign<=1; sign+=2) {
             GLES20.glUniform1f(side,sign);
+            GLES20.glUniform1f(open,(float)pose.eyelid(s.age(),sign));
             System.arraycopy(base,0,model,0,16);
             Matrix.translateM(model,0,sign*PetArt.EYE_X,PetArt.EYE_Y,PetArt.EYE_Z);
             Matrix.rotateM(model,0,sign*PetArt.EYE_YAW,0,1,0);
@@ -194,7 +199,9 @@ public final class PetRenderer {
                 "elevationM",elevation,"centreHeightM",centre,"radiusXM",rx,"radiusYM",ry,
                 "scaleXZ",pose.horizontalScale(),"scaleY",pose.verticalScale(),"soleLocal",body.sole(elevation),
                 "gazeTargetM",owner,"observerWeight",observerWeight,"gazeX",look,"gazeY",rise,"eyeOpen",pose.eyeOpen(),
+                "lidLeft",pose.eyelid(s.age(),-1),"lidRight",pose.eyelid(s.age(),1),
                 "light",intensity,"exposure",exposure,"exposureDtS",dt,
+                "floorAmbient",ambient,"roomContrast",contrast,
                 "tint",new float[]{r,g,b},"key",new float[]{kx,.76f,kz},"sway",new float[]{swayX,swayZ},
                 "cameraWorldM",new float[]{cameraX,cameraY,cameraZ},"groundWorldM",new float[]{gx,gy,gz},
                 "centreWorldM",new float[]{base[12],base[13],base[14]},
@@ -240,6 +247,7 @@ public final class PetRenderer {
         GLES20.glDepthMask(false);
         GLES20.glUniformMatrix4fv(shadowMatrix,1,false,mvp,0);
         GLES20.glUniform1f(shadowHeight,height);
+        GLES20.glUniform2f(shadowContact,ambient,contrast);
         // Keep the cast lobe in the same world direction as the key light.
         GLES20.glUniform2f(shadowDirection,base[0]*kx+base[2]*kz,base[8]*kx+base[10]*kz);
         shadowQuad.position(0);

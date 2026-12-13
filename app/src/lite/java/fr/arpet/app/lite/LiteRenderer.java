@@ -446,6 +446,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             if(cpu==null&&reader==null)reader=new VisualFrameReader();
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             byte[] grey=cpu==null?reader.capture(preview,crop):cpu.grey();
+            if(cpu==null){
+                int sum=0;
+                for(int i=0;i<grey.length;i+=8)sum+=grey[i]&255;
+                var illumination=SceneLighting.sample(grey,VisualFrameReader.WIDTH,null,0,0,null,0,0,0,0);
+                lighting.observe(capture,8.*sum/grey.length,illumination,groundView);
+            }
             long duration=SystemClock.elapsedRealtimeNanos()-now;
             tracking.stats.read(duration);
             if(SessionLog.enabled()){
@@ -686,6 +692,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "adjusted",placement!=null&&!placement.equals(hit),"placed",s.position()!=null);
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
+            lighting.focus(view,crop,point,0);
             double radius=PetTuning.DIAMETER*.5;
             double depth=point==null?Double.NaN:-(view[2]*point.x()+view[6]*radius+view[10]*point.z()+view[14]);
             // Compare the same 48 cm cross-section across frames regardless of fur or breathing.
@@ -744,6 +751,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         creature.observerWeight(world.together.playing()?0:attention.observer());
         creature.focus(world.together.playing()?look:attention.gazeX(),world.together.playing()?.24f:attention.gazeY());
         creature.illumination(lighting.red(),lighting.green(),lighting.blue(),lighting.keyX(),lighting.keyZ());
+        creature.contactLight(lighting.ambient(),lighting.contrast());
         creature.draw(view,projection,identity,pet,body,owner,lighting.intensity());
         bearing=LiteDirection.bearing(view,projection,width,height,pet.position(),creature.lastCentreY(),previousBearing);
     }

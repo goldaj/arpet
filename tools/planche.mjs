@@ -220,6 +220,7 @@ function draw({ parts, meshes }) {
     gl.useProgram(shadow);
     mat(shadow, "uMvp", [vp, T(0, 0.001, 0), S(0.384 * sx, 1, 0.384 * sx)].reduce(mul));
     val(shadow, "uHeight", el);
+    gl.uniform2f(gl.getUniformLocation(shadow, "uContact"), 0.56, 0.4);
     gl.uniform2f(gl.getUniformLocation(shadow, "uDirection"), -0.48, 0.62);
     bind(shadow, new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), [["aPos", 3, 0]], 3);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

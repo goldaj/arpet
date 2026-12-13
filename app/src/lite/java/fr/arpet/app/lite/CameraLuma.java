@@ -121,7 +121,8 @@ final class CameraLuma {
                     failures=0;
                     SessionLog.event("lite.luma","stampNs",s.stamp,"readNs",s.duration,"mean",s.mean,"stream",current.stream,
                         "scan",warp!=null,"scanPaused",choice!=null&&choice.paused(),"sampleNs",copyNs,
-                        "warmth",colour.warmth(),"blue",colour.blue(),"side",colour.side(),"neutral",colour.colors());
+                        "warmth",colour.warmth(),"blue",colour.blue(),"side",colour.side(),"neutral",colour.colors(),
+                        "top",colour.top(),"contrast",colour.contrast());
                 }catch(RuntimeException failure){
                     if(reader==source&&failures++<3)
                         SessionLog.event("lite.lumaError","error",failure.getClass().getSimpleName());
