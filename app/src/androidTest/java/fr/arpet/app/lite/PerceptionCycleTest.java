@@ -125,12 +125,14 @@ public final class PerceptionCycleTest {
             if(result!=null&&result.stamp()>=time){
                 assertEquals(time,result.stamp());
                 var span=result.timing();
+                assertTrue("measurement interval includes dispatch",span.nextMeasurement()-time<=920_000_000L);
                 android.util.Log.i("ARPet-test","wall step="+index+" points="+
                     result.points()+" geometry="+geometry(result)+" elapsedMs="+result.duration()/1_000_000
                     +" cpuMs="+span.cpu()/1_000_000+" stride="+span.stride()
                     +" inferenceMs="+span.inference()/1_000_000+" prepareMs="+span.prepare()/1_000_000
                     +" runMs="+span.run()/1_000_000+" decodeMs="+span.decode()/1_000_000
-                    +" depthMs="+span.depth()/1_000_000+" surfacesMs="+span.finish()/1_000_000);
+                    +" depthMs="+span.depth()/1_000_000+" surfacesMs="+span.finish()/1_000_000
+                    +" lagMs="+span.startLag()/1_000_000+" intervalMs="+(span.nextMeasurement()-time)/1_000_000);
                 return result;
             }
             SystemClock.sleep(10);

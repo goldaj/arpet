@@ -4,8 +4,24 @@ package fr.arpet.app.lite;
  * key lifetime, the camera solver, the verification rules or the render loop. */
 final class StereoBudget {
     private static final long MS=1_000_000L;
+    private static final long MAX_INTERVAL=920*MS;
     private int stride,light;
     void reset(){stride=light=0;}
+
+    /** A slow dispatch must not add another full throttle window. Keep
+     * the short, normal wait relative to actual work, with a hard cap
+     * relative to the exposure. The caller still rejects stale inputs. */
+    static long nextMeasurement(long capture,long started,long average,boolean strained){
+        long interval=Math.max((strained?230:135)*MS,Math.min(MAX_INTERVAL,average*5));
+        return Math.min(capture+MAX_INTERVAL,started+interval);
+    }
+
+    /** The first pair has no third view to confirm depth. Calibrate on a
+     * subset to avoid paying full matching cost before any timing is known. */
+    int choose(boolean strained,long elapsed,long inference,boolean warming,boolean firstPair){
+        if(stride==0&&warming)return 8;
+        return Math.max(firstPair?4:1,choose(strained,elapsed,inference));
+    }
 
     int choose(boolean strained,long elapsed,long inference){
         if(elapsed>390*MS||stride==0&&inference>280*MS)return 8;

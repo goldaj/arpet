@@ -40,6 +40,18 @@ class SessionVersionTest(unittest.TestCase):
         self.assertEqual(list(mode.metrics["Segmentation (ms)"]), [1000])
         self.assertEqual(mode.mask_delays["static"], 1)
 
+    def test_stereo_deadline_is_relative_to_capture_and_only_measured_once(self):
+        mode = reader["Mode"]("lite")
+        t = 14_000_000_000_000_001
+        timing = {"captureNs": t, "exposureToStartNs": 44_000_000, "nextMeasurementNs": t + 920_000_000}
+        for i, data in enumerate((dict(timing, measured=True), dict(timing, measured=False, asyncMask=True),
+                                  {"measured": True, "captureNs": t, "intervalNs": 930_000_000},
+                                  {"measured": True, "captureNs": t, "nextMeasurementNs": 0},
+                                  {"measured": True, "captureNs": t, "nextMeasurementNs": str(t)})):
+            mode.observe(event(i, "lite.spatial", data), 1., None)
+        self.assertEqual(list(mode.metrics["Relief, attente depuis la capture (ms)"]), [44.])
+        self.assertEqual(list(mode.metrics["Relief, délai de régulation depuis la capture (ms)"]), [920.])
+
     def test_inference_detail_only_when_model_ran(self):
         mode = reader["Mode"]("lite")
         for i, inference in enumerate((0, 100000000)):

@@ -19,7 +19,8 @@ import java.util.concurrent.TimeoutException;
 final class ScenePerception {
     static final long MS=1_000_000L;
     record Semantic(DepthSweep.View view,List<ObjectRanges.Range> objects,DepthMatte.Layer matte,long elapsed){}
-    record Timing(long inference,long prepare,long run,long decode,long depth,long finish,long cpu,int stride){}
+    record Timing(long inference,long prepare,long run,long decode,long depth,long finish,long cpu,int stride,
+                  long startLag,long nextMeasurement){}
     record Result(long stamp,SurfaceAtlas.Model model,Semantic segmentation,DepthMatte.Layer geometry,
                   PlaceBook.Reading place,int points,long duration,long nextNs,boolean loaded,
                   UprightSweep.Review uprights,Timing timing){}
@@ -277,7 +278,7 @@ final class ScenePerception {
             long finish=SystemClock.elapsedRealtimeNanos();
             cpu=android.os.Debug.threadCpuTimeNanos()-cpu+output.cpu();
             var span=new Timing(output.elapsed(),output.prepare(),output.run(),output.decode(),
-                0,finish-begin,cpu,0);
+                0,finish-begin,cpu,0,output.start()-t,0);
             synchronized(this){
                 if(generation!=q.token)return;
                 var latest=ready;
@@ -314,8 +315,9 @@ final class ScenePerception {
         long before=SystemClock.elapsedRealtimeNanos();
         var view=new DepthSweep.View(raw.image(),raw.camera(),mask);
         // Protect the first baseline while the initial inference is cold.
-        int stride=measured?budget.choose(strained,before-t,
-            flight!=null&&inferCost==0?281*MS:inferCost):0;
+        boolean firstPair=sweep.lacksThirdView();
+        int stride=measured?budget.choose(strained,before-t,inferCost,
+            flight!=null&&inferCost==0,firstPair):0;
         var stereo=measured?sweep.measure(view,stride):
             new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         long solved=SystemClock.elapsedRealtimeNanos();
@@ -334,9 +336,11 @@ final class ScenePerception {
         var uprights=sweep.uprights();
         long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
         cpu=android.os.Debug.threadCpuTimeNanos()-cpu+(output==null?0:output.cpu());
-        if(measured&&stereo.tested()>0)budget.observe(stride,cost,strained);
+        if(measured&&stereo.tested()>0&&(!firstPair||cost>=(strained?11:17)*MS))
+            budget.observe(stride,cost,strained);
         if(measured)geometryCost=geometryCost==0?cost:(3*geometryCost+cost)/4;
-        long delay=Math.max(strained?230*MS:135*MS,Math.min(920*MS,geometryCost*5));
+        long resume=measured?StereoBudget.nextMeasurement(t,start,geometryCost,strained):0;
+        long delay=measured?resume-t:0;
         var evidence=new Evidence(q,stereo,model,uprights,lost,delay);
         if(deferred){
             job.evidence=evidence;
@@ -344,11 +348,12 @@ final class ScenePerception {
             if(!measured&&model.cloud().isEmpty())return;
         }
         var span=new Timing(output!=null?output.elapsed():0,output!=null?output.prepare():0,
-            output!=null?output.run():0,output!=null?output.decode():0,solved-before,finish-solved,cpu,stride);
+            output!=null?output.run():0,output!=null?output.decode():0,solved-before,finish-solved,cpu,stride,
+            start-t,resume);
         synchronized(this){
             if(generation!=q.token)return;
             if(measured){
-                next=start+delay;
+                next=resume;
                 still.remember(t,sweep.snapshot());
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
@@ -377,7 +382,9 @@ final class ScenePerception {
             "inferenceNs",timing.inference(),"cpuNs",timing.cpu(),"maskReused",reuse,
             "prepareNs",timing.prepare(),"modelRunNs",timing.run(),"decodeNs",timing.decode(),
             "depthNs",timing.depth(),"surfacesNs",timing.finish(),
-            "intervalNs",e.delay,"nextInferenceNs",nextInfer,"slow",q.strained,"stereoStride",timing.stride(),
+            "intervalNs",measured?e.delay:0,"exposureToStartNs",timing.startLag(),
+            "nextMeasurementNs",timing.nextMeasurement(),"nextInferenceNs",nextInfer,
+            "slow",q.strained,"stereoStride",timing.stride(),
             "baselineM",measured?stereo.baseline():0,"tested",measured?stereo.tested():0,
             "keyNs",measured?stereo.keyTime():-1,
             "verticals",measured?uprights.detected():0,"verticalData",measured?uprights.spans():null,

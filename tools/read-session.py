@@ -391,6 +391,10 @@ class Mode:
             self.add("Perception, images écartées", d.get("skipped"))
             if d.get("measured"):
                 self.states["perceptions avec pose mesurée"] += 1
+                self.add("Relief, attente depuis la capture (ms)", d.get("exposureToStartNs"), 1e-6)
+                capture, due = d.get("captureNs"), d.get("nextMeasurementNs")
+                if type(capture) is int and type(due) is int and due >= capture > 0:
+                    self.add("Relief, délai de régulation depuis la capture (ms)", due - capture, 1e-6)
                 self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
                 self.add("Relief, recherche et vérification (ms)", d.get("depthNs"), 1e-6)
                 self.add("Relief, surfaces et composition (ms)", d.get("surfacesNs"), 1e-6)

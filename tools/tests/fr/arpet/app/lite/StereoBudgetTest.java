@@ -29,6 +29,21 @@ public final class StereoBudgetTest {
 
     public static void main(String[] args){
         var budget=new StereoBudget();
+        long t=50_000*MS;
+        check(StereoBudget.nextMeasurement(t,t+44*MS,350*MS,false)==t+920*MS,"late dispatch");
+        check(StereoBudget.nextMeasurement(t,t+20*MS,28*MS,false)==t+160*MS,"low load");
+        check(StereoBudget.nextMeasurement(t,t,3*MS,true)==t+230*MS,"protect tracking");
+        int cases=0;
+        for(boolean strained:new boolean[]{false,true})for(int lag=0;lag<=370;lag+=2)
+            for(int work=0;work<=1800;work+=10){
+                long due=StereoBudget.nextMeasurement(t,t+lag*MS,work*MS,strained);
+                check(due>=t+(lag+(strained?230:135))*MS&&due<=t+920*MS,"bounded clock");
+                cases++;
+            }
+        System.out.println("Exposure scheduling "+cases+" dispatch, load and tracking combinations");
+        check(budget.choose(false,0,0,false,true)==4,"unconfirmed first pair");
+        check(budget.choose(false,0,0,true,true)==8,"interpreter warming");
+        check(budget.choose(false,0,0,false,false)==1,"full density for confirmed views");
         check(budget.choose(false,0,0)==1,"nominal");
         check(budget.choose(true,0,0)==2,"tracking first");
         check(budget.choose(false,410*MS,0)==8,"old input");

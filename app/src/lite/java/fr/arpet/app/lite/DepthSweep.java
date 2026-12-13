@@ -40,6 +40,7 @@ final class DepthSweep {
     int restored(){return history.restored();}
     long sourceAge(){return history.sourceAge();}
     ReliefHistory snapshot(){return history.snapshot();}
+    boolean lacksThirdView(){return keys.size()<2;}
     int exclude(View source){return history.exclude(source);}
     // A slow detector may finish after the stereo pass. Enrich only the
     // original key, never a later position nor the measured geometry.
