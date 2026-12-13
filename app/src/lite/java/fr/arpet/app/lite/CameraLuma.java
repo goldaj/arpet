@@ -9,12 +9,21 @@ import android.os.SystemClock;
 import android.util.Size;
 import fr.arpet.app.SessionLog;
 import fr.arpet.app.render.VisualFrameReader;
+import fr.arpet.core.Vec2;
 import java.util.ArrayDeque;
 
 /** Separate latest-image path. No YUV callback or CPU copy on GL or UI.
  * Buffer lookup always matches the camera timestamp. GLES is a fallback. */
 final class CameraLuma {
-    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination,byte[] chroma){}
+    record Sample(long stamp,byte[] grey,long duration,long arrived,double mean,SceneLighting.Sample illumination,byte[] chroma){
+        // A direct sample can be consumed again by the slower visual solver
+        // after its first delivery to DirectFlow. Its two planes must remain
+        // paired even if there is no GLES readback (or it is much older).
+        GroundFlow.Frame frame(float[] basis,LiteGeometry.Crop crop,double height,long capture,Vec2 owner,double smear){
+            return new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
+                basis.clone(),crop,height,capture,owner,smear,chroma);
+        }
+    }
     private record View(LiteGeometry.Optics optics,LiteGeometry.Crop crop,int stream,
                         ExposureHistory history,LitePoseSource sensors,int display){}
     private record Prepared(View layout,EarlyFrame early){}

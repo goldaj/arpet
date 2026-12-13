@@ -27,6 +27,7 @@ final class RoomTerrain {
         if(time-observed>650*MS){barriers=Collections.emptyList();objects=Collections.emptyList();}
     }
     SurfaceAtlas.Model model(){return model;}
+    List<SurfaceAtlas.Block> immediate(){return barriers;}
     void update(SurfaceAtlas.Model value){if(value.time()>=model.time())model=value;}
     void familiar(double confidence){familiar=Math.max(0,Math.min(1,confidence));}
     void objects(long time,List<ObjectRanges.Range> next){
@@ -56,7 +57,7 @@ final class RoomTerrain {
                 extra.add(new SurfaceAtlas.Block(r.at(),Math.min(.38,.35*r.width()),0,.56,type,time));
             }
         }
-        observed=time;barriers=extra;objects=next;
+        observed=time;barriers=Collections.unmodifiableList(extra);objects=next;
     }
     double familiarity(Vec2 at){return model.support(at)*(1+.25*familiar);}
     double room(Vec2 from,Vec2 to){

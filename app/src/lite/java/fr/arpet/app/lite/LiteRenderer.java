@@ -75,7 +75,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private volatile PlacementView displayed;
     private volatile long lastCameraImage=-1,lastRender=-1;
     private long firstImage;
-    private Vec2 lastOwner;
+    private Vec2 lastOwner,lastLens=ZERO;
     private LitePoseSource.Estimate lastOrientation;
     private long lastOrientationTime=-1,lastCameraTimestamp,lastVisualTime;
     private boolean visualEnabled=true, details, needsCentre, suspended, rechecking;
@@ -321,7 +321,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         tracking.contact.place(fixedAnchor);
         previousPet=s.position();maxPetStep=0;needsCentre=false;rechecking=false;event=reason;
     }
-    private void status(String text){if(!text.equals(previousMessage)){previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);}}
+    private void status(String text){
+        String learning=spatial.perception.learningStatus();
+        if(!learning.isEmpty())text=learning+"\n"+text;
+        if(!text.equals(previousMessage)){
+            previousMessage=text;SessionLog.event("lite.status","text",text);message.accept(text);
+        }
+    }
     private void suspendTracking(String text){
         if(guides!=null)guides.clear();
         latest=previous=null;
@@ -433,8 +439,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             lastDirectStamp=stamp;
             LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             lighting.observe(capture,cpu.mean(),cpu.illumination(),groundView);
-            snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,cpu.grey(),
-                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,cpu.chroma());
+            snap=cpu.frame(groundView,crop,heightMetres,capture,framePose.owner(),smear);
             tracking.direct.offer(snap,stamp);
             spatial.recent=snap;
         }
@@ -449,27 +454,30 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(cpu!=null)lastLuma=now;
         lastCameraTimestamp=stamp;lastVisualTime=now;
         try{
-            if(cpu==null&&reader==null)reader=new VisualFrameReader();
-            LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
-            byte[] grey=cpu==null?reader.capture(preview,crop):cpu.grey();
+            boolean secondRead=cpu!=null&&snap==null;
+            if(snap==null)LiteGeometry.view(framePose.deviceToEnu(),displayDegrees,ZERO,heightMetres,groundView);
             if(cpu==null){
+                if(reader==null)reader=new VisualFrameReader();
+                byte[] grey=reader.capture(preview,crop);
+                snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
+                    groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,reader.chroma());
                 int sum=0;
                 for(int i=0;i<grey.length;i+=8)sum+=grey[i]&255;
                 var illumination=SceneLighting.sample(grey,VisualFrameReader.WIDTH,null,0,0,null,0,0,0,0);
                 lighting.observe(capture,8.*sum/grey.length,illumination,groundView);
-            }
+            }else if(secondRead)snap=cpu.frame(groundView,crop,heightMetres,capture,framePose.owner(),smear);
             long duration=SystemClock.elapsedRealtimeNanos()-now;
             tracking.stats.read(duration);
             if(SessionLog.enabled()){
+                byte[] grey=snap.grey();
                 int n=grey.length,sum=0,square=0;
                 for(byte value:grey){int x=value&255;sum+=x;square+=x*x;}
                 double mean=sum/(double)n;
                 SessionLog.event("lite.read","captureNs",capture,"pairDelayNs",displayedTime-capture,"durationNs",duration,
+                    "secondRead",secondRead,"color",snap.chroma()!=null,
                     "path",cpu==null?"gl":"camera","sourceNs",cpu==null?duration:cpu.duration(),"mean",mean,"lumaStd",Math.sqrt(Math.max(0,square/(double)n-mean*mean)));
             }
             readFailures=0;
-            if(snap==null)snap=new GroundFlow.Frame(VisualFrameReader.WIDTH,VisualFrameReader.HEIGHT,grey,
-                groundView.clone(),crop,heightMetres,capture,framePose.owner(),smear,reader.chroma());
             if(cpu==null)tracking.direct.offer(snap,stamp);
             spatial.fallback(snap,camera);
             tracking.offer(snap,camera);
@@ -478,7 +486,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             SessionLog.event("lite.readError","type",e.getClass().getSimpleName());
             readFailures++;nextReaderAttempt=now+readFailures*1500*MS;
             tracking.interrupt("lecture interrompue");
-            android.util.Log.w("ArPetLite","Lecture GL interrompue",e);
+            android.util.Log.w("ArPetLite","Lecture visuelle interrompue",e);
         }
     }
     @Override public void onDrawFrame(GL10 unused){
@@ -642,6 +650,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             tracking.obstacles.expire(now);
             var camera=referenceCamera(assisted,time,aligned&&opticsReady,still,available);
             Vec2 lens=camera.horizontal();
+            lastLens=lens;
             LiteGeometry.view(pose.deviceToEnu(),displayDegrees,lens,camera.height(),view);
             LiteGeometry.projection(crop,projection,.04f,30f);
             // A tap on another point or Replacer leaves the sheet.
@@ -769,7 +778,11 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private void drawGuides(PetController.Snapshot pet,Vec2 owner,Vec2 hit,long now,boolean vision){
         if(guides==null)return;
         long start=SystemClock.elapsedRealtimeNanos();
-        try{guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision,spatial);plan=guides.plan;}
+        try{
+            guides.draw(showGuides,guideMode,width,height,projection,view,pet,owner,hit,tracking,now,stream,vision,
+                spatial,lastLens,world.movementEnabled()?world.radius():0);
+            plan=guides.plan;
+        }
         catch(RuntimeException failure){
             SessionLog.event("lite.guides.error","error",failure.getClass().getSimpleName());guides=null;
         }finally{guidesNs=SystemClock.elapsedRealtimeNanos()-start;}

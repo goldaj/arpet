@@ -24,6 +24,32 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_delayed_camera_and_perception_errors(self):
+        mode = reader["Mode"]("lite")
+        for i, key in enumerate(("lite.readError", "lite.spatialError", "lite.lumaError", "lite.segmentError")):
+            mode.observe(event(i, key, {}), 1., None)
+        mode.observe(event(4, "lite.read", {"path": "camera", "secondRead": True, "color": True}), 2., None)
+        mode.observe(event(5, "lite.read", {"path": "camera"}), 3., None)
+        self.assertEqual(mode.states["interruptions de perception"], 4)
+        self.assertEqual(mode.states["images caméra réutilisées"], 1)
+        self.assertEqual(mode.states["lectures monochromes"], 0)
+
+    def test_rc6_spatial_metrics_do_not_echo_places(self):
+        mode = reader["Mode"]("lite")
+        mode.observe(event(1, "lite.spatial", {"captureNs": 22, "measured": True, "cpuNs": 5_000_000,
+                     "inferenceNs": 60_000_000, "known": True, "name": "TextePrivé",
+                     "objectData": [15] + [0]*10 + [1]}), 1., None)
+        mode.observe(event(2, "lite.spatial", {"inferenceNs": 0, "maskReused": True}), 2., None)
+        mode.observe(event(3, "lite.occlusion", {"captureNs": 80_000_000, "sourceNs": 2_000_000}), 3., None)
+        mode.observe(event(4, "lite.remoteDeferred", {"innovationM": .014}), 4., None)
+        self.assertEqual(list(mode.metrics["Segmentation (ms)"]), [60.])
+        self.assertEqual(list(mode.metrics["Occultation, âge du masque (ms)"]), [78.])
+        self.assertEqual(mode.states["silhouettes avec distance"], 1)
+        self.assertEqual(mode.states["requêtes VPS économisées"], 1)
+        with redirect_stdout(io.StringIO()) as out:
+            mode.report(0)
+        self.assertNotIn("TextePrivé", out.getvalue())
+
     def report(self, stream, filename="session.gz", video=None):
         with TemporaryDirectory() as directory:
             path = Path(directory)/filename

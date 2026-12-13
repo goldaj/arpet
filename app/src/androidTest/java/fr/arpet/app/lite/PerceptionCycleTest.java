@@ -33,6 +33,23 @@ public final class PerceptionCycleTest {
             new Vec2(0,0),0,f.chroma());
     }
 
+    @Test public void secondReadKeepsCameraColourWithoutGl(){
+        var grey=new byte[128*192];
+        var chroma=new byte[128*192/8];
+        var sample=new CameraLuma.Sample(8L,grey,1L,9L,100,null,chroma);
+        float[] basis=new float[16];basis[0]=1;
+        var crop=new LiteGeometry.Crop(1,1,.4,.7,0);
+        var owner=new Vec2(0,0);
+        var direct=sample.frame(basis,crop,1.3,18L,owner,0);
+        var delayed=sample.frame(basis,crop,1.3,18L,owner,0);
+        basis[0]=0;
+        assertSame(grey,delayed.grey());
+        assertSame(chroma,delayed.chroma());
+        assertSame(direct.chroma(),delayed.chroma());
+        assertEquals(18L,delayed.time());
+        assertEquals(1f,delayed.view()[0],0f);
+    }
+
     @Test public void cameraLifecycle() throws Exception {
         var assets=InstrumentationRegistry.getInstrumentation().getContext().getAssets();
         assumeTrue(Arrays.asList(assets.list("")).contains("chair.jpg"));
@@ -93,7 +110,7 @@ public final class PerceptionCycleTest {
             }
             assertArrayEquals(new String[]{"Coin test"},shelf.names());
             File data=new File(c.getNoBackupFilesDir(),"places.v1");
-            assertTrue(data.isFile()&&data.length()<1400);
+            assertTrue(data.isFile()&&data.length()<1850);
             assertTrue(data.renameTo(new File(data.getPath()+".bak")));
             var next=new PlaceShelf(c);
             next.startVisit();

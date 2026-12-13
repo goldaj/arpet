@@ -289,6 +289,12 @@ class Mode:
         elif name == "pet.draw":
             self.draw = row.get("frame"), d
             self.add("Dessin compagnon (ms)", d.get("drawNs"), 1e-6)
+            self.add("Ombre de contact (ms)", d.get("shadowNs"), 1e-6)
+            self.add("Éclairage local du sol", d.get("floorAmbient"))
+            self.add("Contraste de la pièce", d.get("roomContrast"))
+            self.add("Attention vers le marcheur (%)", d.get("observerWeight"), 100)
+            if finite(d.get("lidLeft")) and finite(d.get("lidRight")):
+                self.add("Asymétrie des paupières (%)", abs(d["lidLeft"] - d["lidRight"]), 100)
         elif name == self.mode+".frame":
             self.frame(row["frame"], d)
         elif name in ("lite.anchor", "lite.reset", "lite.stream", "lite.movement") or (
@@ -316,6 +322,13 @@ class Mode:
             if d.get("placed"):
                 self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
         elif name == "lite.world":
+            self.add("Rayon choisi (m)", d.get("roamM"))
+            self.add("Vitesse de Moka (m/s)", d.get("speedMps"))
+            self.add("Découvertes cumulées", d.get("discoveries"))
+            self.add("Détours cumulés", d.get("diversions"))
+            self.add("Visites du mobilier cumulées", d.get("refugeVisits"))
+            if d.get("refuge") in ("UNDER_TABLE", "BY_SEAT"):
+                self.states["images avec intention d’abri"] += 1
             self.add("Sol, distance horizontale (m)", d.get("distanceM"))
             self.add("Distance objectif-centre (m)", d.get("lensToCentreM"))
             self.add("Diamètre projeté de 48 cm (px)", d.get("nominalDiameterPx"))
@@ -325,6 +338,40 @@ class Mode:
                 self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
             if finite(d.get("headingDeltaRad")):
                 self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
+        elif name == "lite.spatial":
+            self.add("Perception, durée (ms)", d.get("elapsedNs"), 1e-6)
+            self.add("Perception, temps CPU (ms)", d.get("cpuNs"), 1e-6)
+            self.add("Perception, âge à la fin (ms)", d.get("latencyNs"), 1e-6)
+            self.add("Perception, images écartées", d.get("skipped"))
+            if d.get("measured"):
+                self.states["perceptions avec pose mesurée"] += 1
+                self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
+                self.add("Relief, base (cm)", d.get("baselineM"), 100)
+                self.add("Relief, points vérifiés", d.get("checked"))
+            if finite(d.get("inferenceNs")) and d["inferenceNs"] > 0:
+                self.add("Segmentation (ms)", d["inferenceNs"], 1e-6)
+                self.add("Pixels du masque proposé", d.get("matte"))
+                if isinstance(d.get("objectData"), list):
+                    objects = d["objectData"]
+                    self.add("Silhouettes par segmentation", len(objects) // 12)
+                    for start in range(0, len(objects) - 11, 12):
+                        if objects[start] == 15:
+                            self.states["silhouettes humaines estimées"] += 1
+                        if objects[start + 11] == 1:
+                            self.states["silhouettes avec distance"] += 1
+            for key, title in (("retained", "points retenus"), ("floor", "points au sol"), ("blocks", "obstacles"),
+                               ("shelves", "plateaux"), ("views", "vues des lieux"), ("agreement", "accord du lieu")):
+                self.add("Carte, " + title, d.get(key))
+            if d.get("known"):
+                self.states["analyses en lieu familier"] += 1
+            if d.get("placeTimeout"):
+                self.states["mémorisations non abouties"] += 1
+        elif name == "lite.occlusion":
+            self.add("Occultation, projection (ms)", d.get("projectNs"), 1e-6)
+            self.add("Pixels du masque projeté", d.get("pixels"))
+            self.add("Silhouettes mobiles rejetées", d.get("rejected"))
+            if finite(d.get("captureNs")) and finite(d.get("sourceNs")):
+                self.add("Occultation, âge du masque (ms)", d["captureNs"] - d["sourceNs"], 1e-6)
         elif name == "lite.mapSide":
             self.states["changements de côté de la carte"] += 1
         elif name == "lite.clearView":
@@ -470,6 +517,8 @@ class Mode:
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
         elif name == "lite.analysis":
+            self.add("Risque du prochain rejet (%)", d.get("riskNext"), 100)
+            self.add("Prédicteur brut (%)", d.get("riskModel"), 100)
             if d.get("raisedRejected"):
                 self.states["raccords écartés sur une surface proche probable"] += 1
             if d.get("blurRisk"):
@@ -554,7 +603,13 @@ class Mode:
             self.add("Résidu visuel (cm)", d.get("residualM"), 100)
             for key, label in (("latencyNs", "Latence"), ("searchNs", "Recherche"), ("flowNs", "Flux optique")):
                 self.add(label+" (ms)", d.get(key), 1e-6)
+        elif name in ("lite.readError", "lite.spatialError", "lite.lumaError", "lite.segmentError"):
+            self.states["interruptions de perception"] += 1
         elif name == "lite.read":
+            if d.get("secondRead"):
+                self.states["images caméra réutilisées"] += 1
+            if d.get("color") is False:
+                self.states["lectures monochromes"] += 1
             if d.get("path") == "camera":
                 self.states["lectures caméra directe"] += 1
                 self.add("Appariement YUV (ms)", d.get("durationNs"), 1e-6)
@@ -707,7 +762,11 @@ class Mode:
                 self.add("Paires filtrées dans la chaîne", d["filtered"])
             self.add("Avance rapide (ms)", d.get("ageNs"), 1e-6)
             self.add("Qualité rapide", d.get("quality"))
+        elif name == "lite.remoteDeferred":
+            self.states["requêtes VPS économisées"] += 1
+            self.add("Écart avant report VPS (cm)", d.get("innovationM"), 100)
         elif name == "lite.remoteRequest":
+            self.add("Écart avant requête VPS (cm)", d.get("innovationM"), 100)
             self.states["fenêtres VPS soumises" if d.get("queued") else "fenêtres VPS ignorées"] += 1
             if d.get("queued"):
                 self.add("Taille requête VPS (octets)", d.get("bytes"))
