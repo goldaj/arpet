@@ -15,6 +15,9 @@ final class LiteDirectionView extends View {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path chevron = new Path();
     private volatile LiteDirection.Bearing bearing;
+    private volatile int tilt;
+    private static final LiteDirection.Bearing DOWN=new LiteDirection.Bearing(0,1,false);
+    private static final LiteDirection.Bearing UP=new LiteDirection.Bearing(0,-1,false);
     private volatile boolean aiming;
     void aim(boolean on){
         if(aiming==on)return;
@@ -60,7 +63,8 @@ final class LiteDirectionView extends View {
     }
 
     // Appelé par le fil GL. Aucune lecture des contrôles sur ce fil.
-    void update(LiteDirection.Bearing next) {
+    void update(LiteDirection.Bearing next,int hint) {
+        if(tilt!=hint){tilt=hint;postInvalidateOnAnimation();}
         var old = bearing;
         if (next == old || (old != null && next != null && old.behind() == next.behind()
                 && Math.abs(old.dx()-next.dx()) + Math.abs(old.dy()-next.dy()) < .006f)) return;
@@ -71,7 +75,8 @@ final class LiteDirectionView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if(aiming){finder(canvas);return;}
-        var direction = bearing;
+        int hint=tilt;
+        var direction = hint==0?bearing:hint>0?DOWN:UP;
         if (direction == null) return;
         var spot = LiteDirection.place(direction, getWidth(), top.getBottom()-getTop(),
             bottom.getVisibility()==GONE?getHeight():bottom.getTop()-getTop(), 24*unit, map.getLeft()-getLeft()+map.getWidth()*.5f,
@@ -84,11 +89,11 @@ final class LiteDirectionView extends View {
         pen.setColor(0xE70C1D25);
         canvas.drawCircle(0,0,17,pen);
         pen.setStyle(Paint.Style.STROKE);
-        pen.setColor(0xBFFFCF5A);
+        pen.setColor(hint==0?0xBFFFCF5A:0xBF80D6C1);
         pen.setStrokeWidth(1);
         canvas.drawCircle(0,0,16.5f,pen);
         canvas.rotate((float)Math.toDegrees(Math.atan2(direction.dy(), direction.dx())));
-        pen.setColor(0xFFFFCF5A);
+        pen.setColor(hint==0?0xFFFFCF5A:0xFF80D6C1);
         pen.setStrokeWidth(3.2f);
         if (direction.behind()) {
             canvas.translate(-4,0);

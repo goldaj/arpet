@@ -24,6 +24,43 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_only_anchored_camera_and_in_frame_projections_are_counted(self):
+        mode = reader["Mode"]("lite")
+        for i, delta in enumerate((None, 0, None)):
+            mode.observe(event(i, "lite.world", dict(cameraDeltaM=1+i, anchorDeltaM=delta,
+                               yawDeltaDeg=12+i, headingDeltaRad=0)), i, None)
+        self.assertEqual(list(mode.metrics["Fixe, écart caméra (cm)"]), [200])
+        self.assertEqual(list(mode.metrics["Fixe, rotation caméra (°)"]), [13])
+        for i, x in enumerate((.1, .2, 77, .2, .4, .5)):
+            if i in (4, 5):
+                mode.observe(event(i, "lite.replace", dict(placed=i == 4)), i, None)
+            mode.observe(event(i, "pet.draw", dict(groundUvDepthM=[x, .4, .8]), frame=i), i, None)
+            mode.observe(event(i, "lite.frame", dict(width=100, height=200, active=True, free=True,
+                               placementReady=True, pet=[1, 0]), frame=i), i, None)
+        self.assertEqual(len(mode.metrics["Déplacement appui projeté, hors cadre inclus (px)"]), 4)
+        self.assertEqual([round(x) for x in mode.metrics["Déplacement appui dans le cadre (px)"]], [10, 10])
+        for i, pet in enumerate((None, None, [1, 0]), start=6):
+            mode.observe(event(i, "lite.frame", dict(active=True, free=True, placementReady=True, pet=pet),
+                               frame=i), i, None)
+        self.assertEqual(mode.periods["Libre sans premier appui"], [[6, 7]])
+
+    def test_refused_replacements_do_not_count_as_disappearance(self):
+        mode = reader["Mode"]("lite")
+        for i, (name, data) in enumerate((
+                ("spawn", {"placed": False}), ("spawn", {"placed": False, "candidate": [1., 0.]}),
+                ("spawn", {"placed": True, "adjusted": True}), ("replace", {"placed": False, "preserved": True}),
+                ("replace", {"placed": True, "distanceM": 1.4}),
+                ("aim", {"reason": "DOWN", "tiltDeg": 25, "suggestedRadiusM": 4}),
+                ("aim", {"reason": "NomPrivé", "tiltDeg": 0, "suggestedRadiusM": None}))):
+            mode.observe(event(i, "lite."+name, data), 1., None)
+        self.assertEqual(mode.states["images en attente de placement Libre"], 2)
+        for key in ("images sans appui proposé en Libre", "placement décalé", "replacements en Libre",
+                    "replacements refusés, position préservée", "conseil de cadrage DOWN"):
+            self.assertEqual(mode.states[key], 1)
+        self.assertNotIn("NomPrivé", str(mode.states))
+        self.assertEqual(list(mode.metrics["Nouvel appui, distance au marcheur (m)"]), [1.4])
+        self.assertEqual(list(mode.metrics["Cadrage, autre rayon possible (m)"]), [4])
+
     def test_async_labels_do_not_duplicate_geometry(self):
         mode = reader["Mode"]("lite")
         for i, inference in enumerate((0, 1000000000)):

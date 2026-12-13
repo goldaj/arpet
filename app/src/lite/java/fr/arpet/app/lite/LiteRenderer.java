@@ -73,6 +73,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     private VisualFrameReader reader;
     private volatile PlacementView displayed;
+    private record FreeView(PlacementView image,Vec2 owner,int session){}
+    private volatile FreeView lastFreeView;
+    private int tiltHint;
+    private volatile int modeChanges;
+    private long nextHint;
+    private String placementHint="";
     private volatile long lastCameraImage=-1,lastRender=-1;
     private long firstImage;
     private Vec2 lastOwner,lastLens=ZERO;
@@ -119,7 +125,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         spatial.perception.active(value);
         if(!value)luma.disable();
         if(value){tracking.direct.start();tracking.worker.start();tracking.scene.start();}
-        else{displayed=null;tracking.direct.stop();tracking.worker.stop();tracking.scene.stop();}
+        else{displayed=null;lastFreeView=null;tracking.direct.stop();tracking.worker.stop();tracking.scene.stop();}
     }
     void displayDegrees(int degrees){displayDegrees=degrees;}
     long lastCameraImage(){return lastCameraImage;}
@@ -173,10 +179,66 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             }
         };
     }
-    void recenter(){
-        interaction.clear();
-        if(!world.movementEnabled())place(displayed,FixedPlacement.CENTRE);
-        else{world.reset();lastOwner=null;rechecking=false;previousPet=null;lastFrame=0;event="replacer";maxPetStep=0;}
+    /** Capture the displayed pose at the tap, never an arbitrary later one.
+     * A rejected request leaves movement, interaction and position intact. */
+    Runnable recenterAction(){
+        int mode=modeChanges;
+        var image=displayed;
+        var freeView=lastFreeView;
+        return ()->{
+            if(!active||mode!=modeChanges)return;
+            if(!world.movementEnabled()){
+                interaction.clear();place(image,FixedPlacement.CENTRE);
+                return;
+            }
+            boolean live=freeView!=null&&freeView.session()==sessionNumber&&displayed!=null;
+            var source=live?freeView.image():null;
+            var owner=live?freeView.owner():null;
+            var aim=frameFree(source,owner,SystemClock.elapsedRealtimeNanos());
+            boolean existing=world.placed();
+            boolean placed=aim.point()!=null&&world.placeFree(aim.point(),owner,tracking.room);
+            logPlacement("lite.replace",source,owner,aim,placed,existing&&!placed);
+            if(!placed){
+                String hint=placementMessage(aim.point()==null?aim:FreeFraming.BLOCKED,source,owner,
+                    SystemClock.elapsedRealtimeNanos(),true);
+                notifyUser(existing?hint+" · puis Replacer\nPosition conservée":hint,3200);
+                return;
+            }
+            interaction.clear();rechecking=false;previousPet=null;lastFrame=0;
+            event="replacer";maxPetStep=0;
+            notifyUser("Nouvel appui en Libre",1200);
+        };
+    }
+
+    private FreeFraming.Aim frameFree(PlacementView image,Vec2 owner,long now){
+        return FreeFraming.choose(image,owner,now,stream,world.initialRange(),world.framedRange(),
+            playArea,width,height);
+    }
+
+    private String placementMessage(FreeFraming.Aim aim,PlacementView image,Vec2 owner,long now,boolean manual){
+        if(!manual&&now<nextHint)return placementHint;
+        double suggestion=aim.reason()==FreeFraming.Reason.DOWN?
+            FreeFraming.suggest(image,owner,now,stream,world.radius(),playArea,width,height,tracking.room):0;
+        String text=aim.message();
+        if(suggestion>0)text+="\nou choisis "+fr.arpet.app.SceneSettings.metric(suggestion)+" dans Rayon";
+        if(manual||!text.equals(placementHint))SessionLog.event("lite.aim","reason",aim.reason(),
+            "tiltDeg",aim.arrow()*aim.degrees(),"suggestedRadiusM",suggestion>0?suggestion:null,
+            "currentRadiusM",world.radius(),"manual",manual);
+        nextHint=now+320*MS;
+        placementHint=text;
+        return text;
+    }
+
+    private void logPlacement(String name,PlacementView image,Vec2 owner,FreeFraming.Aim aim,
+                              boolean placed,boolean preserved){
+        var hit=image==null?null:LiteGeometry.groundHit(image.view(),image.camera(),image.height());
+        var a=playArea;
+        var point=aim.point();
+        SessionLog.event(name,"centreHit",hit,"candidate",point,"adjusted",point!=null&&!point.equals(hit),
+            "captureNs",image==null?null:image.time(),"placed",placed,"preserved",preserved,
+            "reason",point!=null&&!placed?FreeFraming.Reason.BLOCKED:aim.reason(),
+            "tiltDeg",aim.arrow()*aim.degrees(),"distanceM",point==null?null:point.distance(owner),
+            "safeTopPx",a==null?null:a.top(),"safeBottomPx",a==null?null:a.bottom());
     }
     volatile boolean seekingPaper;
     Consumer<Boolean> paperAiming=value->{};
@@ -261,6 +323,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         lastVisualTime=lastReport=0;nextReaderAttempt=0;readFailures=0;
     }
     void radius(double metres){
+        nextHint=0;
         world.radius(metres);
         SessionLog.event("lite.range","metres",world.radius(),"free",world.movementEnabled());
     }
@@ -268,14 +331,16 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(value)stopPaper("free");
         SessionLog.event("lite.movement","enabled",value);
         if(value!=world.movementEnabled()){
+            modeChanges++;lastFreeView=null;nextHint=0;
             tracking.room.flank.clear();
             tracking.room.seenFloor.clear();
         }
-        interaction.clear();world.setMovementEnabled(value);fixedYaw=yaw();
+        interaction.clear();world.setMovementEnabled(value);
         fixedAnchor=value?null:world.snapshot().position();
+        fixedYaw=fixedAnchor==null?Double.NaN:yaw();
         tracking.contact.place(fixedAnchor);
         fixedHeading=world.snapshot().heading();
-        fixedCamera=displayed==null?null:displayed.camera();
+        fixedCamera=fixedAnchor==null||displayed==null?null:displayed.camera();
         needsCentre=!value&&!world.placed();
         lastReport=0;previousMessage="";event=value?"reprise libre":"verrou";
     }
@@ -499,14 +564,14 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 unused){
         long start=SystemClock.elapsedRealtimeNanos();
         SessionLog.beginFrame("lite",start);
-        bearing=null;nextSpot=null;supportedFrame=rapidFrame=false;
+        bearing=null;nextSpot=null;supportedFrame=rapidFrame=false;tiltHint=0;
         guidesNs=0;
         try{draw();}
         finally{
             interaction.project(nextSpot);
             previousBearing=bearing;
             var cue=indicator;
-            if(cue!=null)cue.update(bearing);
+            if(cue!=null)cue.update(bearing,tiltHint);
             long ns=SystemClock.elapsedRealtimeNanos()-start;
             tracking.stats.render(ns);
             var pet=world.snapshot();
@@ -702,20 +767,21 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             // It must not move the inferred walker or trigger a new stride.
             Vec2 owner=tracking.centre.update(localCamera.horizontal(),motion.steps(),now,heightMetres-localCamera.height());
             lastOwner=owner;
-            Vec2 placement=hit;
+            lastFreeView=world.movementEnabled()&&displayed!=null?new FreeView(displayed,owner,sessionNumber):null;
             boolean startingFree=!world.placed()&&world.movementEnabled();
+            FreeFraming.Aim aim=null;
             if(startingFree){
-                PlacementView image=displayed;
-                placement=image==null?null:image.initialFreeHit(owner,now,stream,world.initialRange());
+                aim=frameFree(displayed,owner,now);
+                boolean placed=aim.point()!=null&&world.placeFree(aim.point(),owner,tracking.room);
+                logPlacement("lite.spawn",displayed,owner,aim,placed,false);
+                if(!placed&&aim.point()!=null)aim=FreeFraming.BLOCKED;
             }
             tracking.room.flank.observe(owner,motion.steps(),now,world.movementEnabled()&&world.placed(),view);
             tracking.room.seenFloor.observe(view,crop,time,world.movementEnabled()&&world.placed());
             if(world.movementEnabled()){
                 world.encounter.update(world.snapshot().position(),owner,localCamera.horizontal(),localCamera.height(),heightMetres,view,crop,time);
             }
-            PetController.Snapshot s=world.step(dt,owner,placement,true,world.movementEnabled()?tracking.room:tracking.obstacles);
-            if(startingFree)SessionLog.event("lite.spawn","centreHit",hit,"candidate",placement,
-                "adjusted",placement!=null&&!placement.equals(hit),"placed",s.position()!=null);
+            PetController.Snapshot s=world.step(dt,owner,null,true,world.movementEnabled()?tracking.room:tracking.obstacles);
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
             lighting.focus(view,crop,point,0);
@@ -735,11 +801,13 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "lensToCentreM",point==null?null:Math.hypot(point.distance(lens),camera.height()-radius),
                 "anchorDeltaM",fixedAnchor==null||s.position()==null?null:fixedAnchor.distance(s.position()),
                 "headingDeltaRad",fixedAnchor==null?null:s.heading()-fixedHeading,
-                "cameraDeltaM",fixedCamera==null?null:fixedCamera.distance(lens),
-                "yawDeltaDeg",fixedCamera==null?null:deltaYaw(),"hiddenS",tracking.stats.hiddenSeconds());
+                "cameraDeltaM",fixedAnchor==null||fixedCamera==null?null:fixedCamera.distance(lens),
+                "yawDeltaDeg",fixedAnchor==null||fixedCamera==null?null:deltaYaw(),"hiddenS",tracking.stats.hiddenSeconds());
             if(s.position()==null){
                 drawGuides(s,owner,hit,now,visualEnabled);
-                status("Vise le sol à environ 1 à 1,6 m"+guideReport());return;
+                tiltHint=aim==null?0:aim.arrow();
+                status((aim==null?"Vise une zone dégagée du sol":
+                    placementMessage(aim,displayed,owner,now,false))+guideReport());return;
             }
             if(!world.movementEnabled()&&fixedAnchor==null)captureAnchor(lens,"verrou");
             if(fixedCamera==null&&!world.movementEnabled())fixedCamera=lens;

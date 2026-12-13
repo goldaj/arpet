@@ -7,7 +7,7 @@ import fr.arpet.core.PetTuning;
 /** A tap consumes exactly the previously displayed camera projection, or fails.
  * The view matrix is a snapshot, never the GL thread's mutable matrix. */
 record PlacementView(float[] view,LiteGeometry.Crop crop,Vec2 camera,double height,long time,int stream) {
-    private boolean current(long now,int currentStream){
+    boolean current(long now,int currentStream){
         return currentStream==stream && time>0&&now>=time&&now-time<=CaptureTiming.MAX_IMAGE_AGE;
     }
 

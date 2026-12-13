@@ -18,5 +18,8 @@ public record RoamRange(double metres) {
     public double settle() { return Math.min(2.35, 1.25 + .32*(metres-2)); }
     public double preferred() { return follow() - .10; }
     public double initial() { return Math.min(PetTuning.PREFERRED_MAX,preferred()); }
+    /** A wider user-selected ring can accommodate a shallower camera.
+     * Leave room to stop before the follow threshold. */
+    public double framed() { return Math.min(4.0,preferred()); }
     public double stride() { return Math.min(1.42,PetTuning.WANDER_MAX_DISTANCE+.22*Math.max(0,metres-2)); }
 }

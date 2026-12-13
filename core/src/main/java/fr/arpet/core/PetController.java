@@ -174,6 +174,17 @@ public final class PetController {
         return true;
     }
 
+    /** Explicit Libre placement. Validate before mutating any state so a
+     * missing or obstructed ray never erases a live companion. */
+    public boolean placeFree(Vec2 owner, Vec2 point, Ground ground) {
+        if (!movementEnabled || owner == null || point == null || ground == null) return false;
+        double d = point.distance(owner);
+        if (!(d >= PetTuning.PREFERRED_MIN && d <= range.framed()) || !ground.canOccupy(point)) return false;
+        reset();
+        place(point, owner);
+        return true;
+    }
+
     /** Re-express state in a new anchor coordinate frame, without changing its world position. */
     public void rebase(UnaryOperator<Vec2> transform) {
         if (position == null) return;

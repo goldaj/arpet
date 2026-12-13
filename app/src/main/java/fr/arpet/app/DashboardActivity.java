@@ -264,7 +264,7 @@ public final class DashboardActivity extends Activity {
             "Les journaux se trouvent dans Android/data/fr.arpet.app/files/Documents. Les vidéos sont dans Films/ARPet.";
         new AlertDialog.Builder(this).setTitle("À la rencontre de ton compagnon")
             .setMessage("Règle la hauteur de l’objectif avant de commencer. Vise un sol avec des détails, à un ou deux mètres. Laisse la caméra voir le sol autour du compagnon, surtout quand tu t’approches.\n\n"+
-                "En Fixe, touche le sol pour le déplacer. En Libre, il se promène tout seul. Replacer le ramène devant toi. Le suivi Lite reste une estimation et peut glisser si le sol est uni ou masqué.\n\n"+
+                "En Fixe, touche le sol pour le déplacer. En Libre, il se promène tout seul. Vise le sol et touche Replacer pour le ramener. S’il manque de place, il garde sa position. Le suivi Lite peut glisser sur un sol uni ou masqué.\n\n"+
                 "Caresse son pelage, attrape les trois étoiles et débloque la danse à 10 points. Une absence ne fait perdre aucun point.\n\n"+
                 "Simulation fonctionne sans caméra. ARCore demande un appareil compatible. La localisation y est facultative pour le diagnostic.\n\n"+
                 "Mesures et Tracés montrent les calculs. "+storage+" Un journal sans image ni position GPS est créé à chaque lancement. Tu choisis si tu veux l’envoyer avec le film.")

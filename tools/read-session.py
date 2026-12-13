@@ -217,7 +217,10 @@ class Mode:
                     self.add("Écart de hauteur caméra (cm)", abs(a[1]-b[1]), 100)
         a, b = prev.get("groundUvDepthM"), draw.get("groundUvDepthM")
         if vector(a, 3) and vector(b, 3) and min(a[2], b[2]) > 0 and all(size):
-            self.add("Déplacement appui projeté (px)", math.hypot((a[0]-b[0])*size[0], (a[1]-b[1])*size[1]))
+            shift = math.hypot((a[0]-b[0])*size[0], (a[1]-b[1])*size[1])
+            self.add("Déplacement appui projeté, hors cadre inclus (px)", shift)
+            if all(0 <= v <= 1 for v in (*a[:2], *b[:2])):
+                self.add("Déplacement appui dans le cadre (px)", shift)
         a, b = prev.get("view"), draw.get("view")
         if vector(a, 16) and vector(b, 16):
             # ||R1 - R2||² = 8 sin²(angle/2), translation exclue.
@@ -259,6 +262,8 @@ class Mode:
         flags = {"sans suivi": lost, "bloqué": d.get("blocked")}
         if lite:
             flags.update({"centre hors champ": d.get("offscreen"), "centre derrière": d.get("behind")})
+            flags["Libre sans premier appui"] = (d.get("active") and d.get("free") and d.get("placementReady")
+                                               and "pet" in d and d["pet"] is None)
         for label, active in flags.items():
             if active:
                 self.states[label] += 1
@@ -331,6 +336,24 @@ class Mode:
         elif name == "lite.spawn":
             if d.get("placed"):
                 self.states["placement décalé" if d.get("adjusted") else "placement centré"] += 1
+            else:
+                self.states["images en attente de placement Libre"] += 1
+                if d.get("candidate") is None:
+                    self.states["images sans appui proposé en Libre"] += 1
+        elif name == "lite.replace":
+            if d.get("placed"):
+                self.previous = None
+                self.states["replacements en Libre"] += 1
+                self.add("Nouvel appui, distance au marcheur (m)", d.get("distanceM"))
+            elif d.get("preserved"):
+                self.states["replacements refusés, position préservée"] += 1
+            else:
+                self.states["demandes sans premier appui"] += 1
+        elif name == "lite.aim":
+            if d.get("reason") in ("PANEL", "DOWN", "UP", "WAIT", "BLOCKED", "ROLL", "CLEAR"):
+                self.states["conseil de cadrage "+d["reason"]] += 1
+            self.add("Cadrage, inclinaison proposée (°)", d.get("tiltDeg"))
+            self.add("Cadrage, autre rayon possible (m)", d.get("suggestedRadiusM"))
         elif name == "lite.world":
             self.add("Rayon choisi (m)", d.get("roamM"))
             self.add("Libre, distance au centre de marche (m)", d.get("walkerDistanceM"))
@@ -356,12 +379,15 @@ class Mode:
             self.add("Sol, distance horizontale (m)", d.get("distanceM"))
             self.add("Distance objectif-centre (m)", d.get("lensToCentreM"))
             self.add("Diamètre projeté de 48 cm (px)", d.get("nominalDiameterPx"))
-            for key, label in (("cameraDeltaM", "caméra"), ("anchorDeltaM", "compagnon")):
-                self.add("Fixe, écart "+label+" (cm)", d.get(key), 100)
-            if finite(d.get("yawDeltaDeg")):
-                self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
-            if finite(d.get("headingDeltaRad")):
-                self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
+            # Les anciennes versions pouvaient conserver une origine caméra
+            # au retour en Libre, même sans position verrouillée.
+            if finite(d.get("anchorDeltaM")):
+                for key, label in (("cameraDeltaM", "caméra"), ("anchorDeltaM", "compagnon")):
+                    self.add("Fixe, écart "+label+" (cm)", d.get(key), 100)
+                if finite(d.get("yawDeltaDeg")):
+                    self.add("Fixe, rotation caméra (°)", abs(d["yawDeltaDeg"]))
+                if finite(d.get("headingDeltaRad")):
+                    self.add("Fixe, rotation corps (°)", abs(math.degrees(d["headingDeltaRad"])))
         elif name == "lite.recheck":
             self.states["contrôles du relief au repos"] += 1
             self.add("Contrôle du relief, durée (ms)", d.get("elapsedNs"), 1e-6)

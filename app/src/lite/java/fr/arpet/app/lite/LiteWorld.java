@@ -23,6 +23,11 @@ final class LiteWorld {
     void attend(){pet.attend();}
     void setMovementEnabled(boolean enabled){pet.setMovementEnabled(enabled);encounter.reset();together.clear();}
     boolean placeFixed(Vec2 point,Vec2 owner,Ground ground){return pet.placeFixed(point,owner,ground);}
+    boolean placeFree(Vec2 point,Vec2 owner,Ground ground){
+        if(!pet.placeFree(owner,point,ground))return false;
+        encounter.reset();together.clear();
+        return true;
+    }
     boolean movementEnabled(){return pet.movementEnabled();}
     boolean blocked(){return pet.blocked();}
     boolean placed(){return pet.hasPosition();}
@@ -31,6 +36,7 @@ final class LiteWorld {
     void radius(double metres){pet.range(new fr.arpet.core.RoamRange(metres));}
     double radius(){return pet.range().metres();}
     double initialRange(){return pet.range().initial();}
+    double framedRange(){return pet.range().framed();}
     double speed(){return pet.speed();}
     int discoveries(){return pet.discoveries();}
     int diversions(){return pet.diversions();}

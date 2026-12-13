@@ -10,11 +10,33 @@ TOOLS = Path(__file__).resolve().parents[1]
 walk = runpy.run_path(str(TOOLS/'replay-walk.py'))['segments']
 rise = runpy.run_path(str(TOOLS/'replay-height.py'))['records']
 compare = runpy.run_path(str(TOOLS/'compare-walk.py'))
+framing = runpy.run_path(str(TOOLS/'replay-framing.py'))['records']
 
 
 def event(kind, n, **data):
     return json.dumps(dict(event=kind, elapsedMs=n*40, frame=n,
                            frameNs=1_000_000_000+n*40_000_000, data=data)).encode()
+
+
+class FramingTest(unittest.TestCase):
+    def test_only_a_complete_unbroken_placement_attempt(self):
+        def candidate(n):
+            return [event("lite.image", n, captureNs=n, tanX=.4, tanY=.8),
+                    event("lite.pose", n, captureNs=n, camera=[1., 2.], heightM=1.75, view=list(range(16))),
+                    event("lite.spawn", n, candidate=[1., 0.], placed=True),
+                    event("lite.world", n, centre=[1.2, 1.8]),
+                    event("lite.frame", n, free=True, placementReady=True)]
+        interrupted = candidate(3)
+        interrupted.insert(3, event('lite.stream', 3))
+        bad = candidate(4)
+        bad[0] = event("lite.image", 4, captureNs=1, tanX=.4, tanY=.8)
+        rows = [*candidate(1), event('video.start', 1, startMs=40), *candidate(2),
+                *interrupted, *bad, *candidate(5)[1:], *candidate(6)]
+        samples = list(framing(rows))
+        self.assertEqual([r[0] for r in samples], [.04, .08, .24])
+        self.assertEqual([r[1] for r in samples], [0, 0, 1])
+        self.assertEqual(samples[0][2:12], [1, 1, 1, 1.75, 1., 2., 1.2, 1.8, .4, .8])
+        self.assertTrue(all(len(r) == 28 for r in samples))
 
 
 def free(n, *, stream=1, session=1, active=True, called=False, spawn=False, free=True):

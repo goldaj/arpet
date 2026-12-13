@@ -273,7 +273,7 @@ public final class LiteActivity extends Activity {
         if(!foreground)return;
         if(!hasCamera()){askCamera();return;}
         if(!orientationAvailable)orientationAvailable=poseSource.start();
-        surface.queueEvent(renderer::recenter);
+        surface.queueEvent(renderer.recenterAction());
         if(!camera.running()&&!recovery.restarting())restartCamera(true);
     }
     private void steps(){
@@ -396,7 +396,7 @@ public final class LiteActivity extends Activity {
     @Override protected void onPause(){
         foreground=false;ui.removeCallbacks(clock);ui.removeCallbacks(watchdog);ui.removeCallbacks(reopen);recovery.reset();renderer.active(false);camera.stop();renderer.optics(null);poseSource.stop();surface.onPause();
         renderer.spatial.reset();
-        renderer.indicator.update(null);
+        renderer.indicator.update(null,0);
         super.onPause();
     }
     @Override protected void onDestroy(){
