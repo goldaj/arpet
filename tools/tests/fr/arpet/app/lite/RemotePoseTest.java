@@ -34,6 +34,15 @@ public final class RemotePoseTest {
               &&w.epoch()!=q.epoch()&&w.size()==1,"gap retained");
         return q;
     }
+    private static PoseWindow.Query step(){
+        var window=new PoseWindow();
+        PoseWindow.Query q=null;
+        for(int i=0;i<18;i++){
+            q=window.append(new PoseWindow.Row((1+i)*100*MS,ZERO,i<15?1.25:1.318,.95,ZERO,0,ZERO,0),.08);
+        }
+        test(q!=null,"persistent step not submitted");
+        return q;
+    }
     private static PoseWindow.Reply msg(PoseWindow.Query q,long epoch,long serial,long stamp,float x,float y,float trust){
         byte[] wire=ByteBuffer.allocate(PoseWindow.REPLY_SIZE).putInt(PoseWindow.RESPONSE)
             .putLong(epoch).putLong(serial).putLong(stamp).putFloat(x).putFloat(y).putFloat(0)
@@ -73,14 +82,17 @@ public final class RemotePoseTest {
             Properties p=new Properties();
             try(InputStream in=Files.newInputStream(Path.of(args[0]))){p.load(in);}
             try(PoseLink link=new PoseLink(p.getProperty("address"),p.getProperty("certificate"))){
-                for(int i=0;i<8;i++){
-                    var packet=sample();
+                for(int i=0;i<9;i++){
+                    boolean persistent=i==8;
+                    var packet=persistent?step():sample();
                     test(link.offer(packet),"request not submitted");
                     PoseWindow.Reply r=null;
                     for(int j=0;j<800&&r==null&&link.failures()==0;j++){Thread.sleep(5);r=link.poll();}
                     test(r!=null,"connection "+link.issue());
-                    test(r.height()<-.07&&r.height()>-.115&&r.trust()>.7,"incorrect response");
-                    System.out.printf("PASS server, y=%.4f, round trip %.1f ms%n",r.height(),r.roundtripNs()/1e6);
+                    System.out.printf(java.util.Locale.ROOT,"%s y=%.4f, trust=%.2f, server %d μs, round trip %.1f ms%n",
+                        persistent?"persistent":"outlier",r.height(),r.trust(),r.cpuMicros(),r.roundtripNs()/1e6);
+                    if(persistent)test(Math.abs(r.height()+.068)<.003&&r.trust()>.65,"persistent step not corrected");
+                    else test(r.height()<-.07&&r.height()>-.115&&r.trust()>.7,"incorrect response");
                     Thread.sleep(100);
                 }
             }
