@@ -58,6 +58,8 @@ public final class WalkingSceneTest {
         boolean room="room".equals(InstrumentationRegistry.getArguments().getString("sceneKind"));
         int[] counts=new int[SceneObjects.CLASSES];
         var times=new ArrayList<Long>();
+        var baseTimes=new ArrayList<Long>();
+        int basePixels=0,baseFrames=0,limited=0;
         boolean export="true".equals(InstrumentationRegistry.getArguments().getString("walkDiagnostics"));
         String follow=InstrumentationRegistry.getArguments().getString("sceneFollow");
         if(follow!=null)assertTrue(follow.matches("[a-z0-9_-]+[.]apd"));
@@ -86,6 +88,15 @@ public final class WalkingSceneTest {
                 var camera=SceneTriangulation.Camera.from(frame,pose);
                 var view=new DepthSweep.View(frame,camera,mask);
                 var stereo=sweep.measure(view);
+                var contact=sweep.contacts();
+                if(contact.elapsed()>0){
+                    baseTimes.add(contact.elapsed()/1000);
+                    basePixels+=contact.pixels();
+                    if(contact.pixels()>0)baseFrames++;
+                    if(contact.limited())limited++;
+                    assertTrue(contact.rechecks()<=4800&&contact.tried()<=168);
+                    assertEquals(time,contact.time());
+                }
                 var model=atlas.update(camera,stereo,Collections.emptyList());
                 var ranges=ObjectRanges.solve(view,stereo,model);
                 var layer=DepthMatte.build(view,stereo,ranges);
@@ -119,6 +130,12 @@ public final class WalkingSceneTest {
                 }
             }
             Collections.sort(times);
+            Collections.sort(baseTimes);
+            int measured=baseTimes.size();
+            if(measured>0)Log.i("ARPet-test","contacts="+measured+" extended="+baseFrames+
+                " pixels="+basePixels+" limited="+limited+" contactUs p50="+
+                baseTimes.get(measured/2)+" p95="+baseTimes.get(19*measured/20));
+            if(archive.equals("cabinet.apd"))assertTrue("missing cabinet contours",baseFrames>0);
             if(profile!=null)profile.report();
             if(room)Log.i("ARPet-test","room views="+nMeasured+" objects="+Arrays.toString(counts));
             Log.i("ARPet-test","scenes="+count+" framesWithPerson="+nPeople+

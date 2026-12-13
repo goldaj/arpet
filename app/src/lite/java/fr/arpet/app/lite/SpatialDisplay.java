@@ -117,6 +117,12 @@ final class SpatialDisplay {
                 g.world("surface.upright",0xEDFFA45D,vp,edges[i],edges[i+2],edges[i+1],
                     edges[i],edges[i+3],edges[i+1]);
         }
+        if(last!=null&&now>=last.contacts().time()&&now-last.contacts().time()<650*MS){
+            float[] edges=last.contacts().spans();
+            for(int i=0;i<edges.length;i+=6)
+                g.world("surface.base",0xDE65C8FF,vp,edges[i],edges[i+1],edges[i+2],
+                    edges[i+3],edges[i+4],edges[i+5]);
+        }
         int cap=Math.max(1,(map.cloud().size()+149)/150);
         for(int i=0;i<map.cloud().size();i+=cap){
             var cell=map.cloud().get(i);

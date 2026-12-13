@@ -23,7 +23,7 @@ final class ScenePerception {
                   long startLag,long nextMeasurement){}
     record Result(long stamp,SurfaceAtlas.Model model,Semantic segmentation,DepthMatte.Layer geometry,
                   PlaceBook.Reading place,int points,long duration,long nextNs,boolean loaded,
-                  UprightSweep.Review uprights,Timing timing){}
+                  UprightSweep.Review uprights,BaseContour.Review contacts,Timing timing){}
     private final PlaceShelf shelf;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
         var t=new Thread(()->{
@@ -50,7 +50,7 @@ final class ScenePerception {
     private record Request(DepthSweep.View raw,List<SceneTracks.Line> lines,boolean measured,
                            boolean strained,boolean held,long token){}
     private record Evidence(Request request,DepthSweep.Result stereo,SurfaceAtlas.Model model,
-                            UprightSweep.Review uprights,int lost,long delay){}
+                            UprightSweep.Review uprights,BaseContour.Review contacts,int lost,long delay){}
     /** Only the geometry worker can replace a preview with a measurement
      * of the same pixels. The interpreter receives no mutable mapping state. */
     private static final class Ticket {
@@ -288,10 +288,11 @@ final class ScenePerception {
                     // The measured pass already published its timing and its
                     // points. Keep any newer geometry in its own coordinates.
                     ready=new Result(latest.stamp(),withdrawn>0?model:latest.model(),semantic,newer?latest.geometry():null,
-                        familiar,latest.points(),latest.duration(),nextInfer,loaded,latest.uprights(),latest.timing());
+                        familiar,latest.points(),latest.duration(),nextInfer,loaded,latest.uprights(),
+                        latest.contacts(),latest.timing());
                 }else{
                     ready=new Result(t,withdrawn>0?model:e.model,semantic,null,familiar,0,finish-output.start(),nextInfer,
-                        loaded,e.uprights,span);
+                        loaded,e.uprights,e.contacts,span);
                 }
             }
             if(SessionLog.enabled())log(e,span,layer,null,false,new Revision(key,pixels,withdrawn),
@@ -334,6 +335,7 @@ final class ScenePerception {
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
         var uprights=sweep.uprights();
+        var contacts=sweep.contacts();
         long finish=SystemClock.elapsedRealtimeNanos(),cost=finish-before;
         cpu=android.os.Debug.threadCpuTimeNanos()-cpu+(output==null?0:output.cpu());
         if(measured&&stereo.tested()>0&&(!firstPair||cost>=(strained?11:17)*MS))
@@ -341,7 +343,7 @@ final class ScenePerception {
         if(measured)geometryCost=geometryCost==0?cost:(3*geometryCost+cost)/4;
         long resume=measured?StereoBudget.nextMeasurement(t,start,geometryCost,strained):0;
         long delay=measured?resume-t:0;
-        var evidence=new Evidence(q,stereo,model,uprights,lost,delay);
+        var evidence=new Evidence(q,stereo,model,uprights,contacts,lost,delay);
         if(deferred){
             job.evidence=evidence;
             // Do not publish an empty preview while waiting for its labels.
@@ -357,7 +359,7 @@ final class ScenePerception {
                 still.remember(t,sweep.snapshot());
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
-                loaded,uprights,span);
+                loaded,uprights,contacts,span);
         }
         // An early result can include part of the preview that preceded a
         // measured pose. Account for the whole interval in the session log.
@@ -373,6 +375,7 @@ final class ScenePerception {
         boolean measured=q.measured&&!asynchronous;
         var stereo=e.stereo;
         var uprights=e.uprights;
+        var contacts=e.contacts;
         var model=e.model;
         SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"supportedView",q.held,
             "asyncMask",asynchronous,"labelledKey",asynchronous&&revision.key,"maskPending",flight!=null,
@@ -389,6 +392,10 @@ final class ScenePerception {
             "keyNs",measured?stereo.keyTime():-1,
             "verticals",measured?uprights.detected():0,"verticalData",measured?uprights.spans():null,
             "panels",measured?uprights.panels():0,"panelPixels",measured?uprights.pixels():0,
+            "baseTrials",measured?contacts.tried():0,"baseColumns",measured?contacts.columns():0,
+            "basePixels",measured?contacts.pixels():0,"baseChecks",measured?contacts.rechecks():0,
+            "baseLimited",measured&&contacts.limited(),"baseNs",measured?contacts.elapsed():0,
+            "baseSpans",measured?contacts.spans():null,
             "points",measured?stereo.points().size():0,"checked",measured?stereo.checked():0,
             "retained",model.cloud().size(),"waiting",model.waiting(),"retired",model.retired(),
             "contradictions",model.conflicts(),"floor",model.floor().size(),"blocks",model.blocks().size(),

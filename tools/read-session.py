@@ -431,6 +431,16 @@ class Mode:
                     self.add("Relief, verticales triangulées", len(d["verticalData"]) // 4)
                 self.add("Relief, façades retenues", d.get("panels"))
                 self.add("Relief, pixels de façade", d.get("panelPixels"))
+                self.add("Relief, pieds de meuble examinés", d.get("baseTrials"))
+                self.add("Relief, colonnes au contact du sol", d.get("baseColumns"))
+                self.add("Relief, pixels ajoutés par contact", d.get("basePixels"))
+                self.add("Relief, pixels revérifiés par contact", d.get("baseChecks"))
+                if finite(d.get("baseNs")) and d["baseNs"] > 0:
+                    self.add("Relief, durée des tests de contact (ms)", d["baseNs"], 1e-6)
+                if d.get("baseLimited") is True:
+                    self.states["calculs du contact plafonnés"] += 1
+                if isinstance(d.get("baseSpans"), list):
+                    self.add("Relief, segments de contact tracés", len(d["baseSpans"]) // 6)
                 if d.get("stereoStride") in (1, 2, 4, 8) and finite(d.get("stereoStride")):
                     self.add("Relief, grille demandée (%)", 100 / d["stereoStride"])
                 self.add("Relief, pixels géométriques", d.get("mesh"))

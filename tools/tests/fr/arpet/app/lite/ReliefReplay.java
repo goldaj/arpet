@@ -18,6 +18,15 @@ public final class ReliefReplay {
     private static final int W=128,H=192,SIZE=W*H;
     private static final class Quality {
         final List<Double> errors=new ArrayList<>(),costs=new ArrayList<>();
+        final List<Double> contactTimes=new ArrayList<>();
+        int extended,limited,pixels;
+        void contacts(BaseContour.Review contact){
+            if(contact.elapsed()==0)return;
+            contactTimes.add(contact.elapsed()*1.e-6);
+            if(contact.limited())limited++;
+            if(contact.pixels()>0)extended++;
+            pixels+=contact.pixels();
+        }
         final MatteReplay.Counts[] bins={new MatteReplay.Counts(1.5),new MatteReplay.Counts(2),new MatteReplay.Counts(2.5)};
         int views,confirmed,floors,blocks,shelves,masked,outliers,ground,empty,labels,objects;
         int furniture,usable;
@@ -74,6 +83,9 @@ public final class ReliefReplay {
         }
         void report(){
             Collections.sort(errors);Collections.sort(costs);
+            Collections.sort(contactTimes);
+            System.out.printf("contacts=%d étendus=%d pixels=%d plafonds=%d · durée PC ms p50=%.3f p95=%.3f%n",
+                contactTimes.size(),extended,pixels,limited,q(contactTimes,.5),q(contactTimes,.95));
             System.out.printf("vues=%d confirmées=%d sol=%d obstacles=%d plateaux=%d masque=%d · objets=%d/%d mobilier=%d/%d%n",
                 views,confirmed,floors,blocks,shelves,masked,objects,labels,usable,furniture);
             System.out.printf("erreur cm p50=%.2f p95=%.2f · >25%%=%d/%d · durée PC ms p50=%.2f p95=%.2f%n",
@@ -115,6 +127,7 @@ public final class ReliefReplay {
                 long start=System.nanoTime();
                 var view=new DepthSweep.View(frame,camera,mask);
                 var result=sweep.measure(view,stride);
+                report.contacts(sweep.contacts());
                 var model=atlas.update(camera,result,List.of());
                 var ranges=ObjectRanges.solve(view,result,model);
                 var matte=DepthMatte.build(view,result,ranges);

@@ -180,6 +180,8 @@ class SessionVersionTest(unittest.TestCase):
         mode = reader["Mode"]("lite")
         mode.observe(event(1, "lite.spatial", {"captureNs": 22, "measured": True, "cpuNs": 5_000_000,
                      "verticals": 6, "verticalData": [0]*8, "panels": 1, "panelPixels": 240,
+                     "baseTrials": 57, "baseColumns": 4, "basePixels": 320, "baseChecks": 781,
+                     "baseNs": 2500000, "baseLimited": True, "baseSpans": [0]*24,
                      "inferenceNs": 60_000_000, "known": True, "name": "TextePrivé", "mesh": 321, "revalidated": 123,
                      "objectData": [15] + [0]*10 + [1]}), 1., None)
         mode.observe(event(2, "lite.spatial", {"inferenceNs": 0, "maskReused": True}), 2., None)
@@ -196,6 +198,10 @@ class SessionVersionTest(unittest.TestCase):
         self.assertEqual(list(mode.metrics["Relief, verticales triangulées"]), [2])
         self.assertEqual(list(mode.metrics["Relief, façades retenues"]), [1])
         self.assertEqual(list(mode.metrics["Relief, pixels de façade"]), [240])
+        self.assertEqual(list(mode.metrics["Relief, pixels ajoutés par contact"]), [320])
+        self.assertEqual(list(mode.metrics["Relief, durée des tests de contact (ms)"]), [2.5])
+        self.assertEqual(list(mode.metrics["Relief, segments de contact tracés"]), [4])
+        self.assertEqual(mode.states["calculs du contact plafonnés"], 1)
         self.assertEqual(list(mode.metrics["Relief, pixels revalidés"]), [123])
         self.assertEqual(list(mode.metrics["Occultation, âge du second masque (ms)"]), [28.])
         self.assertEqual(list(mode.metrics["Segmentation (ms)"]), [60.])
