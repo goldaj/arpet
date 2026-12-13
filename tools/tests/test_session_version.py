@@ -135,7 +135,11 @@ class SessionVersionTest(unittest.TestCase):
                      "objectData": [15] + [0]*10 + [1]}), 1., None)
         mode.observe(event(2, "lite.spatial", {"inferenceNs": 0, "maskReused": True}), 2., None)
         mode.observe(event(3, "lite.occlusion", {"captureNs": 80_000_000, "sourceNs": 2_000_000,
-                     "secondSourceNs": 52_000_000}), 3., None)
+                     "secondSourceNs": 52_000_000, "partialCandidates": 2, "partialBlocks": 18,
+                     "partialPixels": 309}), 3., None)
+        self.assertEqual(list(mode.metrics["Occultation, silhouettes à vérifier par zones"]), [2])
+        self.assertEqual(list(mode.metrics["Occultation, zones confirmées"]), [18])
+        self.assertEqual(list(mode.metrics["Occultation, échantillons de ces zones"]), [309])
         mode.observe(event(4, "lite.remoteDeferred", {"innovationM": .014}), 4., None)
         mode.observe(event(5, "lite.placeError", {"read": True}), 5., None)
         self.assertEqual(mode.states["échecs de lecture des lieux"], 1)

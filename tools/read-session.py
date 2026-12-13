@@ -452,6 +452,9 @@ class Mode:
             self.add("Occultation, projection (ms)", d.get("projectNs"), 1e-6)
             self.add("Pixels du masque projeté", d.get("pixels"))
             self.add("Silhouettes mobiles rejetées", d.get("rejected"))
+            self.add("Occultation, silhouettes à vérifier par zones", d.get("partialCandidates"))
+            self.add("Occultation, zones confirmées", d.get("partialBlocks"))
+            self.add("Occultation, échantillons de ces zones", d.get("partialPixels"))
             if finite(d.get("captureNs")) and finite(d.get("sourceNs")):
                 self.add("Occultation, âge du masque (ms)", d["captureNs"] - d["sourceNs"], 1e-6)
             if finite(d.get("captureNs")) and finite(d.get("secondSourceNs")):

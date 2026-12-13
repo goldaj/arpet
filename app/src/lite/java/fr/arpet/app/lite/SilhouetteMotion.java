@@ -13,8 +13,11 @@ final class SilhouetteMotion {
     private int count,w,h;
     private boolean colour;
     int x,y;
+    boolean partial;
+    private int proposal,candidateX,candidateY;
 
     boolean follow(DepthMatte.Layer layer,SceneObjects.Shape shape,Camera to,GroundFlow.Frame recent,V delta){
+        partial=false;proposal=Integer.MAX_VALUE;
         if(shape.pixels()<150||shape.width()<8||shape.height()<10)return false;
         var source=layer.view().image();
         var old=layer.view().camera();
@@ -60,7 +63,22 @@ final class SilhouetteMotion {
                 int value=cost(recent,i,j);
                 if(value<best){best=value;dx=i;dy=j;}
             }
-            if(best>20*count)return false;
+            if(best>20*count){
+                // A turn or an arm motion can spoil the full template. A
+                // secondary minimum only proposes where to look for smaller
+                // independently verified patches. It never grants a full mask.
+                if(!colour||count<24||age>365||shape.label()!=SceneObjects.PERSON
+                        ||proposal==Integer.MAX_VALUE)return false;
+                int a=candidateX,b=candidateY;
+                if(Math.abs(a-u)+Math.abs(b-v)>1)
+                    for(int j=b-3;j<=b+3;j++)for(int i=a-3;i<=a+3;i++)cost(recent,i,j);
+                if(proposal>25*count)return false;
+                double travel=Math.hypot(candidateX,candidateY);
+                double vertical=candidateX*to.right().y()+candidateY*to.up().y();
+                if(travel<8||Math.abs(vertical)>2+.45*travel)return false;
+                x=candidateX;y=candidateY;partial=true;
+                return true;
+            }
             for(int j=-up;j<=up;j+=8)for(int i=-extent;i<=extent;i+=8){
                 if(Math.abs(i-dx)+Math.abs(j-dy)<12)continue;
                 second=Math.min(second,cost(recent,i,j));
@@ -85,7 +103,11 @@ final class SilhouetteMotion {
             sum+=Math.min(40,diff);
             if(diff<=20)hits++;
         }
+        int score=sum+(Math.abs(u)+Math.abs(v))*count/45;
+        if(2*seen>=count&&100*hits>=38*seen&&score<proposal){
+            proposal=score;candidateX=u;candidateY=v;
+        }
         if(2*seen<count||100*hits<57*seen)return 100*count;
-        return sum+(Math.abs(u)+Math.abs(v))*count/45;
+        return score;
     }
 }

@@ -16,15 +16,22 @@ final class DepthMatte {
     record Frame(int w,int h,ByteBuffer texture,int pixels,int shifted,int stale,long stamp){}
     private final int w,h;
     private final byte[] near;
+    private final byte[] upload;
     private final ByteBuffer texture;
     private final int[] sx=new int[25],sy=new int[25];
-    private final boolean[] valid=new boolean[25];
+    private final boolean[] valid=new boolean[25],partial=new boolean[25];
     private final int[] dx=new int[29],dy=new int[29];
+    private final int[] sortedX=new int[29],sortedY=new int[29];
     private final SilhouetteMotion motion=new SilhouetteMotion();
+    private final PartialSilhouette patches;
+    int partialCandidates(){return patches.candidates();}
+    int partialBlocks(){return patches.blocks();}
+    int partialPixels(){return patches.pixels();}
 
     DepthMatte(int w,int h){
         this.w=w;this.h=h;
-        near=new byte[w*h];texture=ByteBuffer.allocateDirect(w*h*2);
+        patches=new PartialSilhouette(w,h);
+        near=new byte[w*h];upload=new byte[w*h*2];texture=ByteBuffer.allocateDirect(upload.length);
     }
     private static void write(byte[] distances,int at,double bound){
         int n=(int)Math.ceil(bound/STEP);
@@ -101,6 +108,7 @@ final class DepthMatte {
     }
     private int shifted,stale;
     Frame project(Layer layer,Layer extra,Camera target,GroundFlow.Frame recent){
+        patches.begin();
         if(target==null)return null;
         Arrays.fill(near,(byte)0);
         shifted=stale=0;
@@ -120,8 +128,9 @@ final class DepthMatte {
                     d=Math.max(Math.max(a,b),Math.max(c,e));
             }
             if(d!=0)count++;
-            texture.put((byte)d).put((byte)(d==0?0:255));
+            upload[2*i]=(byte)d;upload[2*i+1]=(byte)(d==0?0:255);
         }
+        texture.put(upload);
         texture.flip();
         return count<10?null:new Frame(w,h,texture,count,shifted,stale,lastSource);
     }
@@ -132,8 +141,13 @@ final class DepthMatte {
         long age=target.time()-source.time();
         V delta=source.centre().minus(target.centre());
         if(age<0||age>850*MS||delta.norm()>.48||source.forward().dot(target.forward())<.87)return -1;
+        var original=layer.view.image();
+        boolean colour=layer.mobiles>0&&age>50*MS&&recent!=null&&w%4==0&&h%4==0
+            &&original.chroma()!=null&&recent.chroma()!=null
+            &&original.chroma().length==w*h/8&&recent.chroma().length==w*h/8;
+        var map=new RayTransfer(source,target);
         if(layer.mobiles>0){
-            Arrays.fill(valid,false);Arrays.fill(sx,0);Arrays.fill(sy,0);
+            Arrays.fill(valid,false);Arrays.fill(partial,false);Arrays.fill(sx,0);Arrays.fill(sy,0);
             int budget=3;
             for(var s:layer.view.mask().objects())if(SceneObjects.moving(s.label())){
                 if(age>510*MS){stale++;continue;}
@@ -144,7 +158,9 @@ final class DepthMatte {
                     if(!ok&&budget>0&&s.pixels()>=150){
                         budget--;
                         if(motion.follow(layer,s,target,recent,delta)){
-                            sx[s.id()]=motion.x;sy[s.id()]=motion.y;ok=true;
+                            sx[s.id()]=motion.x;sy[s.id()]=motion.y;
+                            partial[s.id()]=motion.partial;
+                            ok=!motion.partial||patches.verify(layer,s,map,recent,motion.x,motion.y);
                         }
                     }
                 }
@@ -154,7 +170,6 @@ final class DepthMatte {
                 }else stale++;
             }
         }
-        var map=new RayTransfer(source,target);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int i=y*w+x,n=layer.distances[i]&255;
             if(n==0)continue;
@@ -166,7 +181,20 @@ final class DepthMatte {
             double b=map.y(x,y,range,z)+sy[id];
             if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5))continue;
             int u=(int)(a+.5),v=(int)(b+.5),p=v*w+u;
-            if(id!=0&&age>50*MS&&Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>42)continue;
+            if(id!=0&&partial[id]){
+                if(!patches.matches(id,original,x,y,recent,u,v))continue;
+                // Increase the far bound for unobserved motion in depth.
+                z+=.026+.36e-9*age;
+            }else if(id!=0&&age>50*MS){
+                int diff=Math.abs(recent.at(u,v)-original.at(x,y));
+                if(diff>42)continue;
+                if(colour){
+                    int j=2*((v>>2)*(w>>2)+(u>>2)),k=2*((y>>2)*(w>>2)+(x>>2));
+                    var aUV=original.chroma();var bUV=recent.chroma();
+                    int change=Math.abs((bUV[j]&255)-(aUV[k]&255))+Math.abs((bUV[j+1]&255)-(aUV[k+1]&255));
+                    if(change>50||diff+change/2>42)continue;
+                }
+            }
             if(id==0&&age>115*MS&&recent!=null&&recent.width()==w&&recent.height()==h&&
                     Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48)continue;
             write(near,p,z-1e-6);
@@ -205,8 +233,8 @@ final class DepthMatte {
         if(tested<4)return false;
         if(same>=.72*tested)return true;
         if(n<5||n<.34*tested)return false;
-        int[] xs=Arrays.copyOf(dx,n),ys=Arrays.copyOf(dy,n);
-        Arrays.sort(xs);Arrays.sort(ys);int u=xs[n/2],v=ys[n/2],agree=0;
+        System.arraycopy(dx,0,sortedX,0,n);System.arraycopy(dy,0,sortedY,0,n);
+        Arrays.sort(sortedX,0,n);Arrays.sort(sortedY,0,n);int u=sortedX[n/2],v=sortedY[n/2],agree=0;
         for(int i=0;i<n;i++)if(Math.abs(dx[i]-u)+Math.abs(dy[i]-v)<=3)agree++;
         if(agree<n*.62)return false;
         sx[shape.id()]=u;sy[shape.id()]=v;

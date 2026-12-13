@@ -85,6 +85,8 @@ final class SpatialDisplay {
             "secondSourceNs",surface==null?null:surface.view().camera().time(),
             "meshSamples",mesh.geometry()+(surface==null?0:surface.geometry()),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
             "moving",painted==null?0:painted.shifted(),"rejected",painted==null?mesh.mobiles():painted.stale(),
+            "partialCandidates",depth.partialCandidates(),"partialBlocks",depth.partialBlocks(),
+            "partialPixels",depth.partialPixels(),
             "projectNs",SystemClock.elapsedRealtimeNanos()-start);
     }
     String report(){

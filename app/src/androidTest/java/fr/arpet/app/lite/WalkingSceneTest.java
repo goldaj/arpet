@@ -59,7 +59,10 @@ public final class WalkingSceneTest {
         int[] counts=new int[SceneObjects.CLASSES];
         var times=new ArrayList<Long>();
         boolean export="true".equals(InstrumentationRegistry.getArguments().getString("walkDiagnostics"));
+        String follow=InstrumentationRegistry.getArguments().getString("sceneFollow");
+        if(follow!=null)assertTrue(follow.matches("[a-z0-9_-]+[.]apd"));
         try(var in=new DataInputStream(new BufferedInputStream(assets.open(archive)));
+            var profile=follow==null?null:new ProjectionCost(assets.open(follow));
             var diagnostics=export?new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(
                 new java.io.File(app.getTargetContext().getExternalFilesDir(null),"walkdiag.bin")))):null;
             var engine=new LocalSegmenter(app.getTargetContext().getAssets())){
@@ -86,6 +89,7 @@ public final class WalkingSceneTest {
                 var model=atlas.update(camera,stereo,Collections.emptyList());
                 var ranges=ObjectRanges.solve(view,stereo,model);
                 var layer=DepthMatte.build(view,stereo,ranges);
+                if(profile!=null)profile.add(layer);
                 if(stereo.checked()>0)nMeasured++;
                 for(var s:mask.objects())counts[s.label()]++;
                 if(diagnostics!=null){
@@ -115,6 +119,7 @@ public final class WalkingSceneTest {
                 }
             }
             Collections.sort(times);
+            if(profile!=null)profile.report();
             if(room)Log.i("ARPet-test","room views="+nMeasured+" objects="+Arrays.toString(counts));
             Log.i("ARPet-test","scenes="+count+" framesWithPerson="+nPeople+
                 " mobileMatte="+nDepth+" falseStatic="+nStatic+" inferenceMs p50="+times.get(count/2)+" p95="+times.get(19*count/20));
