@@ -468,3 +468,75 @@ Cette décision remplace le report indiqué au début de la V1. La protection de
 - **12:21:10 et 12:23:04 · Assistant**. Constate des délais élevés sur l’émulateur en charge. Ajoute au lecteur de journaux la séparation des durées de calcul et la répartition des intentions en Libre. Distingue les durées sur mire des performances du téléphone.
 - **12:26:00 · Assistant**. Confirme les 43 tests du lecteur et des outils ainsi que la lecture d’une session antérieure.
 - **12:26:44 · Assistant**. Transmet le lien privé de la RC6 et les états de la liste complète. Confirme la mise à jour en place, le contrôle du fichier livré et la comparaison des sept mesures sur 88 trajectoires de référence. Distingue intégration des vingt améliorations, nettoyage demandé et essai physique encore à faire.
+
+### Après la livraison de la RC6
+
+Suite du même fil du 13 décembre 2026, en UTC. Les résultats provisoires restent distincts des mesures de la version retenue. Les contenus des prises privées et les identifiants restent exclus.
+
+- **12:28:07 · Assistant**. Transmet le bilan public de la RC6.
+- **12:29:27 et 12:32:08 · Assistant**. Retrouve dans le dossier d’essais un second enregistrement RC5, inconnu lors de la mise au point du prédicteur. Vérifie sa concordance avec son journal et mesure la prévision sur ce lancement à part.
+- **12:34:26 et 12:36:44 · Assistant**. Rouvre les points 9 et 12 du suivi demandé. Sépare les pertes de vue lors de la marche des brusques variations de hauteur estimée par la caméra.
+- **12:41:29 et 12:45:31 · Assistant**. Écarte un premier changement de dépassement qui rend Moka moins visible. Essaie un contrôle de cohérence entre les images et le mouvement vertical, y compris les prolongements d’une vitesse contestée.
+- **12:51:30 et 12:52:38 · Assistant**. Distingue la visibilité et la proximité du marcheur. Retrouve les mesures des 88 trajectoires de référence après introduction du contrôle vertical.
+- **12:54:14 à 12:57:31 · Assistant**. Expérimente une préférence pour des destinations déjà cadrées. Ajoute des marches antérieures, sépare les replacements et les reprises de flux. Annonce les premiers résultats et poursuit les essais sur les points de chute.
+- **13:00:11 et 13:02:21 · Assistant**. Étend la relecture à près de 21 minutes, signale les variations entre les prises et communique l’état de toute la liste. Maintient les déplacements et les collisions en contrôle.
+- **13:04:19 et 13:07:27 · Assistant**. Vérifie les virages, les arrêts et les obstacles sur 288 scénarios. Isole dans les relectures deux situations de chevauchement déjà présentes à l’initialisation.
+- **13:10:27 · Assistant**. Mesure les intervalles rapides recoupant une incohérence verticale. Vérifie séparément les vraies flexions simulées et les vitesses erronées injectées.
+- **13:12:56 · Assistant**. Documente la comparaison des parcours entre les versions et relance l’audit après une modification du script en cours d’exécution.
+- **13:16:09 à 13:20:18 · Assistant**. Communique la liste d’avancement et les mesures de marche, puis confirme les deux contrôles GitHub et la signature d’un premier assemblage de code 25.
+- **13:22:28 et 13:24:11 · Assistant**. Rouvre les points 2 et 3 après la perte du relief d’un mur sur l’émulateur à froid. Le même essai réussit à chaud. Retient la livraison pour traiter le problème.
+- **13:25:53 et 13:27:46 · Assistant**. Réduit les lectures répétées pendant le calcul du relief et de la segmentation. Confronte les entrées, catégories et scores aux résultats précédents sur quatre formats.
+- **13:31:39 à 13:35:37 · Assistant**. Isole une longue attente de la reconnaissance et la perte d’une mesure reçue après son aperçu. Sépare les deux calculs et vérifie leur interruption.
+- **13:37:31 et 13:38:57 · Assistant**. Retrouve les quatre contrôles successifs du mur, complète les diagnostics et communique l’état de toute la liste après treize tests Android à froid puis à chaud. Conserve une vérification complémentaire sur la silhouette reconnue tardivement.
+- **13:40:43 et 13:42:33 · Assistant**. Retire la profondeur provisoire d’une silhouette mobile et ses cellules récentes. Vérifie la conservation des surfaces voisines et des observations plus récentes.
+- **13:44:30 et 13:45:48 · Assistant**. Vérifie le retrait de 964 pixels sur la mire Android et la conservation des 1 060 pixels voisins. Confirme les quatorze contrôles à froid et à chaud, puis signale les limites du maintien d’une personne en rotation.
+- **13:48:00 et 13:49:36 · Assistant**. Identifie la perte de la direction de recherche quand tous les candidats sont refusés. Écarte un premier résultat qui ajoute trop d’occultations incorrectes.
+- **13:51:40 et 13:53:37 · Assistant**. Réserve deux séquences supplémentaires à la vérification et confronte le déplacement d’une personne à celui de la caméra seule. Annonce les deux contrôles GitHub réussis pour le correctif de charge.
+- **13:55:28 et 13:58:34 · Assistant**. Communique les mesures successives, avec puis sans les erreurs supplémentaires à 2 m sur les séquences de réglage. Signale les variations entre les mouvements.
+- **14:00:07 et 14:02:54 · Assistant**. Contrôle le suivi partiel en simulation, les refus face à des images incompatibles et prépare la comparaison de la charge sur Android, en alternant l’ordre d’exécution.
+- **14:05:41 et 14:07:36 · Assistant**. Fixe la version de comparaison avant les nouvelles scènes. Vérifie la traçabilité des vingt demandes et prépare le contrôle sur deux autres trajectoires.
+- **14:09:20 et 14:10:45 · Assistant**. Compare les coûts de projection à froid et à chaud. Sur les trajectoires réservées, mesure un gain en rotation et quelques pertes à caméra fixe à 2 m. Communique toute la liste avec le statut des essais sur téléphone séparé.
+- **14:12:41 et 14:14:23 · Assistant**. Confirme les contrôles GitHub, distingue la vérification sur émulateur de la recette physique et vérifie la comparaison entre le journal de capture et le journal complet sur un export précédent.
+- **14:15:51 et 14:16:58 · Assistant**. Termine l’audit local et vérifie le paquet signé de code 25, dont la signature et la compatibilité avec la version diffusée.
+- **14:18:57 et 14:20:04 · Assistant**. Retient la mise à jour après un échec intermittent à froid. Revoit le point de départ du délai maximal entre deux calculs et annonce un contrôle ciblé.
+- **14:24:12 et 14:25:36 · Assistant**. Reprend les contrôles à froid, vérifie le plafond de régulation sur 67 332 cas et complète les mesures du journal. Communique toute la liste avec le relief et les occultations en vérification.
+- **14:27:31 à 14:30:55 · Assistant**. Termine deux départs à froid et deux répétitions à chaud de la suite Android, réussis. Distingue la simulation de l’essai sur le téléphone du propriétaire.
+- **14:32:22 et 14:34:00 · Assistant**. Confirme la signature du candidat et ses contrôles à distance, sans le présenter comme déposé.
+- **14:36:04 à 14:39:08 · Assistant**. Repère un troisième essai RC5. Récupère le journal, vérifie son empreinte et signale que le connecteur ne permet pas de lire cette dernière vidéo de plus d’un gigaoctet. Aucun accès à l’écran en cours d’utilisation.
+- **14:42:23 à 14:45:10 · Assistant**. Isole dans le journal deux attentes prolongées après la commande de replacement et réouvre les points 9 et 3. Communique l’ensemble de la liste.
+- **14:46:25 et 14:48:34 · Assistant**. Compare les déplacements sur les tronçons où le compagnon avait une position. Préserve sa position lors d’un refus de replacement.
+- **14:51:44 à 14:56:22 · Assistant**. Mesure l’effet du rayon et des panneaux sur les possibilités de placement. Vérifie les premiers cas synthétiques et la relecture des tentatives. Écarte une extension du masque qui couvre trop de parquet.
+- **15:02:10 et 15:03:49 · Assistant**. Observe des erreurs sur un tapis synthétique et exige une vérification spatiale autour de chaque projection. Rectifie l’interprétation du mode Fixe et des valeurs hors écran dans les anciens journaux.
+- **15:05:43 et 15:07:19 · Assistant**. Tient compte de la mini-carte et du sol visible sous l’horizon, rejoue les angles enregistrés et distingue les possibilités géométriques des placements réels.
+- **15:08:33 à 15:11:51 · Assistant**. Publie le correctif de replacement sur develop, détaille l’avancement des vingt demandes et du nettoyage du serveur, puis vérifie la lecture des périodes sans appui et des projections dans le cadre. Les deux contrôles GitHub réussissent.
+- **15:18:14 et 15:20:28 · Assistant**. Relie les pertes de suivi à une sélection de points trop faible près de l’horizon dans le dernier journal. Rouvre le premier point.
+- **15:23:09 · Assistant**. Indique que le complément sur les meubles bas passe les tests Android et actualise la liste.
+- **15:25:01 à 15:34:23 · Assistant**. Mesure les gains d’une grille adaptée à la zone visible et teste les retours sur faible contraste et les changements de décor. Réserve un trajet filmé supplémentaire.
+- **15:41:13 et 15:43:03 · Assistant**. Détecte puis écarte une erreur de déplacement sur un bureau. Met à jour la liste des travaux et les résultats du premier contrôle.
+- **15:44:46 et 15:46:49 · Assistant**. Signale les quatre erreurs du second groupe, resserre le contrôle des grandes corrections et isole le faible contraste dans la seule partie basse de l’image.
+- **15:48:50 à 15:55:39 · Assistant**. Compare les déplacements à faible contraste, les pertes et les retours sur quarante trajets. Vérifie la compilation et les premiers essais Android, puis limite la durée du complément de recherche.
+- **15:58:27 à 16:03:30 · Assistant**. Situe les cinq erreurs retenues sur le plateau du bureau. Termine les essais de mémoire à froid et à chaud et rouvre la détection des surfaces. Actualise les cases de suivi.
+- **16:05:31 à 16:15:54 · Assistant**. Compare la géométrie des vues précédentes, vérifie les corrections locales et protégées et présente les mesures du contrôle par paires, y compris les observations sans amélioration.
+- **16:17:33 à 16:26:22 · Assistant**. Repère les cas sans carte initiale, examine les accélérations disponibles et mesure la fréquence des images où le téléphone vise trop haut pour la voie rapide de la RC5.
+- **16:28:33 à 16:34:56 · Assistant**. Écarte le simple abaissement du seuil qui confond un mur avec le sol. Essaie une mesure de pente, maintient la vérification d’échelle séparée et communique le résultat des 88 parcours avec la correction géométrique.
+- **16:36:30 à 16:44:35 · Assistant**. Étudie les variations rapides de profondeur et plusieurs façons de regrouper les mesures par intervalles. Rejoue des parcours à la cadence initiale des caméras.
+- **16:47:18 à 16:55:33 · Assistant**. Corrige le signe des quaternions interpolés dans le banc de test et retire les chiffres affectés. Protège les observations qui ont déjà une mesure de sol fiable. Revérifie 27 trajets sensibles.
+- **16:57:18 à 17:03:10 · Assistant**. Présente la relecture du bureau et les essais de mouvement contrôlé. Sur cinq séquences, signale la diminution des erreurs de déplacement importantes et la hausse de l’erreur de position au 95ᵉ percentile sur les translations.
+- **17:12:02 à 17:15:58 · Assistant**. Met à jour la liste des vingt points et du nettoyage du serveur. Distingue les essais logiciels de l’essai sur appareil. Vérifie le contrôle Android à faible inclinaison avec et sans capteur, la CI et la comparaison des trajectoires avec la RC5.
+- **17:17 à 17:20 UTC · Assistant**. Confirme les quatre passages des seize tests Android, la signature et les vérifications du paquet. Propose les deux parcours de mise à jour.
+- **17:20:11 UTC · Propriétaire**. Confirme avoir sauté la RC6 et demande la livraison du prochain APK au plus vite, puis une pause immédiate pour pouvoir tester les nouveautés.
+- **17:20 UTC · Assistant**. Donne priorité au contrôle du paquet contre la RC5 et à la remise privée de la RC7. Suspend les essais supplémentaires.
+
+## Retour de la RC7 et reprise des lieux
+
+Suite du 13 décembre 2026, heures UTC de la conversation et repères des tours. Synthèse publiable. Noms des lieux privés, extraits de vidéos, journaux de mesures, signatures et accès exclus.
+
+- **17:20 · Assistant**. Remet le lien privé de la RC7, vérifie le paquet et s’arrête. L’essai des migrations de profil reste ouvert.
+- **17:49 · Propriétaire**. Demande de choisir un lieu au début de Lite, de l’enrichir sur la durée de la scène, de rattacher une prise après coup et de corriger les occultations en limitant les essais.
+- **17:51 · Assistant**. Identifie la fenêtre de douze secondes et les six vues, puis explique le regroupement des noms identiques. Les prises ne sont pas encore visibles.
+- **17:55 · Propriétaire**. Confirme les quatre nouvelles prises disponibles, refuse toute coupure selon un nombre de secondes ou d’angles et autorise la récupération du lieu à partir des enregistrements.
+- **17:58 · Assistant**. Observe une seule fiche et une interruption lors du passage à la capture vidéo. Sépare la durée de la visite de celle de l’enregistrement.
+- **18:02 à 18:05 · Assistant**. Sépare les vues en attente des pièces déjà choisies et prépare la reprise des enregistrements.
+- **18:09 à 18:16 · Assistant**. Retient 193 signatures distinctes des quatre prises. Vérifie la reprise chiffrée et compare les masques hors téléphone. Distingue les améliorations livrées du contrôle physique restant.
+- **18:18 à 18:20 · Assistant**. Vérifie le parcours de fin de prise, l’enregistrement puis la proposition de la même pièce au lancement suivant sur émulateur. Prévoit un accès manuel si la recherche des originaux échoue.
+- **18:23 à 18:24 · Assistant**. Confirme la mise à jour signée et les limites des occultations mesurées sur scènes de référence.

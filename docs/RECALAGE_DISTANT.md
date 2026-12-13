@@ -40,14 +40,22 @@ python -B -m unittest discover -s server/tests
 
 Le [programme d’entraînement](../tools/train-forecast.py) apprend le risque que **la prochaine analyse visuelle soit rejetée**, à partir de mesures déjà connues à la date courante. Deux mesures successives doivent être séparées de 35 à 380 ms. Le programme exclut les paires entre sessions et refuse qu’un même lancement apparaisse dans les deux ensembles. Le modèle commande la répartition des calculs et la cadence réseau. Il ne propose aucune coordonnée de caméra ou du compagnon.
 
-Neuf lancements privés historiques examinés, huit exploitables et 9 773 paires d’entraînement. Apprentissage hors ligne sur PC, sans transfert au serveur. Seuls les [coefficients agrégés](../app/src/lite/java/fr/arpet/app/lite/ForecastWeights.java) sont intégrés au dépôt et à l’APK. Les deux lancements de comparaison ont été exclus de l’ajustement des coefficients. Ils ont guidé le choix du mélange adaptatif, qui n’utilise en exécution que les erreurs passées. Un nouvel essai indépendant reste nécessaire.
+Neuf lancements privés historiques examinés, huit exploitables et 9 773 paires d’entraînement. Apprentissage hors ligne sur PC, sans transfert au serveur. Seuls les [coefficients agrégés](../app/src/lite/java/fr/arpet/app/lite/ForecastWeights.java) sont intégrés au dépôt et à l’APK. Les deux premiers lancements de comparaison ont été exclus de l’ajustement des coefficients. Ils ont guidé le choix du mélange adaptatif, qui n’utilise en exécution que les erreurs passées.
 
 | Lancement | Paires | Rejets | Brier historique | Appris fixe | Adaptatif | AUC historique → adaptative |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.9.7 | 1 469 | 516 | 0,17060 | 0,14850 | 0,14861 | 0,8150 → 0,8417 |
 | RC5 | 1 433 | 87 | 0,05266 | 0,06320 | 0,05058 | 0,8188 → 0,7951 |
+| Seconde RC5, indépendante | 1 275 | 957 | 0,13881 | 0,12891 | 0,12782 | 0,8280 → 0,8360 |
+| Même prise, après un succès | 316 | 134 | 0,20743 | 0,17840 | 0,18050 | 0,7773 → 0,8078 |
+| Troisième RC5, indépendante | 20 705 | 19 872 | 0,02003 | 0,02289 | 0,01879 | 0,9496 → 0,9544 |
+| Troisième prise, après un succès | 827 | 307 | 0,16190 | 0,15616 | 0,14748 | 0,8479 → 0,8555 |
 
-Une baisse du score de Brier traduit une meilleure estimation des probabilités. La capacité à classer les risques, mesurée par l’AUC, recule sur la RC5. L’historique récent conserve donc un rôle dans la décision. Les journaux, chemins locaux et paramètres de connexion ne sont jamais publiés.
+Lors du second contrôle indépendant, la [longue prise RC5](ESSAIS_RC7.md#replacer-en-libre) a été comparée aux douze lancements déjà examinés pour vérifier qu’elle en était distincte. Les poids sont inchangés. Plus de 95 % des paires conduisent à un rejet, ce qui facilite la prédiction sur des périodes entières. Le sous-ensemble après une réussite met à l’épreuve les bascules, plus difficiles à prévoir. Dans ces deux lectures, le mélange adaptatif améliore la calibration moyenne et le classement par rapport à l’historique seul. La version apprise seule fait moins bien sur l’ensemble de cette longue prise. Ces chiffres portent sur le rejet de la mesure suivante, sans étiquette de glissement réel.
+
+Une baisse du score de Brier traduit une meilleure estimation des probabilités. La capacité à classer les risques, mesurée par l’AUC, recule sur la première RC5. L’historique récent conserve donc un rôle dans la décision. Les journaux, chemins locaux et paramètres de connexion ne sont jamais publiés.
+
+**Contrôle du 13 décembre après livraison de la RC6.** La seconde RC5 était absente des onze lancements utilisés pour l’apprentissage et la mise au point. Le test réemploie les poids publiés en [28f8acd](https://github.com/goldaj/arpet/commit/28f8acd533663cf56e834fda8a8b6c0cffc771ba), sans réentraînement. Il améliore les deux mesures par rapport à l’historique seul sur cette prise très perturbée. Sur le sous-ensemble après un succès, le modèle fixe fait légèrement mieux que le mélange adaptatif. Les 316 paires font partie des 1 275. Le résultat porte sur le rejet de la prochaine analyse. Il ne chiffre ni le glissement physique ni le gain de l’aide distante. Cette même session a ensuite servi aux [travaux sur la marche et la hauteur](ESSAIS_RC7.md).
 
 ## Historique de la RC5
 

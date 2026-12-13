@@ -10,6 +10,8 @@ python -B tools/check-android.py --serial "$SERIAL_EMULATEUR"
 
 La compilation publique fonctionne sans fichier de configuration. Le paquet privé destiné à la ligne de test existante doit conserver le signataire historique. Le type de construction `release` désactive le débogage et le paramètre explicite `privateUpdate` réemploie le signataire de test sur le poste de livraison. Vérifier la clé par comparaison avec l’APK installé précédemment. Pour une publication sur une boutique, préparer une stratégie de [signature et de mise à jour Android](https://developer.android.com/studio/publish/app-signing) avant toute diffusion. Le dépôt ne contient aucune clé.
 
+Pour la seule [reprise privée RC8](ESSAIS_RC8.md), `-PvisitDirectory` désigne un dossier extérieur au dépôt contenant uniquement `visit.bin`, une archive chiffrée et authentifiée. La version publique et les essais ordinaires s’en passent. Ne pas archiver le dossier, ses clés ou les médias avec les sources.
+
 Placer hors Git le fichier `pose.properties`. Il comporte une adresse privée sous `address` et le certificat **public** du service en DER encodé en base64, sur une ligne sous `certificate`. La clé privée demeure exclusivement sur le serveur. Dans les commandes suivantes, `CONFIG_AR_PET` est le chemin absolu de ce fichier et `APK_PRECEDENT` celui du dernier APK privé livré.
 
 ~~~sh
@@ -25,9 +27,25 @@ Le [contrôle de paquet](../tools/check-package.py) lit le manifeste, vérifie l
 
 La sauvegarde automatique des préférences est désactivée. Les [règles Android de transfert et de sauvegarde](https://developer.android.com/identity/data/autobackup) sont complétées par les exclusions de `private_data.xml`. Les fichiers publiés dans Téléchargements et Films ont leur propre cycle de vie.
 
+## Rejouer la marche et la hauteur
+
+Utiliser Bash, JDK 17 et Python 3.10 ou plus. Les flux intermédiaires contiennent des données de mouvement privées. Les envoyer directement au programme suivant. Pour la comparaison, disposer localement du commit `28f8acd533663cf56e834fda8a8b6c0cffc771ba` et fournir un fichier par lancement. Un fichier répété ou deux extraits d’un même lancement interrompent la comparaison.
+
+~~~sh
+python -B tools/compare-walk.py "$PRISE_A" "$PRISE_B"
+python -B tools/replay-walk.py --segments "$PRISE_A" | bash tools/check-core.sh --trail
+python -B tools/replay-walk.py "$PRISE_B" | bash tools/check-core.sh --walk
+python -B tools/replay-height.py "$PRISE_A" | bash tools/check-core.sh --rise 15.70 17.45 84.61 87.37
+python -B tools/replay-framing.py "$PRISE_A" | bash tools/check-core.sh --framing 780 2 160
+~~~
+
+`--framing` reprend les tentatives de premier appui Libre. Fournir le bas de l’espace dégagé en millièmes de la hauteur, le rayon choisi en mètres et le haut en millièmes. Les propositions sont indépendantes sur un sol supposé libre, sans mini-carte. Les poses et la hauteur au moment de la capture viennent du fichier privé. Le nombre de cadrages exploitables ne mesure aucune durée de présence. Voir [le cas de la troisième prise](ESSAIS_RC7.md#replacer-en-libre).
+
+`compare-walk.py` compile les sources de la RC6 signée et les sources courantes dans deux dossiers temporaires. La comparaison utilise les mêmes tronçons et les mêmes choix pseudoaléatoires initiaux. `--trail` donne le détail par tronçon de la version courante. `--walk` décrit le premier tronçon et le regard. `--rise` accepte des couples début et fin en secondes à compter du début de la vidéo, ou du lancement en son absence. Adapter les intervalles au journal. Le contrôle utilise les données antérieures à la fenêtre et n’essaie pas de deviner les mesures visuelles qui auraient suivi une décision différente. Voir [le protocole de la RC7](ESSAIS_RC7.md).
+
 ## Rejouer les essais de perception du 13 décembre 2026
 
-[Résultats, interprétation et versions de code](ESSAIS_RC6.md) · [Données du journal technique](DIAGNOSTIC.md#campagne-100-rc6-du-13-décembre-2026)
+[Résultats initiaux](ESSAIS_RC6.md) · [Complément de la RC7](ESSAIS_RC7.md#relief-sous-charge) · [Données du journal technique](DIAGNOSTIC.md#campagne-100-rc7-du-13-décembre-2026)
 
 Le premier assemblage récupère les poids [DeepLab V3](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3) en dehors de Git. La tâche `prepareScene` vérifie la taille et l’empreinte des octets mis en cache et de la copie embarquée. La construction hors connexion nécessite de préparer une première fois le cache Gradle. Seul l’APK de test d’instrumentation peut intégrer le dossier `sceneFixtures`. Ne jamais le faire pointer sur des données utilisateur. Les commandes ci-dessous supposent Bash, JDK 17, Android SDK 35, Gradle 8.11.1 et un émulateur jetable à caméra virtuelle. Réserver un répertoire vide `LAB` hors du dépôt et indiquer son chemin absolu.
 
@@ -35,7 +53,7 @@ Le premier assemblage récupère les poids [DeepLab V3](https://huggingface.co/l
 
 Installer Pillow et NumPy dans un environnement de test. Utiliser les archives publiques intactes du [banc RGB-D de la TUM](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) et les nommer comme ci-dessous. Le convertisseur lit directement chaque archive. Il ouvre la sortie en création exclusive. Pour une nouvelle préparation, utiliser un nouveau répertoire ou un autre nom. Les fichiers `apd`, les images et les masques restent privés au poste de test.
 
-Les [empreintes SHA-256 des neuf archives](audit/rgbd.sha256) identifient les octets effectivement testés. Les comparer avant la conversion.
+Les [empreintes SHA-256 des quatorze archives](audit/rgbd.sha256) identifient les octets effectivement testés. Les comparer avant la conversion.
 
 ~~~sh
 controle="$PWD/docs/audit/rgbd.sha256"
@@ -52,6 +70,7 @@ convertir() {
     --width "$2" --spacing-ms "$3" --chroma --output "$LAB/$4.apd"
 }
 convertir freiburg1_floor 216 160 test/floor
+convertir freiburg1_room 270 80 test/room
 convertir freiburg1_desk2 320 160 test/desk
 convertir freiburg3_long_office_household 270 190 test/office
 convertir freiburg2_desk 270 190 test/verification
@@ -61,13 +80,46 @@ convertir freiburg3_walking_xyz 270 350 test/walk
 convertir freiburg3_walking_halfsphere 270 350 test/arc
 convertir freiburg3_walking_xyz 270 65 fast
 convertir freiburg3_walking_halfsphere 270 65 arcfast
+convertir freiburg3_walking_rpy 270 350 test/rpy
+convertir freiburg3_walking_rpy 270 65 test/rpyfast
+convertir freiburg3_walking_static 270 350 test/static
+convertir freiburg3_walking_static 270 65 test/staticfast
 
+# Vérifier la mémoire près de l’horizon, avec et sans mouvement connu.
+bash tools/check-core.sh --band
+bash tools/check-core.sh --band-trip
+bash tools/check-core.sh --band "$LAB"/test/{cabinet,large,walk,arc,desk,verification,office,floor}.apd
+bash tools/check-core.sh --band "$LAB/test/room.apd" "$LAB"/{arcfast,fast}.apd "$LAB"/test/{rpyfast,staticfast}.apd
+bash tools/check-core.sh --band "$LAB"/{freiburg1_desk,freiburg1_desk2}.apd "$LAB"/test/{rpy,static}.apd
 bash tools/check-core.sh --rgbd "$LAB/freiburg1_desk.apd" "$LAB/freiburg1_desk2.apd" "$LAB/test/walk.apd"
 bash tools/check-core.sh --relief "$LAB/test/floor.apd"
 bash tools/check-core.sh --relief "$LAB/test/office.apd"
 ~~~
 
 **Lire les mesures.** `--rgbd` reçoit une séquence, puis éventuellement une seconde du même lieu et une troisième d’un autre lieu. Le premier argument suffit pour mesurer la profondeur. `--relief` additionne les réussites et erreurs de masquage, y compris les images sans résultat. Les positions caméra de référence isolent le calcul du relief. Les profondeurs de référence ne participent ni à la triangulation ni à la segmentation. Elles servent à la notation et à estimer le recouvrement réel des vues pour évaluer la reconnaissance.
+
+### Estimation de la distance à une surface horizontale
+
+Pour [comparer la voie inertielle](ESSAIS_RC7.md#fusion-avec-des-mesures-daccélération-enregistrées), garder la cadence originale des cinq séquences. Utiliser Python 3.10 ou plus récent, NumPy et Pillow. Le convertisseur lit les horodatages, les orientations et l’accéléromètre. Il vérifie la continuité du temps et des quaternions. L’étalonnage ne lit aucune position. Créer de nouveaux fichiers pour chaque exécution.
+
+~~~sh
+bash tools/check-core.sh --horizon
+archives=()
+entrees=()
+for nom in desk floor room xyz rpy
+do
+  archive="$LAB/rgbd_dataset_freiburg1_${nom}.tgz"
+  sortie="$LAB/f1-$nom-native.apd"
+  python -B tools/prepare-rgbd.py "$archive" --width 270 --spacing-ms 21 --output "$sortie"
+  archives+=("$archive")
+  entrees+=("$sortie" "$LAB/imu/freiburg1_${nom}.imu")
+done
+python -B tools/prepare-imu.py --calibration "$LAB/rgbd_dataset_freiburg1_rpy.tgz" \
+  --directory "$LAB/imu" "${archives[@]}"
+bash tools/check-core.sh --inertial "${entrees[@]}"
+~~~
+
+Chaque ligne des résultats évalue les mêmes poses avec ou sans la nouvelle mesure de distance. `scaled` compte les corrections rapides, `shallow` celles à faible inclinaison, `local` celles retenues sur la voie locale. `p95cm` porte sur l’erreur de position et `delta95cm` sur l’erreur de déplacement entre deux vues. `gaps` exclut les intervalles trop longs de cette seconde mesure. Pour le contrôle géométrique par paires, produire aussi les masques Android de la section suivante.
 
 ### Segmentation sur Android et décalage temporel
 
@@ -88,6 +140,8 @@ masques() {
 }
 masques walk person
 masques arc person
+masques rpy person
+masques static person
 masques desk room
 masques office room
 masques verification room
@@ -95,11 +149,26 @@ masques cabinet room
 masques large room
 bash tools/check-core.sh --matte "$LAB/test/walk.apd" "$LAB/walk.bin" "$LAB/fast.apd"
 bash tools/check-core.sh --matte "$LAB/test/arc.apd" "$LAB/arc.bin" "$LAB/arcfast.apd"
+for seq in rpy static
+do
+  bash tools/check-core.sh --matte "$LAB/test/$seq.apd" "$LAB/$seq.bin" "$LAB/test/${seq}fast.apd"
+  cible shell am instrument -w -e class fr.arpet.app.lite.WalkingSceneTest \
+    -e sceneArchive "$seq.apd" -e sceneFollow "${seq}fast.apd" "$runner"
+  cible logcat -d -s ARPet-test:I
+done
 bash tools/check-core.sh --relief "$LAB/test/desk.apd" "$LAB/desk.bin"
 bash tools/check-core.sh --relief "$LAB/test/office.apd" "$LAB/office.bin"
 bash tools/check-core.sh --relief "$LAB/test/verification.apd" "$LAB/verification.bin"
 bash tools/check-core.sh --relief "$LAB/test/cabinet.apd" "$LAB/cabinet.bin"
 bash tools/check-core.sh --relief "$LAB/test/large.apd" "$LAB/large.bin"
+# La géométrie qui sert de preuve doit précéder les deux vues comparées.
+convertir freiburg1_xyz 270 88 benchxyz
+convertir freiburg1_rpy 270 88 benchrpy
+bash tools/check-core.sh --support "$LAB/benchxyz.apd" "$LAB"/{freiburg1_desk,freiburg1_desk2}.apd \
+  "$LAB/test/desk.apd" "$LAB/desk.bin" "$LAB/test/verification.apd" "$LAB/verification.bin" \
+  "$LAB/test/office.apd" "$LAB/office.bin" "$LAB/test/room.apd" "$LAB"/{fast,arcfast}.apd \
+  "$LAB"/test/{rpyfast,staticfast,cabinet,large,floor}.apd
+bash tools/check-core.sh --support "$LAB/benchrpy.apd"
 for pas in 2 4 8
 do
   bash tools/check-core.sh --relief "$LAB/test/office.apd" "$LAB/office.bin" --stride=$pas
@@ -107,6 +176,8 @@ done
 ~~~
 
 Vérifier `OK` à chaque lancement. L’export des classes est propre au test, limité aux fichiers statiques de son APK. Le lecteur vérifie les temps et le condensat de la luminance de chaque vue contre la séquence. `--matte` isole uniquement les personnes. `--relief` avec un second argument combine silhouettes et géométrie. Pour comparer une révision historique, conserver les outils d’évaluation de la RC6 et substituer les seules classes de production correspondant au point de départ indiqué dans le bilan. Les séquences ont contribué au réglage, sauf celles expressément réservées au contrôle final.
+
+`sceneFollow` accepte une seconde série de la même scène échantillonnée à 65 ms. La sonde `ProjectionCost` mesure le processeur et le temps écoulé pour une reprojection vers une image située entre 110 et 200 ms plus tard. Elle ignore la profondeur de référence et ne change aucun résultat de segmentation. L’essai inclut le relief de l’image, alors que `--matte` isole la personne. Le modèle et l’envoi au processeur graphique restent en dehors du chronométrage. Pour comparer à la [révision de départ](https://github.com/goldaj/arpet/tree/07f988c3d86acadaf27e03c57cf9e4ca420fc180), rejouer avec les mêmes masques, la même géométrie et les classes `DepthMatte` et `SilhouetteMotion` de cette révision. Les ensembles `rpy` et `static` ont servi au contrôle après réglage.
 
 ### Marche, prédiction et réseau
 

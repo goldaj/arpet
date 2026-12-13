@@ -2,13 +2,19 @@
 
 ## Version actuelle · 13 décembre 2026
 
-[APK unifié 1.0.0-rc.6](UNIFIED.md) · [Mesures et protocole](ESSAIS_RC6.md) · [Lire les traces](DIAGNOSTIC.md#campagne-100-rc6-du-13-décembre-2026)
+[APK unifié 1.0.0-rc.8](UNIFIED.md) · [Mesures et protocole](ESSAIS_RC8.md) · [Lire les traces](DIAGNOSTIC.md#campagne-100-rc8-du-13-décembre-2026)
+
+En Libre, le sens de marche vient des déplacements et des pas cohérents. Moka peut dépasser, s’arrêter à un point du sol ou rester hors cadre. Le contrôle des changements de vitesse verticale utilise les images et l’accéléromètre dans les deux modes. Une mesure rejetée ne déclenche aucun nouveau placement.
+
+Quand l’objectif vise presque droit devant, une recherche complémentaire utilise les détails du bas de l’image. Pour [distinguer un plateau du sol](ESSAIS_RC7.md#distinguer-une-surface-haute-du-sol), le suivi s’appuie sur la carte déjà acquise ou, en l’absence de repère établi, sur l’accord entre les mouvements de l’image et l’accéléromètre. À vitesse constante, un sol uni ou un plateau sans géométrie connue peut rester ambigu. Le propriétaire garde la main sur le réglage de la hauteur initiale.
+
+Le relief peut continuer pendant une reconnaissance lente. Quand une personne traverse le champ, les parties dont la couleur et le mouvement restent reconnaissables peuvent masquer Moka séparément. Les détails fins et les passages rapides peuvent encore lui laisser une partie du corps visible. Voir [les mesures et les limites](ESSAIS_RC7.md#occultation-pendant-une-rotation).
 
 Le parcours de la RC5 ci-dessous reste valable. Une **pièce** et un **repère de sol** ont des durées de vie différentes. La pièce familière peut être reconnue après relance, grâce à des signatures visuelles privées. La carte métrique naît dans la scène courante. Une reconnaissance de lieu ne change jamais le cap ou la position de Moka. En Fixe, les nouvelles occultations peuvent en cacher une partie derrière un meuble ou une personne.
 
 1. En **Réglages**, activer **Objets, relief et occultations** et **Vision**. Montrer le meuble avec le sol, puis déplacer doucement le téléphone de côté. Une simple rotation ne donne pas de distance par stéréoscopie. Un contour seul ne constitue pas un mur.
-2. **Tracés → Tout** permet de comparer contours, carte, rayons et masques. Les points vert d’eau indiquent les appuis estimés et les traits roses les obstacles. Les lignes orange sont les verticales situées en 3D. Deux montants seuls ne prouvent pas la présence d’une façade entre eux. Les plateaux deviennent verts lorsque le passage dessous est admissible. Les pointillés jaunes suivent les limites d’occultation.
-3. Pour un lieu familier, toucher **Mémoriser ce lieu**, choisir un nom et observer plusieurs détails pendant les douze secondes d’apprentissage. Reprendre par **Gérer mes lieux** pour compléter les angles ou oublier une inscription. L’état connu influe sur les choix d’exploration, sans restaurer une ancienne pose de caméra.
+2. **Tracés → Tout** permet de comparer contours, carte, rayons et masques. Les points vert d’eau indiquent les appuis estimés et les traits roses les obstacles. Les lignes orange sont les verticales situées en 3D. Deux montants seuls ne prouvent pas la présence d’une façade entre eux. Les plateaux deviennent verts lorsque le passage dessous est admissible. Les pointillés jaunes suivent les limites d’occultation. Les contours violets indiquent les objets détectés. Un contour seul ne masque pas Moka.
+3. Dans la barre **Lieu**, confirmer la proposition, choisir une pièce existante ou saisir un nouveau nom. Le compteur affiche les vues distinctes conservées. **Changer** affecte les observations suivantes au nouveau lieu. Sans attribution, les vues restent en mémoire jusqu’au choix proposé à la fin de la vidéo ou à la sortie par le menu. L’état connu influe sur l’exploration sans restaurer une ancienne pose de caméra.
 4. En **Libre**, toucher **Rayon**. Le rayon mémorisé va de 1,50 à 6 m, par pas de 25 cm. La valeur initiale est 2 m. Si le nouveau rayon est plus petit, Moka rentre à pied quand un passage est disponible. L’éloignement seul ne le masque jamais. Le retour en **Fixe** fige la position atteinte.
 5. Si le téléphone ralentit, rejouer le même trajet en désactivant **Objets, relief et occultations**. Les capteurs et le suivi visuel du sol restent disponibles. Comparer les journaux des deux prises avant d’attribuer un ralentissement à la caméra, au rendu ou au modèle.
 

@@ -2,7 +2,7 @@
 
 ## Reprise du 13 décembre 2026
 
-Le propriétaire relance la réalisation sur [vingt priorités de même rang](BACKLOG.md#vingt-priorités-du-13-décembre). La pause est levée sur cette sélection. Les autres propositions restent ouvertes. La RC5 signée sert de référence.
+Le propriétaire relance la réalisation sur [vingt priorités de même rang](BACKLOG.md#vingt-priorités-du-13-décembre). La pause est levée sur cette sélection. Les autres propositions restent ouvertes. La RC5 signée sert de référence. Voir les [vingt réalisations de la RC6](ESSAIS_RC6.md) et les [ajustements de la RC7](ESSAIS_RC7.md).
 
 - **Perception Lite.** Mémoriser le décor dans la scène et reconnaître les lieux familiers après relance. Relier surfaces, volumes, obstacles, catégories d’objets et occultations des personnes et meubles. Conserver les repères privés sur le téléphone, avec possibilité d’oubli. Ne pas enregistrer d’image de la pièce pour ce souvenir.
 - **Présence.** Travailler l’appui, les ombres, la lumière, la respiration et les expressions. En Libre, Moka mène ses propres activités, tient compte de l’utilisateur, explore et peut utiliser un meuble dont la géométrie est confirmée. Un bouton règle son rayon de promenade. Les 2 m deviennent la valeur par défaut. Le réglage ne déplace jamais l’ancre en Fixe et ne sert pas au masquage.
@@ -41,3 +41,7 @@ Mesurer séparément le déplacement du téléphone, le déplacement décidé pa
 ## Suite de la RC5
 
 Le 13 décembre 2026, le propriétaire demande de conserver les [50 propositions classées par priorité](BACKLOG.md#suite-de-la-rc5) pour une reprise ultérieure. Le cadrage ci-dessus reste celui de la candidate livrée. La sélection des évolutions pour la version stable reste ouverte.
+
+## Retour sur la RC7 du 13 décembre 2026
+
+Le propriétaire demande que la visite couvre toute la scène Lite. Le choix du lieu est explicite, au début ou a posteriori. La prise vidéo est facultative. Une visite identifiée enrichit la même pièce sans limite de durée ni de nombre d’angles. Garder les signatures des vues utiles sur le téléphone. Si le lieu reste indéfini, proposer une attribution volontaire à la fin de la prise. La récupération demandée pour les captures antérieures ne doit ni écraser les lieux existants ni diffuser de données personnelles. Le relief de la scène courante doit aussi mieux masquer le compagnon.

@@ -1,12 +1,12 @@
 # AR Pet
 
-**13 décembre 2026 · Android 1.0.0-rc.6 (24) · `develop`**
+**13 décembre 2026 · Android 1.0.0-rc.8 (26) · `develop`**
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore les environs, observe la pièce et choisit ses pauses. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés. Le jardin conserve ses activités entre deux rencontres.
 
 [Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Tickets V1](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
 
-**[Essais et limites de la RC6](docs/ESSAIS_RC6.md)** · [Mise à jour privée vérifiée](docs/ESSAIS_RC6.md#livraison-du-13-décembre-2026) · [Quatre prises sur téléphone](docs/DIAGNOSTIC.md#quatre-prises-courtes-pour-le-redmi) · [Vingt priorités](docs/BACKLOG.md#vingt-priorités-du-13-décembre) · [Liste d’origine et référence RC5](docs/BACKLOG.md#suite-de-la-rc5).
+**[Visites et occultations en RC8](docs/ESSAIS_RC8.md)** · [Les vingt améliorations](docs/ESSAIS_RC6.md#les-vingt-changements-et-leurs-contrôles) · [Protocole de la RC8](docs/DIAGNOSTIC.md#campagne-100-rc8-du-13-décembre-2026) · [Quatre prises sur téléphone](docs/DIAGNOSTIC.md#quatre-prises-courtes-pour-le-redmi) · [Vingt priorités](docs/BACKLOG.md#vingt-priorités-du-13-décembre) · [Liste d’origine et référence RC5](docs/BACKLOG.md#suite-de-la-rc5).
 
 ## Essayer sur le téléphone actuel
 
@@ -17,11 +17,14 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
 6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
 
-## Découvrir la RC6
+## Découvrir la RC8
+
+- **En marche**, Moka peut dépasser par un côté libre puis se poser sur un point du sol. Le choix tient compte de la direction des pas, des obstacles et de quelques vues récentes. Tourner la caméra à l’arrêt ne suffit pas à lui faire suivre un trajet.
+- **En Fixe comme en Libre**, le suivi vertical confronte les variations de vitesse calculées sur les images et les accélérations du téléphone. Un mouvement brusque, une pièce peu texturée ou un changement de sol restent difficiles.
 
 - **Libre → Rayon** règle la promenade de 1,50 à 6 m par pas de 25 cm. Le réglage initial est 2 m. Si le rayon diminue, Moka rentre dès qu’il trouve un passage. La carte montre cette limite en pointillés. Il peut aussi rester près d’une assise ou aller sous une table quand la hauteur et le sol sont confirmés.
 - **Réglages → Objets, relief et occultations** active le calcul sur l’appareil. Le modèle détecte des catégories courantes. Les déplacements de la caméra aident à estimer les distances. Les contours et les masques restent imparfaits en mouvement rapide. Désactiver cette option permet de comparer la fluidité sur le même trajet.
-- **Réglages → Mémoriser ce lieu** lance douze secondes d’observation. Déplacer doucement le téléphone devant des détails fixes. **Gérer mes lieux** permet de voir les visites, de compléter ou d’oublier un lieu. Aucun repère de pièce n’est partagé avec le VPS. Une nouvelle scène conserve son propre repère de sol.
+- **Lieu** en haut de Lite permet de confirmer la pièce proposée, d’en choisir une autre ou d’en créer une. Chaque nouvelle vue nette et distincte enrichit le même lieu tout au long de la scène, avec ou sans vidéo. Si le lieu reste indéfini, attribuer les repères à l’arrêt de la vidéo ou les écarter. **Réglages → Gérer mes lieux** permet de consulter ou d’oublier une pièce. Aucun repère de pièce n’est partagé avec le VPS. Chaque scène conserve son propre repère de sol.
 - **Sur l’accueil**, toucher l’activité sous Moka pour ouvrir le carnet et ajouter le widget du jardin si le lanceur le permet. Le temps écoulé fait avancer le jardin, sans caméra ni suivi en arrière-plan.
 
 | Mode dans le même APK | Usage |
