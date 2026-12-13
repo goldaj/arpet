@@ -901,6 +901,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         }
         var grid=tracking.spacing;
         var check=tracking.rapidCheck;
+        var surface=tracking.surface;
+        if(surface!=null)SessionLog.event("lite.supportPlane","captureNs",m.next().time(),
+            "referenceNs",m.trace().referenceTime(),"heightM",surface.height(),"factor",tracking.surfaceRatio,
+            "inside",surface.inside(),"verified",surface.verified(),"inliers",surface.count(),
+            "points",surface.points(),"ageNs",surface.age(),"accepted",tracking.accepted,
+            "protected",m.local()==null,"rapidConflict",tracking.raisedRejected);
         SessionLog.event("lite.analysis","captureNs",m.next().time(),"latencyNs",now-m.next().time(),
             "riskNext",tracking.forecast.risk(),"riskModel",tracking.forecast.raw(),
             "deferred",key.deferred(),"searchNs",m.searchNs(),"flowNs",m.flowNs(),"seed",a!=null&&a.seed(),"keyNs",key.activeTime(),

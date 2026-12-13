@@ -105,6 +105,10 @@ final class VisualWorker {
         });
     }
     synchronized List<Long> referenceIds(){return anchor.ids();}
+    synchronized LocalWindow.Key placed(Measurement m){
+        return m==null||m!=offered||m.generation()!=generation||m.anchor()==null?null:
+            anchor.placed(m.anchor().referenceId());
+    }
     synchronized Measurement poll(){
         if(pending==null||!pending.isDone())return null;
         Future<Measurement> finished=pending;pending=null;
@@ -122,20 +126,26 @@ final class VisualWorker {
     }
     synchronized boolean accept(Measurement m,AnchoredPose poses,Vec2 fallback,double height,long now,
                                 Predicate<AnchoredPose.Pose> validate){
+        return accept(m,poses,fallback,height,now,0,validate);
+    }
+    synchronized boolean accept(Measurement m,AnchoredPose poses,Vec2 fallback,double height,long now,
+                                double surface,Predicate<AnchoredPose.Pose> validate){
         if(m==null||m!=offered||m.generation()!=generation)return false;
         offered=null;
         if(previous!=null&&m.next().time()<=previous.time())return false;
-        if(!poses.accept(m.anchor(),m.next(),fallback,height,now,validate))return false;
-        anchor=m.proposal();
+        if(!poses.accept(m.anchor(),m.next(),fallback,height,now,surface,validate))return false;
+        // A fit on furniture may measure motion, never establish a new
+        // protected floor key or seed triangulation of that same surface.
+        if(surface==0||m.renewalId()<0)anchor=m.proposal();
         previous=m.next();
         previousPose=poses.observationPose();
         if(m.anchor().seed())anchor.place(m.anchor().referenceId(),previousPose);
-        if(m.renewalId()>=0){
+        if(m.renewalId()>=0&&surface==0){
             anchor.place(m.renewalId(),previousPose);
             poses.addReference(m.renewalId(),previousPose);
             poses.retainReferences(anchor.ids());
         }
-        committed=m;
+        committed=surface>0?null:m;
         return true;
     }
 

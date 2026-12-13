@@ -17,6 +17,10 @@ final class AnchoredPose {
     }
     boolean accept(AnchorTrack.Observation observation,GroundFlow.Frame frame,Vec2 fallback,
                    double fallbackHeight,long now,Predicate<Pose> validate){
+        return accept(observation,frame,fallback,fallbackHeight,now,0,validate);
+    }
+    boolean accept(AnchorTrack.Observation observation,GroundFlow.Frame frame,Vec2 fallback,
+                   double fallbackHeight,long now,double surface,Predicate<Pose> validate){
         if(observation==null||now<frame.time())return false;
         if(observation.seed()){
             if(!references.isEmpty())return false; // never invent a second origin
@@ -29,9 +33,11 @@ final class AnchoredPose {
         LocalGroundAnchor.Fit fit=observation.fit();
         Pose reference=references.get(observation.referenceId());
         if(fit==null||reference==null)return false;
-        double scale=reference.height()/frame.heightMetres();
+        double clearance=reference.height()-surface;
+        if(!(clearance>0)||surface<0)return false;
+        double scale=clearance/frame.heightMetres();
         Vec2 target=reference.horizontal().plus(fit.translation().times(scale));
-        double targetHeight=reference.height()*fit.heightRatio();
+        double targetHeight=surface+clearance*fit.heightRatio();
         if(!Double.isFinite(targetHeight)||targetHeight<.40||targetHeight>2.40)return false;
         Pose candidate=new Pose(target,targetHeight);
         if(!validate.test(candidate))return false;

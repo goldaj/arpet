@@ -24,6 +24,19 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_support_plane_requires_acceptance(self):
+        mode = reader["Mode"]("lite")
+        for i, data in enumerate((dict(heightM=.76, factor=.5, accepted=True, verified=10, ageNs=352000000),
+                                  dict(rapidConflict=True, accepted=False))):
+            mode.observe(event(i, "lite.supportPlane", data), i, None)
+        self.assertEqual(mode.states["mesures sur un plateau reconnu"], 2)
+        self.assertEqual(mode.states["poses acceptées sur un plateau reconnu"], 1)
+        self.assertEqual(mode.states["plateaux contredits par le mouvement"], 1)
+        self.assertEqual(list(mode.metrics["Élévation du plateau (cm)"]), [76.])
+        self.assertEqual(list(mode.metrics["Échelle optique du plateau (%)"]), [50.])
+        self.assertEqual(list(mode.metrics["Appuis vérifiés sur le plateau"]), [10])
+        self.assertEqual(list(mode.metrics["Âge des appuis du plateau (ms)"]), [352.])
+
     def test_floor_band_reports_search_solution_and_revisit_separately(self):
         mode = reader["Mode"]("lite")
         for i, data in enumerate(({}, {"bandCoarse": -1, "bandSelected": -1, "bandLimited": True},

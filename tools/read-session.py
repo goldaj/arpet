@@ -643,6 +643,16 @@ class Mode:
                 self.states["zones ambiguës ou contradictoires"] += 1
             if decision in ("absent", "waiting"):
                 self.states["zones sans correspondance"] += 1
+        elif name == "lite.supportPlane":
+            self.states["mesures sur un plateau reconnu"] += 1
+            if d.get("accepted") is True:
+                self.states["poses acceptées sur un plateau reconnu"] += 1
+            if d.get("rapidConflict") is True:
+                self.states["plateaux contredits par le mouvement"] += 1
+            self.add("Élévation du plateau (cm)", d.get("heightM"), 100)
+            self.add("Échelle optique du plateau (%)", d.get("factor"), 100)
+            self.add("Appuis vérifiés sur le plateau", d.get("verified"))
+            self.add("Âge des appuis du plateau (ms)", d.get("ageNs"), 1e-6)
         elif name == "lite.analysis":
             if finite(d.get("bandCoarse")) and d["bandCoarse"] >= 0:
                 self.states["recherches dans la bande de sol"] += 1

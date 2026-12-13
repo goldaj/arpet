@@ -60,6 +60,10 @@ final class AnchorTrack {
         // Never move it when the search prior changes on later frames.
         for(Key key:keys)if(key.id==id&&key.placed==null)key.placed=new LocalWindow.Key(key.reference,pose);
     }
+    LocalWindow.Key placed(long id){
+        for(Key key:keys)if(key.id==id)return key.placed;
+        return null;
+    }
     Observation observe(GroundFlow.Frame frame,LocalWindow nearby,LongSupplier elapsedNs,LivePoseFusion.Pose guide){
         deferred=false;
         if(active==null){
