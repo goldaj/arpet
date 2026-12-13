@@ -28,6 +28,11 @@ final class HeldSurface implements AutoCloseable {
     synchronized void remember(long stamp,ReliefHistory history){
         clear();source=history;measured=stamp;
     }
+    synchronized void correct(ReliefHistory amended){
+        // A recheck already in progress may not restore a moving person.
+        // No new observation, no change to the continuity clock.
+        if(source!=null){source=amended;layer=null;}
+    }
     synchronized void interrupt(long time){
         if(time>accepted&&(accepted>0||time-measured>1600*MS))clear();
     }

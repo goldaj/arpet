@@ -33,6 +33,22 @@ final class SceneObjects {
             for(var s:objects)if(s.label==type)n+=s.pixels;
             return n;
         }
+        boolean hasMotion(){
+            for(var s:objects)if(moving(s.label()))return true;
+            return false;
+        }
+        /** Clear just the labelled pixels, including those too uncertain
+         * to occlude. Preserve the gaps between legs and adjacent surfaces. */
+        int clearMoving(byte[] depth){
+            int count=0;
+            for(var s:objects)if(moving(s.label())){
+                for(int y=s.bottom();y<=s.top();y++)for(int x=s.left();x<=s.right();x++){
+                    int i=y*w+x;
+                    if(depth[i]!=0&&(groups[i]&255)==s.id()){depth[i]=0;count++;}
+                }
+            }
+            return count;
+        }
     }
 
     /** Neutral padding avoids extending a curtain, arm or floor across
@@ -53,11 +69,12 @@ final class SceneObjects {
         }
         void encode(GroundFlow.Frame f,FloatBuffer input,float[] colors,float[] pixels){
             byte[] uv=f.chroma();
+            byte[] grey=f.grey();
             if(w%4!=0||h%4!=0||uv!=null&&uv.length!=w*h/8)uv=null;
             for(int y=0,d=0;y<h;y++)for(int x=0;x<w;x++){
                 int k=2*((y>>2)*(w>>2)+(x>>2));
                 int u=uv==null?0:(uv[k]&255)-128,v=uv==null?0:(uv[k+1]&255)-128;
-                float l=f.at(x,y);
+                float l=grey[y*w+x]&255;
                 colors[d++]=norm(l+1.402f*v);
                 colors[d++]=norm(l-.344f*u-.714f*v);
                 colors[d++]=norm(l+1.772f*u);
@@ -65,15 +82,21 @@ final class SceneObjects {
             // Bilinear reconstruction avoids breaking narrow silhouettes
             // into aliases. Conversion and interpolation happen off GL.
             java.util.Arrays.fill(pixels,0f);
+            int[] column=new int[nx];
+            float[] blend=new float[nx];
+            for(int i=0;i<nx;i++){
+                float px=Math.max(0,Math.min(w-1,(i+.5f)*w/nx-.5f));
+                column[i]=(int)px;
+                blend[i]=px-column[i];
+            }
             for(int j=0;j<ny;j++){
                 float py=Math.max(0,Math.min(h-1,h-.5f-(j+.5f)*h/ny));
                 int y=(int)py,y1=Math.min(h-1,y+1);
                 float fy=py-y;
                 int out=3*((j+y0)*SIZE+x0);
                 for(int i=0;i<nx;i++){
-                    float px=Math.max(0,Math.min(w-1,(i+.5f)*w/nx-.5f));
-                    int x=(int)px,step=x==w-1?0:3,a=3*(y*w+x),b=3*(y1*w+x);
-                    float fx=px-x;
+                    int x=column[i],step=x==w-1?0:3,a=3*(y*w+x),b=3*(y1*w+x);
+                    float fx=blend[i];
                     for(int c=0;c<3;c++,a++,b++){
                         float top=colors[a]+fx*(colors[a+step]-colors[a]);
                         float low=colors[b]+fx*(colors[b+step]-colors[b]);
@@ -84,25 +107,36 @@ final class SceneObjects {
             input.clear();input.put(pixels);input.rewind();
         }
         private float norm(float v){return Math.min(1f,Math.max(-1f,v/127.5f-1f));}
-        Mask decode(FloatBuffer logits){
+        Mask decode(FloatBuffer logits,float[] row){
             int n=w*h;
             byte[] classes=new byte[n],weights=new byte[n];
-            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-                int start=index(x,y),best=0;
-                float high=logits.get(start),second=Float.NEGATIVE_INFINITY;
-                for(int k=1;k<CLASSES;k++){
-                    float v=logits.get(start+k);
-                    if(v>high){second=high;best=k;high=v;}
-                    else if(v>second)second=v;
+            // Read one unpadded row at a time from the direct model buffer.
+            // Scoring a 128 x 192 image previously made over half a million
+            // individual buffer accesses, including on an empty scene.
+            var data=logits.duplicate();
+            int[] column=new int[w];
+            for(int x=0;x<w;x++)column[x]=(int)((x+.5)*nx/w)*CLASSES;
+            for(int y=0;y<h;y++){
+                int py=y0+(int)((h-.5-y)*ny/h);
+                data.position((py*SIZE+x0)*CLASSES);
+                data.get(row,0,nx*CLASSES);
+                for(int x=0;x<w;x++){
+                    int start=column[x],best=0;
+                    float high=row[start],second=Float.NEGATIVE_INFINITY;
+                    for(int k=1;k<CLASSES;k++){
+                        float v=row[start+k];
+                        if(v>high){second=high;best=k;high=v;}
+                        else if(v>second)second=v;
+                    }
+                    if(best==0||!(high-second>=.34f))continue;
+                    double denom=0;
+                    for(int k=0;k<CLASSES;k++){
+                        float delta=row[start+k]-high;
+                        if(delta>=-8)denom+=Math.exp(delta);
+                    }
+                    if(!(denom>=1&&denom<2.10))continue;
+                    classes[y*w+x]=(byte)best;weights[y*w+x]=(byte)Math.round(255/denom);
                 }
-                if(best==0||!(high-second>=.34f))continue;
-                double denom=0;
-                for(int k=0;k<CLASSES;k++){
-                    float delta=logits.get(start+k)-high;
-                    if(delta>=-8)denom+=Math.exp(delta);
-                }
-                if(!(denom>=1&&denom<2.10))continue;
-                classes[y*w+x]=(byte)best;weights[y*w+x]=(byte)Math.round(255/denom);
             }
             return components(w,h,classes,weights);
         }

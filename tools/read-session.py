@@ -375,6 +375,14 @@ class Mode:
             else:
                 self.states["reliefs abandonnés au repos"] += 1
         elif name == "lite.spatial":
+            if d.get("asyncMask") is True:
+                self.states["résultats du modèle publiés séparément"] += 1
+                if d.get("labelledKey") is True:
+                    self.states["vues de référence enrichies après mesure"] += 1
+                self.add("Relief, pixels mobiles retirés", d.get("mobileCleared"))
+                self.add("Carte, cellules provisoires retirées", d.get("tentativeRemoved"))
+            if d.get("measured") is True and d.get("maskPending") is True:
+                self.states["reliefs calculés pendant la reconnaissance"] += 1
             if d.get("supportedView"):
                 self.states["vues fixes confirmées"] += 1
             self.add("Perception, durée (ms)", d.get("elapsedNs"), 1e-6)
@@ -384,6 +392,8 @@ class Mode:
             if d.get("measured"):
                 self.states["perceptions avec pose mesurée"] += 1
                 self.add("Relief, durée (ms)", d.get("stereoNs"), 1e-6)
+                self.add("Relief, recherche et vérification (ms)", d.get("depthNs"), 1e-6)
+                self.add("Relief, surfaces et composition (ms)", d.get("surfacesNs"), 1e-6)
                 self.add("Relief, base (cm)", d.get("baselineM"), 100)
                 self.add("Relief, points vérifiés", d.get("checked"))
                 self.add("Relief, verticales observées", d.get("verticals"))
@@ -399,6 +409,9 @@ class Mode:
                     self.add("Relief, âge de la source revalidée (ms)", d["sourceAgeNs"], 1e-6)
             if type(d.get("inferenceNs")) in (int, float) and finite(d["inferenceNs"]) and d["inferenceNs"] > 0:
                 self.add("Segmentation (ms)", d["inferenceNs"], 1e-6)
+                self.add("Segmentation, préparation (ms)", d.get("prepareNs"), 1e-6)
+                self.add("Segmentation, modèle (ms)", d.get("modelRunNs"), 1e-6)
+                self.add("Segmentation, lecture des classes (ms)", d.get("decodeNs"), 1e-6)
                 self.add("Pixels du masque proposé", d.get("matte"))
                 age = d.get("latencyNs")
                 timed = type(age) in (int, float) and finite(age) and age >= d["inferenceNs"]
@@ -425,8 +438,11 @@ class Mode:
                     if person and timed:
                         self.mask_delays["people"] += 1
                         self.mask_delays["people_late"] += age > self.MOBILE_NS
-            for key, title in (("retained", "points retenus"), ("floor", "points au sol"), ("blocks", "obstacles"),
-                               ("shelves", "plateaux"), ("views", "vues des lieux"), ("agreement", "accord du lieu")):
+            if d.get("asyncMask") is not True:
+                for key, title in (("retained", "points retenus"), ("floor", "points au sol"),
+                                   ("blocks", "obstacles"), ("shelves", "plateaux")):
+                    self.add("Carte, " + title, d.get(key))
+            for key, title in (("views", "vues des lieux"), ("agreement", "accord du lieu")):
                 self.add("Carte, " + title, d.get(key))
             if d.get("known"):
                 self.states["analyses en lieu familier"] += 1

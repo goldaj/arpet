@@ -34,6 +34,7 @@ final class DepthMatte {
         int w=view.image().width(),h=view.image().height();
         byte[] depth=stereo.field()==null?new byte[w*h]:stereo.field().clone(),moving=new byte[w*h];
         SceneObjects.Mask mask=view.mask();
+        if(mask!=null&&stereo.field()!=null)mask.clearMoving(depth);
         var c=view.camera();
         int mesh=0,mobiles=0;
         // Only fill contiguous measured quadrilaterals. Never bridge the

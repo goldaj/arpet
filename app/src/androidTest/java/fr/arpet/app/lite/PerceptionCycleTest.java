@@ -11,6 +11,8 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
@@ -122,8 +124,13 @@ public final class PerceptionCycleTest {
             var result=worker.current();
             if(result!=null&&result.stamp()>=time){
                 assertEquals(time,result.stamp());
+                var span=result.timing();
                 android.util.Log.i("ARPet-test","wall step="+index+" points="+
-                    result.points()+" geometry="+geometry(result)+" elapsedMs="+result.duration()/1_000_000);
+                    result.points()+" geometry="+geometry(result)+" elapsedMs="+result.duration()/1_000_000
+                    +" cpuMs="+span.cpu()/1_000_000+" stride="+span.stride()
+                    +" inferenceMs="+span.inference()/1_000_000+" prepareMs="+span.prepare()/1_000_000
+                    +" runMs="+span.run()/1_000_000+" decodeMs="+span.decode()/1_000_000
+                    +" depthMs="+span.depth()/1_000_000+" surfacesMs="+span.finish()/1_000_000);
                 return result;
             }
             SystemClock.sleep(10);
@@ -184,6 +191,167 @@ public final class PerceptionCycleTest {
                 assertTrue(fresh.model().cloud().isEmpty());
             }
         }finally{worker.close();}
+    }
+
+    private static final class BlockedDetector implements MaskWorker.Engine {
+        final CountDownLatch started=new CountDownLatch(1),proceed=new CountDownLatch(1),
+            closed=new CountDownLatch(1);
+        volatile int calls;
+        volatile long runner,disposer;
+        @Override public SceneObjects.Mask detect(GroundFlow.Frame frame){
+            calls++;runner=Thread.currentThread().getId();started.countDown();
+            try{
+                if(!proceed.await(30,TimeUnit.SECONDS))throw new IllegalStateException("blocked");
+            }catch(InterruptedException stopped){throw new IllegalStateException(stopped);}
+            int n=frame.width()*frame.height();
+            return new SceneObjects.Mask(frame.width(),frame.height(),new byte[n],new byte[n],Collections.emptyList());
+        }
+        @Override public void close(){disposer=Thread.currentThread().getId();closed.countDown();}
+    }
+
+    @Test public void delayedLabelsNeverRewindTheMap() throws Exception {
+        var engine=new BlockedDetector();
+        var worker=new ScenePerception(isolated(),()->engine);
+        try{
+            worker.active(true);
+            var first=sample(worker,0);
+            assertTrue(engine.started.await(5,TimeUnit.SECONDS));
+            assertNull(first.segmentation());
+            sample(worker,1);
+            sample(worker,2);
+            var original=sample(worker,3);
+            assertTrue(geometry(original)>100);
+            assertTrue(original.stamp()-first.stamp()>2_500_000_000L);
+            assertNull(original.segmentation());
+            long wait=470-(SystemClock.elapsedRealtimeNanos()-original.stamp())/1_000_000;
+            if(wait>0)SystemClock.sleep(wait);
+            var stamp=offerWall(worker,3,true);
+            long deadline=SystemClock.elapsedRealtime()+850;
+            while(worker.rechecked()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            assertNotNull(worker.rechecked());
+            assertEquals(stamp,worker.rechecked().view().camera().time());
+            assertEquals(1,engine.calls);
+            engine.proceed.countDown();
+            deadline=SystemClock.elapsedRealtime()+5000;
+            while(!worker.current().loaded()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            var latest=worker.current();
+            assertTrue(latest.loaded());
+            assertEquals(original.stamp(),latest.stamp());
+            assertSame(original.model(),latest.model());
+            assertSame(original.geometry(),latest.geometry());
+            assertNull(latest.segmentation()); // late by several seconds
+            assertEquals(1,engine.calls);
+        }finally{
+            engine.proceed.countDown();worker.close();
+        }
+        assertTrue(engine.closed.await(5,TimeUnit.SECONDS));
+        assertEquals(engine.runner,engine.disposer);
+    }
+
+    @Test public void delayedPersonWithdrawsOnlyTheOccupiedPixels() throws Exception {
+        var gate=new BlockedDetector();
+        var detector=new MaskWorker.Engine(){
+            int n;
+            @Override public SceneObjects.Mask detect(GroundFlow.Frame image){
+                int w=image.width(),h=image.height();
+                if(++n!=4)return new SceneObjects.Mask(w,h,new byte[w*h],new byte[w*h],Collections.emptyList());
+                gate.detect(image);
+                var classes=new byte[w*h];var weights=new byte[w*h];
+                Arrays.fill(weights,(byte)249);
+                for(int y=0;y<h;y++)Arrays.fill(classes,y*w+40,y*w+84,(byte)SceneObjects.PERSON);
+                return SceneObjects.components(w,h,classes,weights);
+            }
+            @Override public void close(){gate.close();}
+        };
+        var worker=new ScenePerception(isolated(),()->detector);
+        try{
+            worker.active(true);
+            sample(worker,0);sample(worker,1);sample(worker,2);
+            var original=sample(worker,3);
+            assertTrue(gate.started.await(5,TimeUnit.SECONDS));
+            long wait=470-(SystemClock.elapsedRealtimeNanos()-original.stamp())/1_000_000;
+            if(wait>0)SystemClock.sleep(wait);
+            var first=offerWall(worker,3,true);
+            long deadline=SystemClock.elapsedRealtime()+850;
+            while(worker.rechecked()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            var before=worker.rechecked();
+            assertNotNull(before);
+            assertTrue(middle(before)>50);
+            gate.proceed.countDown();
+            deadline=SystemClock.elapsedRealtime()+5000;
+            while((worker.current().segmentation()==null||
+                    worker.current().segmentation().view().camera().time()!=original.stamp())
+                    &&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            assertNotNull(worker.current().segmentation());
+            assertEquals(original.stamp(),worker.current().segmentation().view().camera().time());
+            assertNull(worker.rechecked());
+            wait=470-(SystemClock.elapsedRealtimeNanos()-first)/1_000_000;
+            if(wait>0)SystemClock.sleep(wait);
+            offerWall(worker,3,true);
+            deadline=SystemClock.elapsedRealtime()+850;
+            while(worker.rechecked()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            var after=worker.rechecked();
+            assertNotNull(after);
+            assertEquals(0,middle(after));
+            assertTrue(after.geometry()>50);
+            assertTrue(middle(before)>50);
+            android.util.Log.i("ARPet-test","delayedPerson centre="+middle(before)+"->"+middle(after)
+                +" other="+after.geometry());
+        }finally{gate.proceed.countDown();worker.close();}
+    }
+    private static int middle(DepthMatte.Layer layer){
+        int n=0;
+        for(int i=0;i<layer.distances().length;i++)
+            if(i%128>=40&&i%128<84&&layer.distances()[i]!=0)n++;
+        return n;
+    }
+
+    @Test public void pauseDiscardsPendingLabelsWithoutWaiting() throws Exception {
+        var engine=new BlockedDetector();
+        var worker=new ScenePerception(isolated(),()->engine);
+        try{
+            worker.active(true);
+            offerWall(worker,0,false);
+            assertTrue(engine.started.await(5,TimeUnit.SECONDS));
+            worker.active(false);
+            assertNull(worker.current());
+            assertEquals(1,engine.closed.getCount());
+            engine.proceed.countDown();
+            assertTrue(engine.closed.await(5,TimeUnit.SECONDS));
+            assertNull(worker.current());
+            assertNull(worker.rechecked());
+            assertEquals(engine.runner,engine.disposer);
+        }finally{engine.proceed.countDown();worker.close();}
+    }
+
+    @Test public void sameCaptureDelayedLabelsKeepMeasuredPose() throws Exception {
+        var engine=new BlockedDetector();
+        var worker=new ScenePerception(isolated(),()->engine);
+        try{
+            worker.active(true);
+            var pose=new AnchoredPose.Pose(new Vec2(.12,0),1.25);
+            var source=LocalSegmenterTest.frame(null);
+            new Random(7221).nextBytes(source.grey());
+            var image=tick(source,SystemClock.elapsedRealtimeNanos());
+            worker.offer(image,new AnchoredPose.Pose(new Vec2(0,0),1.25),Collections.emptyList(),false,true);
+            worker.offer(image,pose,Collections.emptyList(),true,true);
+            assertTrue(engine.started.await(5,TimeUnit.SECONDS));
+            long deadline=SystemClock.elapsedRealtime()+5000;
+            while(worker.current()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            var first=worker.current();
+            assertNotNull(first);
+            assertNull(first.segmentation());
+            assertEquals(image.time(),first.model().time());
+            engine.proceed.countDown();
+            deadline=SystemClock.elapsedRealtime()+5000;
+            while(worker.current().segmentation()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
+            var latest=worker.current();
+            assertNotNull(latest.segmentation());
+            assertSame(first.model(),latest.model());
+            assertSame(image,latest.segmentation().view().image());
+            assertEquals(.12,latest.segmentation().view().camera().centre().x(),.00001);
+            assertEquals(1,engine.calls);
+        }finally{engine.proceed.countDown();worker.close();}
     }
 
     @Test public void persistentButForgettable(){

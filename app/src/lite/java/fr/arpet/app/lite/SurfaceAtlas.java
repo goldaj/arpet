@@ -106,6 +106,25 @@ final class SurfaceAtlas {
             for(int i=0;i<=n;i++)observe(a.plus(b.minus(a).times((double)i/n)),c,0,true);
         }
         prune(c,positive);
+        return snapshot();
+    }
+    /** A label can withdraw a tentative observation of the same exposure.
+     * Do not erase established surfaces or later independent measurements. */
+    int exclude(DepthSweep.View source,DepthSweep.Result stereo){
+        var mask=source.mask();
+        if(mask==null||!mask.hasMotion())return 0;
+        int count=0;
+        for(var point:stereo.points()){
+            if(!SceneObjects.moving(mask.label(point.x(),point.y())))continue;
+            long id=key(point.world());
+            var cell=cells.get(id);
+            if(cell!=null&&cell.seen==source.camera().time()&&cell.hits<=2&&cell.type()==0&&!cell.floor()){
+                cells.remove(id);count++;
+            }
+        }
+        return count;
+    }
+    Model snapshot(){
         ArrayList<Surfel> visible=new ArrayList<>();
         ArrayList<Vec2> ground=new ArrayList<>();
         for(var cell:cells.values())if(cell.active()){

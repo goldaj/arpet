@@ -24,6 +24,33 @@ def member(*rows):
 
 
 class SessionVersionTest(unittest.TestCase):
+    def test_async_labels_do_not_duplicate_geometry(self):
+        mode = reader["Mode"]("lite")
+        for i, inference in enumerate((0, 1000000000)):
+            mode.observe(event(i, "lite.spatial", {"captureNs": 22, "measured": i == 0, "maskPending": i == 0,
+                "asyncMask": i == 1, "labelledKey": i == 1, "inferenceNs": inference, "retained": 42,
+                "mobileCleared": 63, "tentativeRemoved": 2, "mesh": 126, "latencyNs": 1100000000}), 1., None)
+        for state in ("reliefs calculés pendant la reconnaissance", "résultats du modèle publiés séparément",
+                      "vues de référence enrichies après mesure", "perceptions avec pose mesurée"):
+            self.assertEqual(mode.states[state], 1)
+        self.assertEqual(list(mode.metrics["Relief, pixels géométriques"]), [126])
+        self.assertEqual(list(mode.metrics["Relief, pixels mobiles retirés"]), [63])
+        self.assertEqual(list(mode.metrics["Carte, cellules provisoires retirées"]), [2])
+        self.assertEqual(list(mode.metrics["Carte, points retenus"]), [42])
+        self.assertEqual(list(mode.metrics["Segmentation (ms)"]), [1000])
+        self.assertEqual(mode.mask_delays["static"], 1)
+
+    def test_inference_detail_only_when_model_ran(self):
+        mode = reader["Mode"]("lite")
+        for i, inference in enumerate((0, 100000000)):
+            mode.observe(event(i, "lite.spatial", {"measured": i == 0, "depthNs": 16000000,
+                "surfacesNs": 1000000, "inferenceNs": inference, "prepareNs": 3000000,
+                "modelRunNs": 82000000, "decodeNs": 5000000}), 1., None)
+        for key, ms in [("Relief, recherche et vérification", 16), ("Relief, surfaces et composition", 1),
+                        ("Segmentation, préparation", 3), ("Segmentation, modèle", 82),
+                        ("Segmentation, lecture des classes", 5)]:
+            self.assertEqual(list(mode.metrics[key+" (ms)"]), [ms])
+
     def test_motion_checks_and_recent_floor(self):
         mode = reader["Mode"]("lite")
         for i, why in enumerate(("IMPULSE", "CONFLICT", "CONTINUATION", "NONE", "secret", None)):

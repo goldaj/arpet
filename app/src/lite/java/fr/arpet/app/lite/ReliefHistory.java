@@ -39,7 +39,29 @@ final class ReliefHistory {
     }
 
     byte[] merge(View now,byte[] measured){
+        if(measured!=null&&now.mask()!=null&&now.mask().hasMotion()){
+            measured=measured.clone();
+            now.mask().clearMoving(measured);
+        }
         return validate(now,measured,false);
+    }
+
+    // The originals may be in use by the stationary reviewer. Replace a
+    // matching entry without mutating any array it already received.
+    int exclude(View labelled){
+        var mask=labelled.mask();
+        if(mask==null||!mask.hasMotion())return 0;
+        int cleared=0;
+        for(int i=layers.size();i>0;i--){
+            var old=layers.removeFirst();
+            if(old.view.sameImage(labelled)){
+                var depth=old.field.clone();
+                cleared+=mask.clearMoving(depth);
+                old=new Entry(labelled,depth);
+            }
+            layers.addLast(old);
+        }
+        return cleared;
     }
 
     // Called only on visual AND inertial continuity. Recheck the original

@@ -10,7 +10,12 @@ import java.util.List;
  * Plane sweep in inverse depth. Reject a rotation-only baseline, flat or
  * repetitive patches, and intersections below the assumed floor. */
 final class DepthSweep {
-    record View(GroundFlow.Frame image,Camera camera,SceneObjects.Mask mask){}
+    record View(GroundFlow.Frame image,Camera camera,SceneObjects.Mask mask){
+        boolean sameImage(View other){
+            return camera.time()==other.camera.time()&&image.grey()==other.image.grey()
+                &&image.crop().equals(other.image.crop());
+        }
+    }
     record Point(int x,int y,V world,double depth,double score,int label,boolean checked){}
     record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field){
         Result(List<Point> points,int tested,int checked,double baseline,long keyTime){
@@ -35,6 +40,18 @@ final class DepthSweep {
     int restored(){return history.restored();}
     long sourceAge(){return history.sourceAge();}
     ReliefHistory snapshot(){return history.snapshot();}
+    int exclude(View source){return history.exclude(source);}
+    // A slow detector may finish after the stereo pass. Enrich only the
+    // original key, never a later position nor the measured geometry.
+    boolean label(View source){
+        if(source.mask()==null)return false;
+        for(int i=keys.size()-1;i>=0;i--){
+            var key=keys.get(i);
+            if(!key.sameImage(source)||key.mask()!=null)continue;
+            keys.set(i,new View(key.image(),key.camera(),source.mask()));return true;
+        }
+        return false;
+    }
     Result measure(View now){return measure(now,1);}
     Result measure(View now,int stride){
         upright.begin();
@@ -265,19 +282,24 @@ final class DepthSweep {
     }
     private double correlate(View other,double x,double y,double scale,double power,int type){
         var f=other.image;
-        if(!(x>=4&&y>=4&&x<f.width()-5&&y<f.height()-5))return -1;
+        int width=f.width(),height=f.height();
+        if(!(x>=4&&y>=4&&x<width-5&&y<height-5))return -1;
         if(other.mask!=null){
             int label=other.mask.label((int)(x+.5),(int)(y+.5));
             if(SceneObjects.moving(label)||label!=0&&type!=0&&label!=type)return -1;
         }
+        // Runs up to 25 samples per depth per patch. Avoid four method calls
+        // per bilinear sample while the Android interpreter is still cold.
+        byte[] grey=f.grey();
         double sum=0,square=0,ab=0;
         for(int i=0;i<patch.length;i++){
             double u=x+offX[i]*scale,v=y+offY[i]*scale;
-            if(!(u>=0&&u<f.width()-1&&v>=0&&v<f.height()-1))return -1;
+            if(!(u>=0&&u<width-1&&v>=0&&v<height-1))return -1;
             int a=(int)u,b=(int)v;
             double fx=u-a,fy=v-b;
-            double top=f.at(a,b)*(1-fx)+f.at(a+1,b)*fx;
-            double bottom=f.at(a,b+1)*(1-fx)+f.at(a+1,b+1)*fx;
+            int p=b*width+a;
+            double top=(grey[p]&255)*(1-fx)+(grey[p+1]&255)*fx;
+            double bottom=(grey[p+width]&255)*(1-fx)+(grey[p+width+1]&255)*fx;
             double value=top*(1-fy)+bottom*fy;
             sum+=value;square+=value*value;ab+=patch[i]*value;
         }
