@@ -151,6 +151,7 @@ public final class ReliefReplay {
                 var model=atlas.update(camera,result,List.of(),frame);prior=model;
                 var ranges=ObjectRanges.solve(view,result,model);
                 var matte=DepthMatte.build(view,result,ranges,model);
+                sweep.snapshot(matte);
                 report.costs.add((System.nanoTime()-start)*1e-6);
                 report.evaluate(item,result,model,matte,ranges);
                 if(samples!=null){

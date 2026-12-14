@@ -116,6 +116,14 @@ final class DepthMatte {
             }
         }
         int top=PlaneMatte.add(view,stereo,model,depth,objects);
+        // Current geometry and silhouettes always win. This final pass is
+        // display-only. The cache for future frames was already copied.
+        if(stereo.pause()!=null&&(mask==null||!mask.hasMotion())){
+            byte[] old=stereo.pause().field();
+            for(int i=0;i<depth.length;i++)if(depth[i]==0&&old[i]!=0){
+                depth[i]=old[i];mesh++;
+            }
+        }
         int count=0;
         for(byte v:depth)if(v!=0)count++;
         return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels+top,verified,top,fresh);

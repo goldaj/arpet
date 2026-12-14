@@ -376,7 +376,7 @@ final class ScenePerception {
         DepthMatte.Layer mesh=null;
         if(mask!=null){
             semantic=classify(view,stereo,model,reuse?semantic.elapsed:output.elapsed(),reuse);
-        }else if(stereo.field()!=null||!stereo.points().isEmpty()||
+        }else if(stereo.field()!=null||stereo.pause()!=null||!stereo.points().isEmpty()||
                 stereo.challenge()!=null&&(!model.shelves().isEmpty()||!model.recent().isEmpty())){
             mesh=DepthMatte.build(view,stereo,Collections.emptyList(),model);
         }
@@ -460,6 +460,8 @@ final class ScenePerception {
             "atlasPixels",layer!=null?layer.matte.atlasPixels():mesh==null?0:mesh.atlasPixels(),
             "objectData",layer==null?null:objects(layer),"matte",layer==null?null:layer.matte.covered(),
             "mesh",layer!=null?layer.matte.geometry():mesh==null?0:mesh.geometry(),
+            "pauseTested",measured&&stereo.pause()!=null?stereo.pause().pixels():0,
+            "pauseSourceAgeNs",measured&&stereo.pause()!=null?stereo.pause().age():0,
             "revalidated",measured?sweep.restored():0,
             "sourceAgeNs",measured?sweep.sourceAge():0,
             "placeCount",familiar==null?0:familiar.places(),"views",familiar==null?0:familiar.views(),

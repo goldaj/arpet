@@ -17,7 +17,49 @@ public final class TableOcclusionTest {
         int n=(mask.texture().get((y*mask.w()+x)*2)&255);
         return n>0&&n*DepthMatte.STEP<z-.015;
     }
+    // Cross the table, stop or pan slightly, then change the material or
+    // step in front. No classification in the first four cases.
+    private static void pause(){
+        for(int mode=0;mode<5;mode++){
+            var sweep=new DepthSweep();var atlas=new SurfaceAtlas();var display=new DepthMatte(128,192);
+            int ok=0,before=0,after=0,front=0;
+            StringBuilder curve=new StringBuilder();
+            long lastEvidence=0;
+            for(int i=0;i<60;i++){
+                double x=Math.min(-.46+i*.066,0),yaw=mode==1?.018*Math.sin(.38*i):0;
+                var raw=DepthSweepTest.view(i,i>=23&&mode>=2?mode==2?1:4:0,x,0,yaw,.5);
+                var view=new DepthSweep.View(raw.image(),raw.camera(),i>=23&&mode==4?raw.mask():null);
+                var stereo=sweep.measure(view);
+                var model=atlas.update(view.camera(),stereo,List.of(),view.image());
+                var layer=DepthMatte.build(view,stereo,List.of(),model);
+                sweep.snapshot(layer);
+                if(stereo.pause()!=null){
+                    long stamp=view.camera().time()-stereo.pause().age();
+                    if(stereo.pause().age()<=0||stereo.pause().age()>6_500_000_000L||stamp<lastEvidence)
+                        throw new AssertionError("exposition réutilisée");
+                    lastEvidence=stamp;
+                }
+                var mask=display.project(layer,view.camera(),view.image());
+                int body=0;
+                for(int u=-3;u<=3;u++)for(int v=1;v<=7;v++){
+                    if(hides(mask,view,new V(u*.05,v*.06,-3)))body++;
+                    if(hides(mask,view,new V(u*.05,v*.06,-1.05)))front++;
+                }
+                if(i>=55&&body>0)throw new AssertionError("surface périmée");
+                if(i>=42)continue;
+                if(i>=23)after+=body;
+                else if(i>=7)before+=body;
+                if(body>24&&i>=7)ok++;
+                curve.append(body<1?"-":body<10?".":body<25?"o":"X");
+            }
+            System.out.printf("Pause %d %s %d/35, appuis avant %d/784, suite %d/931, devant %d%n",
+                mode,curve,ok,before,after,front);
+            if(front>0||before<500||mode<2&&(ok<30||after<580)||mode>=2&&after>12)
+                throw new AssertionError("présence du meuble ou retrait");
+        }
+    }
     public static void main(String[] args){
+        pause();
         // A plausible class and perfect camera poses over an entirely
         // uniform texture still provide no photometric depth.
         var uniform=new DepthSweep();
@@ -50,6 +92,7 @@ public final class TableOcclusionTest {
                 var model=atlas.update(view.camera(),result,List.of(),view.image());
                 var ranges=ObjectRanges.solve(view,result,model);
                 var layer=DepthMatte.build(view,result,ranges,model);
+                stereo.snapshot(layer);
                 if(mode==3&&i%4==0){
                     pending=new DepthSweep.View(raw.image(),eye,raw.mask());
                     late=DepthMatte.build(pending,result,ObjectRanges.solve(pending,result,model),model);

@@ -17,7 +17,11 @@ final class DepthSweep {
         }
     }
     record Point(int x,int y,V world,double depth,double score,int label,boolean checked){}
-    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field,SurfaceWitness challenge){
+    record Pause(byte[] field,long age,int pixels){}
+    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field,SurfaceWitness challenge,Pause pause){
+        Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field,SurfaceWitness challenge){
+            this(points,tested,checked,baseline,keyTime,field,challenge,null);
+        }
         Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field){
             this(points,tested,checked,baseline,keyTime,field,null);
         }
@@ -27,6 +31,7 @@ final class DepthSweep {
     }
     final PairAlignment alignment=new PairAlignment();
     private final ReliefHistory history=new ReliefHistory();
+    private ReliefHistory support;
     private final ParallaxBound bound=new ParallaxBound();
     private final UprightSweep upright=new UprightSweep();
     private final BaseContour base=new BaseContour();
@@ -42,15 +47,39 @@ final class DepthSweep {
     private final double[] patch=new double[WIDTH*WIDTH];
     private final double[] offX=new double[WIDTH*WIDTH],offY=new double[WIDTH*WIDTH];
 
-    void clear(){keys.clear();history.clear();upright.clear();base.begin();phase=0;}
+    void clear(){keys.clear();history.clear();support=null;upright.clear();base.begin();phase=0;}
     UprightSweep.Review uprights(){return upright.latest();}
     BaseContour.Review contacts(){return base.latest();}
     int restored(){return history.restored();}
     long sourceAge(){return history.sourceAge();}
-    ReliefHistory snapshot(DepthMatte.Layer measured){return history.snapshot(measured);}
+    // Once per measured exposure only, before a possible asynchronous label.
+    ReliefHistory snapshot(DepthMatte.Layer measured){
+        var sources=history.snapshot(measured);
+        if(sources!=null&&measured!=null){
+            long t=measured.view().camera().time();
+            int minimum=support==null?64:Math.max(64,support.samples()*(t-support.stamp()>2_000_000_000L?2:4)/5);
+            var choice=sources.strongest(t,minimum);
+            if(choice!=null)support=choice;
+        }
+        return sources!=null?sources:support==null?null:support.snapshot();
+    }
     ReliefHistory snapshot(){return history.snapshot();}
     boolean lacksThirdView(){return keys.size()<2;}
-    int exclude(View source){return history.exclude(source);}
+    int exclude(View source){
+        int n=history.exclude(source);
+        if(support!=null&&source.mask()!=null&&source.mask().hasMotion()){
+            // A late label cannot reinstate even part of an old silhouette.
+            support=null;
+        }
+        return n;
+    }
+    private Pause review(View now){
+        if(support==null)return null;
+        if(now.mask()!=null&&now.mask().hasMotion()){support=null;return null;}
+        byte[] prior=support.pause(now);
+        if(prior==null){support=null;return null;}
+        return new Pause(prior,support.sourceAge(),support.restored());
+    }
     // A slow detector may finish after the stereo pass. Enrich only the
     // original key, never a later position nor the measured geometry.
     boolean label(View source){
@@ -127,7 +156,7 @@ final class DepthSweep {
             if(keys.size()>=7)keys.remove(0);
             keys.add(now);
         }
-        if(key==null)return new Result(Collections.emptyList(),0,0,0,-1,history.merge(now,null));
+        if(key==null)return new Result(Collections.emptyList(),0,0,0,-1,history.merge(now,null),null,review(now));
         if(available>0){
             key=alignment.refine(now,key);
             // Avoid adding work for distant witnesses under load.
@@ -242,7 +271,7 @@ final class DepthSweep {
             field=base.extend(now,key,checks,available,field);
         }
         return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field),
-            available>0?new SurfaceWitness(now,key,checks,available,stride<=2):null);
+            available>0?new SurfaceWitness(now,key,checks,available,stride<=2):null,review(now));
     }
 
     // A wide baseline can miss the whole left or right side. Pick one

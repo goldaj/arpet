@@ -38,7 +38,7 @@ final class ReliefHistory {
         return result;
     }
 
-    // Only the stationary reviewer receives this additional geometry.
+    // Observations passed to a reviewer always keep their original exposure.
     // Copy fresh stereo pixels, never the projected history, a semantic
     // fill, an interpolated span or a result from a later classification.
     ReliefHistory snapshot(DepthMatte.Layer measured){
@@ -55,6 +55,24 @@ final class ReliefHistory {
         out.layers.addFirst(new Entry(measured.view(),field));
         return out;
     }
+
+    // Keep a single *original* sample for the short pause at the end of a
+    // camera move. Never keep a held/reprojected output, even indirectly.
+    ReliefHistory strongest(long time,int minimum){
+        var first=layers.peekFirst();
+        if(first==null||first.view.camera().time()!=time||first.view.image().blurred())return null;
+        int n=0;
+        for(byte d:first.field)if(d!=0)n++;
+        if(n<minimum)return null;
+        var result=new ReliefHistory();
+        result.checked=time;
+        result.layers.add(first);
+        result.samples=n;
+        return result;
+    }
+    private int samples;
+    int samples(){return samples;}
+    long stamp(){return layers.isEmpty()?0:layers.getFirst().view.camera().time();}
 
     byte[] merge(View now,byte[] measured){
         if(measured!=null&&now.mask()!=null&&now.mask().hasMotion()){
@@ -92,7 +110,41 @@ final class ReliefHistory {
         return result;
     }
 
+    byte[] pause(View now){
+        if(layers.isEmpty()||now.image().blurred()||now.camera().time()<=checked||
+            now.camera().time()-checked>MAX_GAP||now.camera().time()-stamp()>6_500_000_000L){
+            clear();return null;
+        }
+        byte[] field=validate(now,null,true,true);
+        // A few accidental colour matches after a change are not a surface.
+        if(restored<Math.max(28,samples/6)){clear();return null;}
+        return field;
+    }
+
+    // Compare at the fractional projection. Even a small pan moves the
+    // high-contrast rim between pixels, where nearest-neighbour comparisons
+    // reject the same physical edge. Test its centre and its surroundings.
+    private static boolean appearance(GroundFlow.Frame f,GroundFlow.Frame old,int x,int y,double u,double v){
+        int i=(int)u,j=(int)v,w=f.width();
+        if(x<1||y<1||x>=w-1||y>=f.height()-1||i<1||j<1||i>=w-2||j>=f.height()-2)return false;
+        int a=y*w+x,b=j*w+i;
+        double dx=u-i,dy=v-j;
+        var pixels=f.grey();var reference=old.grey();double error=0;
+        for(int p=0;p<5;p++){
+            int d=p==0?0:p==1?1:p==2?-1:p==3?w:-w;
+            int k=b+d;
+            double current=((pixels[k]&255)*(1-dx)+(pixels[k+1]&255)*dx)*(1-dy)+
+                ((pixels[k+w]&255)*(1-dx)+(pixels[k+w+1]&255)*dx)*dy;
+            double e=Math.abs(current-(reference[a+d]&255));
+            if(e>(p==0?27:39))return false;
+            error+=e;
+        }
+        return error<=83;
+    }
     private byte[] validate(View now,byte[] measured,boolean held){
+        return validate(now,measured,held,false);
+    }
+    private byte[] validate(View now,byte[] measured,boolean held,boolean pause){
         restored=0;sourceAge=0;
         var f=now.image();
         var c=now.camera();
@@ -109,7 +161,10 @@ final class ReliefHistory {
             var delta=a.centre().minus(c.centre());
             if(!f.crop().equals(old.crop())||old.width()!=w||old.height()!=h||a.forward().dot(c.forward())<.90
                     ||delta.norm()>.37)continue;
-            if(held&&(delta.norm()>.065||a.forward().dot(c.forward())<.9994||a.up().dot(c.up())<.9994))continue;
+            if(held){
+                double limitCos=pause?.984:.9994;
+                if(delta.norm()>(pause?.14:.065)||a.forward().dot(c.forward())<limitCos||a.up().dot(c.up())<limitCos)continue;
+            }
             var map=new RayTransfer(a,c);
             for(int y=0;y<h;y++)for(int x=0;x<w;x++){
                 int level=previous.field[y*w+x]&255;
@@ -121,8 +176,10 @@ final class ReliefHistory {
                 if(!(u>=0&&u<w-1&&v>=0&&v<h-1))continue;
                 int i=(int)(u+.5),j=(int)(v+.5),k=j*w+i;
                 if(depth!=null&&depth[k]!=0||now.mask()!=null&&SceneObjects.moving(now.mask().label(i,j)))continue;
-                if(Math.abs(f.at(i,j)-old.at(x,y))>18)continue;
-                if(held){
+                if(pause){
+                    if(!appearance(f,old,x,y,u,v))continue;
+                }else if(Math.abs(f.at(i,j)-old.at(x,y))>18)continue;
+                if(held&&!pause){
                     if(x<1||y<1||x>=w-1||y>=h-1||i<1||j<1||i>=w-1||j>=h-1)continue;
                     int dx=(f.at(i+1,j)-f.at(i-1,j))-(old.at(x+1,y)-old.at(x-1,y));
                     int dy=(f.at(i,j+1)-f.at(i,j-1))-(old.at(x,y+1)-old.at(x,y-1));
