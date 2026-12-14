@@ -17,7 +17,9 @@ final class RoomMemory {
     record Dot(V point,int label,Kind kind,double probability,double weight,int directions,
                int revision,long seen,boolean disputed,long entity){}
     record Summary(int cells,int stable,int angles,int disputed,int revised,int sectors){}
-    record Preview(long time,List<Dot> dots,Summary stats){}
+    record Preview(long time,List<Dot> dots,Summary stats,int thisVisit){
+        Preview(long time,List<Dot> dots,Summary stats){this(time,dots,stats,0);}
+    }
     static final class Cell {
         V p;
         int label,positiveSectors,negativeSectors,directions,revision,changes,positiveStreak,misses;
@@ -163,25 +165,45 @@ final class RoomMemory {
         return preview(t,toLive,eye,radius,wallTime,0);
     }
     Preview preview(long t,Rigid toLive,V eye,double radius,long wallTime,long currentVisit){
+        return preview(t,toLive,eye,radius,wallTime,currentVisit,Collections.emptySet());
+    }
+    // A verified return can use already mature cells from an earlier
+    // part of this visit. Keep those distinct from older visits. A stale
+    // coordinate, a new observation or an unstable object cannot seed it.
+    java.util.Set<Long> beforeReturn(long visit,long wallTime){
+        var prior=new HashSet<Long>();
+        for(var e:cells.entrySet()){
+            var c=e.getValue();
+            if(c.firstVisit==visit&&c.seen>0&&wallTime-c.seen>=8_000L&&!c.unstable()&&
+                c.strength()>=.2&&Integer.bitCount(c.directions)>=2)prior.add(e.getKey());
+        }
+        return prior;
+    }
+    Preview preview(long t,Rigid toLive,V eye,double radius,long wallTime,long currentVisit,java.util.Set<Long> before){
         var result=new ArrayList<Dot>();
+        int same=0;
         int stable=0,angles=0,disputed=0,revised=0,sectors=0;
-        for(var c:cells.values()){
+        for(var e:cells.entrySet()){
+            var c=e.getValue();
             double weight=c.strength();
             int views=Integer.bitCount(c.directions);
             angles+=views;sectors|=c.directions;
             if(c.misses>0)disputed++;
             if(c.revision>0)revised++;
             if(weight>0)stable++;
-            if(currentVisit!=0&&c.firstVisit==currentVisit)continue;
+            boolean returning=currentVisit!=0&&c.firstVisit==currentVisit;
+            if(returning&&(!before.contains(e.getKey())||c.unstable()))continue;
             V p=toLive.apply(c.p);
             if(eye!=null&&(weight==0||p.minus(eye).norm()>radius))continue;
             double days=Math.max(0,wallTime-c.seen)/86400000.;
             double decay=switch(c.kind()){case STRUCTURE->120;case FURNITURE->25;case MOVABLE->2;case SURFACE->6;};
             weight/=1+days/decay;
+            if(eye!=null&&weight<.2)continue;
+            if(returning)same++;
             result.add(new Dot(p,c.label,c.kind(),c.probability(),weight,views,c.revision,c.seen,c.misses>0,c.entity));
         }
         int sectors2D=Integer.bitCount((sectors&65535)|(sectors>>>16));
-        return new Preview(t,Collections.unmodifiableList(result),new Summary(cells.size(),stable,angles,disputed,revised,sectors2D));
+        return new Preview(t,Collections.unmodifiableList(result),new Summary(cells.size(),stable,angles,disputed,revised,sectors2D),same);
     }
     /** Only the planner may use these hints. Keep the effect bounded and
      * give currently measured ground and obstacles precedence. */

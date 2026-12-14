@@ -32,6 +32,17 @@ public final class RoomMemoryTest {
             new MetricView.Sample[]{new MetricView.Sample(p,label,.95)});
     }
     public static void main(String[] args)throws Exception{
+        var stationary=new VisitContinuity();
+        var reference=landmarks(3,Rigid.ID,false);
+        stationary.reset(reference);
+        for(int i=1;i<=28;i++){
+            var eye=reference.camera();
+            var still=new Camera(eye.time()+i*220_000_000L,eye.centre(),eye.right(),eye.up(),eye.forward(),
+                eye.cx(),eye.cy(),eye.fx(),eye.fy());
+            var blank=new MetricView(1,still,reference.crop(),.137,reference.features(),new double[36],new MetricView.Sample[0]);
+            check(stationary.advance(blank),"pause with consistent bearings");
+        }
+        check(!stationary.advance(landmarks(48,Rigid.ID,false)),"unsupported jump");
         var rigid=new Rigid(Math.cos(.64),Math.sin(.64),1.3,-.88);
         var original=landmarks(3,Rigid.ID,false);
         var later=MetricView.decode(landmarks(3,rigid,false).encode());
@@ -75,6 +86,9 @@ public final class RoomMemoryTest {
         check(cell.strength()>.4&&cell.kind()==RoomMemory.Kind.FURNITURE,"multi-angle");
         check(map.preview(T,Rigid.ID,eye,5,1,1).dots().isEmpty(),"never present the current visit as history");
         check(map.preview(T,Rigid.ID,eye,5,1,2).dots().size()==1,"prior view");
+        check(map.beforeReturn(1,7_999).isEmpty(),"recent points cannot predict themselves");
+        var prior=map.beforeReturn(1,9_000);
+        check(map.preview(T,Rigid.ID,eye,5,9_000,1,prior).thisVisit()==1,"earlier passage after a verified loop");
         var copy=RoomMemory.Cell.read(cell.encode());check(Arrays.equals(copy.encode(),cell.encode()),"materialized state");
         double weight=cell.strength();
         map.add(wall(T+54,eye,surface.plus(eye).times(.5),0),Rigid.ID,1,1);
@@ -85,6 +99,7 @@ public final class RoomMemoryTest {
             V beyond=surface.plus(surface.minus(view).times(.70));
             map.add(wall(2*T+i,view,beyond,0),Rigid.ID,2,2);
             check(cell.strength()==0,"a measured contradiction suspends prediction");
+            check(map.preview(T,Rigid.ID,eye,5,9_500,1,prior).thisVisit()==0,"no resurrection after a change");
         }
         check(cell.revision>0&&cell.probability()<.5,"learn removal");
         check(map.preview(2*T,Rigid.ID,eye,4,2).dots().isEmpty(),"no invented obstacle");

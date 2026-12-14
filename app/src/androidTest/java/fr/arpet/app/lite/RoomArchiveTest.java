@@ -72,6 +72,44 @@ public final class RoomArchiveTest {
         for(int i=0;i<p.length;i++)p[i]=new PlacePrint.Feature(p[i].x(),p[i].y(),rng.nextLong(),rng.nextLong());
         return m;
     }
+    @Test public void emptyPrefixAndOldViews()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);folder.startVisit();folder.select("Essai");
+            var first=distinct(1,0);
+            folder.offer(new MetricView(1,first.camera(),CROP,.137,first.features(),new double[32],new MetricView.Sample[0]));
+            assertEquals(1,folder.status().stored());assertEquals(0,folder.status().zones());
+            folder.offer(distinct(1,1));
+            assertEquals(1,folder.status().zones());assertEquals(2,folder.maps("Essai").get(0).frames());
+            var bytes=first.encode();
+            bytes[3]--;
+            var legacy=MetricView.decode(java.util.Arrays.copyOf(bytes,bytes.length-1));
+            assertEquals(0,legacy.triangulated());assertEquals(first.samples().length,legacy.samples().length);
+        }
+    }
+    @Test public void foregroundMosaicPreservesSources()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            // Two old submaps sharing two views. A single one is not enough.
+            var book="Essai";
+            for(int z=1;z<=2;z++){
+                sql.execSQL("INSERT INTO spatial_zones(id,name) VALUES(?,?)",new Object[]{z,book});
+                var cell=new RoomMemory.Cell(new V(.4*z,.6,-1.2));
+                sql.execSQL("INSERT INTO spatial_cells VALUES(?,?,?,?)",new Object[]{book,z,RoomMemory.key(cell.p),cell.encode()});
+                for(int j=0;j<2;j++){
+                    var m=distinct(z,j);
+                    var b=java.nio.ByteBuffer.allocate(128);b.asLongBuffer().put(PlaceBook.sketch(m.features()));
+                    sql.execSQL("INSERT INTO spatial_frames(name,zone,visit,epoch,stamp,sketch,data,co,si,x,z) VALUES(?,?,?,?,?,?,?,1,0,0,0)",
+                        new Object[]{book,z,z,z,m.time(),b.array(),m.encode()});
+                    if(z==2&&j==0)assertEquals(2,folder.display(book).size());
+                }
+            }
+            var overlay=folder.display(book);
+            assertEquals(1,overlay.size());assertEquals(4,overlay.get(0).frames());
+            assertEquals(2,overlay.get(0).map().stats().cells());
+            assertEquals(2,new RoomArchive(sql).maps(book).size());
+            assertTrue(folder.display("Ailleurs").isEmpty());
+        }
+    }
     @Test public void pairAndRecoverPrefix()throws Exception{
         try(var sql=SQLiteDatabase.create(null)){
             var folder=new RoomArchive(sql);

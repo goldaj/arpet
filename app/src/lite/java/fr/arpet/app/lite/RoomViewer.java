@@ -117,12 +117,23 @@ final class RoomViewer extends View {
         }
     }
 
-    static void open(Context c,String name,List<RoomArchive.Zone> zones){
+    static void open(Context c,String name,List<RoomArchive.Zone> archived){
+        var zones=new java.util.ArrayList<RoomArchive.Zone>();
+        int frames=0,empty=0,stable=0;
+        for(var z:archived){
+            frames+=z.frames();stable+=z.map().stats().stable();
+            if(z.map().dots().isEmpty())empty+=z.frames();
+            else zones.add(z);
+        }
         if(c instanceof android.app.Activity a&&(a.isFinishing()||a.isDestroyed()))return;
         Dialog d=new Dialog(c);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         var scroll=new ScrollView(c);scroll.setBackground(round(c,PAPER,24));scroll.setClipToOutline(true);
         var column=column(c);pad(column,16,16);scroll.addView(column);
         var title=label(c,name,22,INK);emphasis(title);column.addView(title);
+        if(frames>0){
+            column.addView(label(c,frames+" vues archivées · "+stable+" repères consolidés",14,FOREST));
+            if(empty>0)column.addView(label(c,empty+" vues conservées sans zone en relief.",13,MUTED));
+        }
         if(zones.isEmpty()){
             gap(column,10);
             column.addView(label(c,"Les anciennes vues permettent de reconnaître ce lieu. Pour ajouter le relief, choisis-le dans Lite et déplace-toi en gardant les mêmes objets dans le cadre.",15,MUTED));
@@ -143,6 +154,7 @@ final class RoomViewer extends View {
                     System.currentTimeMillis(),android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
                 String views=c.getResources().getQuantityString(R.plurals.map_views,zone.frames(),zone.frames());
                 String detail=age.isEmpty()?views:c.getString(R.string.map_age,views,age);
+                if(zone.sources()>1)detail+=" · "+zone.sources()+" zones superposées";
                 summary.setText(c.getString(R.string.map_zone,index[0]+1,zones.size(),detail));
                 int hint=m.cells()==0?R.string.map_need_depth:
                     m.sectors()<8?R.string.map_need_angles:R.string.map_need_edges;

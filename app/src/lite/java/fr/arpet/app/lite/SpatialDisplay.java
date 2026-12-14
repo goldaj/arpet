@@ -116,7 +116,11 @@ final class SpatialDisplay {
         StringBuilder text=new StringBuilder("\nRelief · ").append(last.model().cloud().size()).append(" pts · ")
             .append(last.model().shelves().size()).append(" plans")
             .append(" · masque ").append(painted==null?"—":painted.pixels()+" px");
-        if(tracking.room.forecast!=null)text.append(" · carte recalée");
+        var forecast=tracking.room.forecast;
+        if(forecast!=null){
+            if(forecast.dots().isEmpty())text.append(" · recalé, sans appui proche");
+            else text.append(" · carte · ").append(forecast.dots().size()).append(" repères proches");
+        }
         else if(last.place()!=null&&last.place().known())text.append(" · lieu reconnu");
         if(last.segmentation()!=null&&SystemClock.elapsedRealtimeNanos()-last.segmentation().view().camera().time()<850*MS){
             int shown=0;

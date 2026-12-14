@@ -10,7 +10,11 @@ import java.util.Arrays;
  * observations always originate from the same camera frame. Unlocalized
  * RC8 signatures stay in the separate recognition index. No image bytes. */
 record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
-                  PlacePrint.Signature features,double[] depth,Sample[] samples) {
+                  PlacePrint.Signature features,double[] depth,Sample[] samples,int triangulated) {
+    MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
+               PlacePrint.Signature features,double[] depth,Sample[] samples){
+        this(generation,camera,crop,error,features,depth,samples,0);
+    }
     private static final int MAGIC=0x41505631;
     record Sample(V p,int label,double quality,int instance){
         Sample(V p,int label,double quality){this(p,label,quality,0);}
@@ -108,7 +112,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         try{
             var b=new ByteArrayOutputStream();
             var out=new DataOutputStream(b);
-            out.writeInt(MAGIC+1);out.writeLong(generation);out.writeLong(time());
+            out.writeInt(MAGIC+2);out.writeLong(generation);out.writeLong(time());
             put(out,camera.centre());put(out,camera.right());put(out,camera.up());put(out,camera.forward());
             for(double d:new double[]{camera.cx(),camera.cy(),camera.fx(),camera.fy(),
                 crop.x(),crop.y(),crop.tanX(),crop.tanY(),error})out.writeFloat((float)d);
@@ -126,13 +130,14 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
                 out.writeShort((int)Math.round(d.z()*1000));out.writeByte(p.label());
                 out.writeByte((int)Math.round(255*Math.min(1,p.quality())));out.writeByte(p.instance());
             }
+            out.writeByte(triangulated);
             return b.toByteArray();
         }catch(IOException impossible){throw new AssertionError(impossible);}
     }
     static MetricView decode(byte[] input)throws IOException{
         var in=new DataInputStream(new ByteArrayInputStream(input));
         int version=in.readInt();
-        if(version!=MAGIC&&version!=MAGIC+1)throw new IOException("version");
+        if(version<MAGIC||version>MAGIC+2)throw new IOException("version");
         long token=in.readLong(),t=in.readLong();
         var c=new Camera(t,read(in),read(in),read(in),read(in),in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat());
         var crop=new LiteGeometry.Crop(in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat(),0);
@@ -156,8 +161,10 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
             int label=in.readUnsignedByte();if(label>=SceneObjects.CLASSES||SceneObjects.moving(label))throw new IOException("label");
             pts[i]=new Sample(p,label,in.readUnsignedByte()/255.,version==MAGIC?0:in.readUnsignedByte());
         }
+        int extra=version>=MAGIC+2?in.readUnsignedByte():0;
+        if(extra>n||extra>PlacePrint.CAP)throw new IOException("triangulation");
         if(in.available()!=0)throw new IOException("trailing data");
-        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts);
+        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts,extra);
     }
     private static void put(DataOutputStream out,V p)throws IOException{
         out.writeFloat((float)p.x());out.writeFloat((float)p.y());out.writeFloat((float)p.z());

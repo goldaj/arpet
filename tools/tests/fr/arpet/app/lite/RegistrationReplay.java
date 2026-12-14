@@ -29,19 +29,48 @@ public final class RegistrationReplay {
         }
         return top;
     }
+    // Stress the descriptor fallback with missing stereo on half the
+    // exposures and nine millimetres of per-axis pose error. Same
+    // deterministic sequence on both runs, independent by capture.
+    private static MetricView sparse(MetricView m,int i){
+        var c=m.camera();double e=.009;
+        var p=c.centre().plus(new SceneTriangulation.V(e*Math.sin(i*1.7),e*Math.sin(i*2.5),e*Math.sin(i*.68)));
+        var eye=new SceneTriangulation.Camera(c.time(),p,c.right(),c.up(),c.forward(),c.cx(),c.cy(),c.fx(),c.fy());
+        boolean lost=i%4<2;
+        return new MetricView(m.generation(),eye,m.crop(),lost?.082:m.error(),m.features(),
+            lost?new double[m.depth().length]:m.depth(),lost?new MetricView.Sample[0]:m.samples());
+    }
     public static void main(String[] args)throws Exception{
         List<Entry> all=new ArrayList<>(),tests=new ArrayList<>();
-        int id=0;var report=new ArrayList<String>();
+        int id=0,extra=0,checked=0,miss=0,empty=0,rescued=0;
+        var depthErrors=new ArrayList<Double>();var report=new ArrayList<String>();
         for(var path:args){
             var sequence=RgbdReplay.read(Files.newInputStream(Path.of(path)));
             for(int pass=0;pass<2;pass++){
-                var stereo=new DepthSweep();var recent=new ArrayList<MetricView>();
+                var stereo=new DepthSweep();var recent=new MetricWindow();
                 for(int i=pass;i<sequence.size();i+=2){
                     var item=sequence.get(i);var view=item.view();
                     var f=MetricView.capture(pass+1,view,stereo.measure(view),item.print());
                     if(f==null)continue;
-                    for(int j=recent.size()-1;j>=0;j--)f=f.withParallax(recent.get(j));
-                    if(recent.size()==3)recent.remove(0);recent.add(f);
+                    if(Boolean.getBoolean("arpet.sparse"))f=sparse(f,i);
+                    f=recent.add(f);if(f==null)continue;
+                    if(f.samples().length==f.triangulated()){
+                        empty++;
+                        if(f.triangulated()>0)rescued++;
+                    }
+                    extra+=f.triangulated();
+                    for(int j=f.samples().length-f.triangulated();j<f.samples().length;j++){
+                        var c=f.camera();
+                        var d=f.samples()[j].p().minus(c.centre());
+                        double z=d.dot(c.forward());
+                        int x=(int)Math.round(c.cx()+c.fx()*d.dot(c.right())/z);
+                        int y=(int)Math.round(c.cy()+c.fy()*d.dot(c.up())/z);
+                        double expected=item.depth(x,y);
+                        if(expected<=0)continue;
+                        double error=Math.abs(expected-z);
+                        if(error>.16)miss++;
+                        checked++;depthErrors.add(error);
+                    }
                     if(!f.features().usable())continue;
                     (pass==0?all:tests).add(new Entry(PlaceBook.sketch(f.features()),f,id));
                 }
@@ -90,6 +119,9 @@ public final class RegistrationReplay {
                 s+1,tested,depths,pairs,accepted,wrong,falseMatches,errors.isEmpty()?0:100*errors.get((int)(.95*(errors.size()-1))),
                 times.isEmpty()?0:times.get((int)(.95*(times.size()-1))));
         }
+        Collections.sort(depthErrors);
+        System.out.printf("Rayons ajoutés %d, sans mesure initiale %d/%d, référence %d, écart > 16 cm %d, médiane %.1f cm%n",
+            extra,rescued,empty,checked,miss,checked==0?0:100*depthErrors.get(checked/2));
         var save=System.getProperty("arpet.results");
         if(save!=null)Files.write(Path.of(save),report);
     }

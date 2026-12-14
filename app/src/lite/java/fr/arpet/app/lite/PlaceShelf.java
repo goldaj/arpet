@@ -204,7 +204,7 @@ final class PlaceShelf {
         schedule(()->{
             if(failed||vault.archive==null||spatialFailure){note("Carte indisponible");return;}
             try{
-                var zones=vault.archive.maps(name);ui.post(()->ready.accept(zones));
+                var zones=vault.archive.display(name);ui.post(()->ready.accept(zones));
             }catch(RuntimeException invalid){note("Carte impossible à ouvrir");}
         });
     }

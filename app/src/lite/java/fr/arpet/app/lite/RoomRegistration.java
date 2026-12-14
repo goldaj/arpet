@@ -47,7 +47,7 @@ final class RoomRegistration {
     /** Current frame to earlier frame. One-sided depths must also be
      * geometrically consistent with the estimated height of the other lens. */
     static Fit fit(MetricView current,MetricView old){return fit(current,old,Rigid.ID,null,MetricView.links(current.features(),old.features()));}
-    private static Fit fit(MetricView current,MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
+    static Fit fit(MetricView current,MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
         if(!current.reliable()||!old.reliable()||!current.features().usable()||!old.features().usable())return null;
         Pair[] pairs=new Pair[links.length];int n=0;
         for(int i=0;i<links.length;i++){
@@ -61,7 +61,7 @@ final class RoomRegistration {
             if(retired!=null&&retired.contains(RoomMemory.key(toRoom.apply(b))))continue;
             pairs[n++]=new Pair(a,b,measured);
         }
-        return solve(pairs,n);
+        return solve(pairs,n,current.camera().centre());
     }
 
     /** Fuse only measurements that agree in the old coordinate system.
@@ -97,11 +97,11 @@ final class RoomRegistration {
                 pairs[n++]=new Pair(a,b,both);if(votes[i]>1)repeat++;
             }
             if(repeat<2&&n<9)return null;
-            return solve(pairs,n);
+            return solve(pairs,n,current.camera().centre());
         }
     }
 
-    private static Fit solve(Pair[] pairs,int n){
+    private static Fit solve(Pair[] pairs,int n,V eye){
         if(n<6)return null;
         Rigid best=null;int support=0,attempt=0;double cost=1e6;
         final double limit=.108*.108;
@@ -142,6 +142,12 @@ final class RoomRegistration {
         }
         if(votes<6||votes*2<n||both<2&&votes<9)return null;
         double rms=Math.sqrt(total/votes);
+        // A good fit across a small patch far from the camera can still
+        // move the lens substantially. Propagate the residual through the
+        // lever arm of the fit, retaining a pixel/triangulation noise floor.
+        double arm2=sq(x-eye.x())+sq(z-eye.z());
+        double lensError=Math.hypot(.018,rms)*Math.sqrt(1./votes+arm2/(xx+zz));
+        if(lensError>(both<2?.071:.092))return null;
         return rms<.072?new Fit(refined,votes,both,rms,span):null;
     }
 
