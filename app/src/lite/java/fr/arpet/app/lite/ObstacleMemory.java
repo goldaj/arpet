@@ -67,7 +67,10 @@ final class ObstacleMemory implements Ground {
     }
     static double distance(Vec2 a,Vec2 b,Vec2 p){return Math.sqrt(squared(a,b,p));}
     private static double squared(Vec2 a,Vec2 b,Vec2 p){
-        double x=b.x()-a.x(),z=b.z()-a.z(),px=p.x()-a.x(),pz=p.z()-a.z();
+        return squared(a,b,p.x(),p.z());
+    }
+    static double squared(Vec2 a,Vec2 b,double pointX,double pointZ){
+        double x=b.x()-a.x(),z=b.z()-a.z(),px=pointX-a.x(),pz=pointZ-a.z();
         double squared=x*x+z*z;
         double t=squared==0?0:Math.min(1,Math.max(0,(px*x+pz*z)/squared));
         px-=x*t;pz-=z*t;

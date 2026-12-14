@@ -146,6 +146,7 @@ final class PlaceShelf {
     }
     PlaceBook.Reading observe(DepthSweep.View view){return observe(view.image(),view.mask());}
     private PlaceBook.Reading observe(GroundFlow.Frame frame,SceneObjects.Mask mask){
+        if(frame.time()<acceptAfter)return null;
         open();if(failed)return null;
         var print=PlacePrint.extract(frame,mask);
         lastPrint=frame;lastSignature=print;
@@ -168,10 +169,13 @@ final class PlaceShelf {
         SessionLog.event("lite.roomError","archive",true);
     }
     void metric(long token,DepthSweep.View view,DepthSweep.Result stereo,CompletableFuture<MaskWorker.Output> mask){
+        // The archive never uses the depth texture or the other camera
+        // images of a stereo sweep. Do not retain them behind disk writes.
+        var points=new DepthSweep.Result(stereo.points(),stereo.tested(),stereo.checked(),stereo.baseline(),stereo.keyTime());
         schedule(()->{
             if(failed||spatialFailure||view.camera().time()<acceptAfter)return;
             open();if(failed)return;
-            pending.addLast(new Packet(token,view,stereo,mask));
+            pending.addLast(new Packet(token,view,points,mask));
             drain(false);
             if(mask!=null&&!pending.isEmpty())mask.whenComplete((data,error)->schedule(()->drain(false)));
         });

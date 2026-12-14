@@ -188,13 +188,15 @@ final class RoomMemory {
     static double preference(Preview preview,Vec2 from,Vec2 to){
         if(preview==null)return 0;
         double floor=0,body=0;
+        double left=Math.min(from.x(),to.x())-.35,right=Math.max(from.x(),to.x())+.35;
+        double back=Math.min(from.z(),to.z())-.35,front=Math.max(from.z(),to.z())+.35;
         for(var s:preview.dots()){
             V p=s.point();
-            if(s.disputed()||s.weight()<.2||p.y()>.55)continue;
+            if(s.disputed()||s.weight()<.2||p.y()>.55||p.x()<left||p.x()>right||p.z()<back||p.z()>front)continue;
             if(Math.abs(p.y())<.074){
                 double x=to.x()-p.x(),z=to.z()-p.z();
                 floor=Math.max(floor,s.weight()*Math.max(0,1-(x*x+z*z)/.1225));
-            }else if(p.y()>.10&&ObstacleMemory.distance(from,to,new Vec2(p.x(),p.z()))<.31){
+            }else if(p.y()>.10&&ObstacleMemory.squared(from,to,p.x(),p.z())<.31*.31){
                 body=Math.max(body,s.weight());
             }
         }

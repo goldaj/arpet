@@ -38,6 +38,24 @@ final class ReliefHistory {
         return result;
     }
 
+    // Only the stationary reviewer receives this additional geometry.
+    // Copy fresh stereo pixels, never the projected history, a semantic
+    // fill, an interpolated span or a result from a later classification.
+    ReliefHistory snapshot(DepthMatte.Layer measured){
+        if(measured==null||measured.fresh()==null||measured.view().camera().time()!=checked)return snapshot();
+        var out=snapshot();
+        if(out==null){out=new ReliefHistory();out.checked=checked;}
+        byte[] field=measured.fresh();
+        if(!out.layers.isEmpty()&&out.layers.getFirst().view.sameImage(measured.view())){
+            byte[] original=out.layers.removeFirst().field;
+            field=field.clone();
+            for(int i=0;i<field.length;i++)if(original[i]!=0)field[i]=original[i];
+        }
+        if(out.layers.size()>=CAP)out.layers.removeLast();
+        out.layers.addFirst(new Entry(measured.view(),field));
+        return out;
+    }
+
     byte[] merge(View now,byte[] measured){
         if(measured!=null&&now.mask()!=null&&now.mask().hasMotion()){
             measured=measured.clone();

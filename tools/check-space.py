@@ -73,6 +73,11 @@ def assess(rows, start, end):
             metrics['pixels_carte'] += d.get('atlasPixels', 0)
         if event != 'lite.spatial':
             continue
+        if 'topPixels' in d:
+            metrics['pixels_plateau'] += d['topPixels']
+            metrics['pixels_comparés'] += d['planeComparedPx']
+            metrics['paires_ajustées'] += d['refinedPairs']
+            metrics['plans_photométriques'] += sum(bool(x) for x in (d.get('topData') or [])[5::6])
         items = d.get('objectData') or []
         for i in range(0, len(items)-11, 12):
             if items[i] in (9, 11, 16, 18, 20):

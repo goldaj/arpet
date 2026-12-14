@@ -17,11 +17,15 @@ final class DepthSweep {
         }
     }
     record Point(int x,int y,V world,double depth,double score,int label,boolean checked){}
-    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field){
+    record Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field,SurfaceWitness challenge){
+        Result(List<Point> points,int tested,int checked,double baseline,long keyTime,byte[] field){
+            this(points,tested,checked,baseline,keyTime,field,null);
+        }
         Result(List<Point> points,int tested,int checked,double baseline,long keyTime){
             this(points,tested,checked,baseline,keyTime,null);
         }
     }
+    final PairAlignment alignment=new PairAlignment();
     private final ReliefHistory history=new ReliefHistory();
     private final ParallaxBound bound=new ParallaxBound();
     private final UprightSweep upright=new UprightSweep();
@@ -43,6 +47,7 @@ final class DepthSweep {
     BaseContour.Review contacts(){return base.latest();}
     int restored(){return history.restored();}
     long sourceAge(){return history.sourceAge();}
+    ReliefHistory snapshot(DepthMatte.Layer measured){return history.snapshot(measured);}
     ReliefHistory snapshot(){return history.snapshot();}
     boolean lacksThirdView(){return keys.size()<2;}
     int exclude(View source){return history.exclude(source);}
@@ -60,7 +65,7 @@ final class DepthSweep {
     Result measure(View now){return measure(now,1);}
     Result measure(View now,int stride){return measure(now,stride,Collections.emptyList());}
     Result measure(View now,int stride,List<View> witnesses){
-        extraEyes=extraSamples=0;
+        extraEyes=extraSamples=0;alignment.reset();
         upright.begin();
         base.begin();
         if(stride!=1&&stride!=2&&stride!=4&&stride!=8)throw new IllegalArgumentException("stereo stride");
@@ -123,6 +128,11 @@ final class DepthSweep {
             keys.add(now);
         }
         if(key==null)return new Result(Collections.emptyList(),0,0,0,-1,history.merge(now,null));
+        if(available>0){
+            key=alignment.refine(now,key);
+            // Avoid adding work for distant witnesses under load.
+            for(int j=0;j<Math.min(available,stride>2?2:6);j++)checks[j]=alignment.refine(now,checks[j]);
+        }
         int capacity=((f.width()+5)/6)*((f.height()+5)/6);
         if(witness.length<capacity)witness=new int[capacity];
         ArrayList<Point> cloud=new ArrayList<>();
@@ -184,8 +194,9 @@ final class DepthSweep {
                 if(verified){
                     var check=checks[index];
                     double decision=triple(c,ray,key,check,inv,step,power,type);
-                    if(decision<=0&&available>original&&index<original&&stride<=2&&match>=.928&&match-rival>.165){
-                        int nextEye=another(p,c,other,f.width(),f.height(),checks,original,available);
+                    boolean second=decision<=0;
+                    if(decision<=0&&available>=2&&match>=.90&&match-rival>.145){
+                        int nextEye=another(p,c,other,f.width(),f.height(),checks,0,available,index);
                         if(nextEye>=0){
                             check=checks[nextEye];index=nextEye;
                             decision=triple(c,ray,key,check,inv,step,power,type);
@@ -195,6 +206,21 @@ final class DepthSweep {
                     depth=1/decision;
                     p=c.centre().plus(ray.times(depth));
                     if(depth>5||p.y()<-.115||p.y()>3.)continue;
+                    if(second&&available>2){
+                        int strong=0,bad=0;
+                        for(int j=0;j<available;j++){
+                            if(j==index)continue;
+                            View test=checks[j];Camera eye=test.camera;
+                            double f1=project(decision,test,c.centre().minus(eye.centre()),ray,xy);
+                            if(f1<.52||f1>1.55||xy[0]<5||xy[1]<5||xy[0]>=f.width()-6||xy[1]>=f.height()-6)continue;
+                            offsets(c,eye);
+                            double q=correlate(test,xy[0],xy[1],f1,power,type);
+                            if(q>.68){strong++;break;}
+                            if(q<.18)bad++;
+                        }
+                        offsets(c,other);
+                        if(strong==0&&bad>0)continue;
+                    }
                     // Carry only a corroborated, static class into frames
                     // processed in between inference passes.
                     if(now.mask==null&&key.mask!=null&&check.mask!=null){
@@ -215,21 +241,23 @@ final class DepthSweep {
             field=upright.extend(now,key,checks,available,field);
             field=base.extend(now,key,checks,available,field);
         }
-        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field));
+        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field),
+            available>0?new SurfaceWitness(now,key,checks,available,stride<=2):null);
     }
 
     // A wide baseline can miss the whole left or right side. Pick one
     // witness per hypothesis, before reading any of its intensities. It
     // must see the point at a different angle from both original rays.
     private int bestThird(V point,Camera origin,Camera first,int w,int h,View[] checks,int n){
-        return another(point,origin,first,w,h,checks,0,n);
+        return another(point,origin,first,w,h,checks,0,n,-1);
     }
-    private int another(V point,Camera origin,Camera first,int w,int h,View[] checks,int start,int n){
+    private int another(V point,Camera origin,Camera first,int w,int h,View[] checks,int start,int n,int except){
         if(n==start)return -1;
         int best=-1;
         double score=-1;
         V a=point.minus(origin.centre()).unit(),b=point.minus(first.centre()).unit();
         for(int i=start;i<n;i++){
+            if(i==except)continue;
             var eye=checks[i].camera;
             V ray=point.minus(eye.centre());
             double z=ray.dot(eye.forward());

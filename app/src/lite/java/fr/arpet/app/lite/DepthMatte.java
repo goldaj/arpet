@@ -12,9 +12,9 @@ import java.util.List;
 final class DepthMatte {
     private static final long MS=1_000_000L;
     static final double STEP=.025;
-    record Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles,int atlasPixels){
+    record Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles,int atlasPixels,int verifiedPixels,int topPixels,byte[] fresh){
         Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles){
-            this(view,distances,moving,covered,geometry,mobiles,0);
+            this(view,distances,moving,covered,geometry,mobiles,0,0,0,null);
         }
     }
     record Frame(int w,int h,ByteBuffer texture,int pixels,int shifted,int stale,long stamp){}
@@ -74,10 +74,18 @@ final class DepthMatte {
         }
         SurfaceCover.extend(view,stereo,depth);
         int atlasPixels=AtlasMatte.add(view,stereo,model,depth);
+        int verified=stereo.challenge()==null?0:stereo.challenge().add(view,stereo,model,depth);
+        atlasPixels+=verified;
+        byte[] fresh=null;
+        if(atlasPixels>0){
+            fresh=depth.clone();
+            if(stereo.field()!=null)for(int i=0;i<fresh.length;i++)if(stereo.field()[i]!=0)fresh[i]=0;
+            if(mask!=null)mask.clearMoving(fresh);
+        }
         if(model!=null&&stereo.checked()>=3)atlasPixels+=DepthLinks.join(view,depth);
         for(byte d:depth)if(d!=0)mesh++;
         if(mask!=null)for(var object:objects){
-            if(!object.usable())continue;
+            if(!object.usable()||object.top()!=null)continue;
             var s=object.shape();boolean dynamic=object.mobile();
             if(dynamic)mobiles++;
             // A standing person's points are roughly on the vertical plane
@@ -107,10 +115,10 @@ final class DepthMatte {
                 write(depth,k,far);
             }
         }
-        atlasPixels+=PlaneMatte.add(view,stereo,model,depth);
+        int top=PlaneMatte.add(view,stereo,model,depth,objects);
         int count=0;
         for(byte v:depth)if(v!=0)count++;
-        return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels);
+        return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels+top,verified,top,fresh);
     }
 
     /** Reproject using the *current* lens, even between segmentation passes.

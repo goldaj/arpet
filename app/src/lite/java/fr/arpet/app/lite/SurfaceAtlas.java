@@ -26,7 +26,10 @@ final class SurfaceAtlas {
             this(centre,axis,span,depth,height,label,points,seen,-1L,outline(-1L));
         }
         boolean includes(Vec2 p,double margin){
-            double x=p.x()-centre.x(),z=p.z()-centre.z();
+            return includes(p.x(),p.z(),margin);
+        }
+        boolean includes(double px,double pz,double margin){
+            double x=px-centre.x(),z=pz-centre.z();
             double a=x*axis.x()+z*axis.z(),b=z*axis.x()-x*axis.z();
             if(Math.abs(a)>span/2-margin||Math.abs(b)>depth/2-margin)return false;
             int k=Math.max(0,Math.min(7,(int)(8*a/span+4)));
@@ -57,10 +60,10 @@ final class SurfaceAtlas {
         }
     }
     record Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
-                 int waiting,int retired,int conflicts,RoomVolumes.Layout layout){
+                 int waiting,int retired,int conflicts,RoomVolumes.Layout layout,List<Surfel> recent){
         Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
               int waiting,int retired,int conflicts){
-            this(time,cloud,floor,blocks,shelves,waiting,retired,conflicts,RoomVolumes.build(cloud,floor,blocks,shelves));
+            this(time,cloud,floor,blocks,shelves,waiting,retired,conflicts,RoomVolumes.build(cloud,floor,blocks,shelves),Collections.emptyList());
         }
         static final Model EMPTY=new Model(0,Collections.emptyList(),Collections.emptyList(),
             Collections.emptyList(),Collections.emptyList(),0,0,0);
@@ -194,14 +197,19 @@ final class SurfaceAtlas {
         return labelled;
     }
     Model snapshot(){
-        ArrayList<Surfel> visible=new ArrayList<>();
+        ArrayList<Surfel> visible=new ArrayList<>(),recent=new ArrayList<>();
         ArrayList<Vec2> ground=new ArrayList<>();
         for(var cell:cells.values())if(cell.active()){
             visible.add(new Surfel(cell.p,cell.type(),cell.hits,cell.seen,cell.floor(),cell.tone,cell.sampled));
             if(cell.floor())ground.add(xz(cell.p));
+        }else if(cell.verified&&cell.sampled>=0&&cell.sampled<time&&time-cell.sampled<=1_800*MS&&
+                cell.p.y()>.18&&cell.p.y()<1.4&&!SceneObjects.moving(cell.label)){
+            recent.add(new Surfel(cell.p,cell.label,cell.hits,cell.seen,false,cell.tone,cell.sampled));
         }
+        var blocks=obstacles(visible);var patches=patches(visible);
         return new Model(time,Collections.unmodifiableList(visible),Collections.unmodifiableList(ground),
-            obstacles(visible),patches(visible),cells.size()-visible.size(),retired,conflicts);
+            blocks,patches,cells.size()-visible.size(),retired,conflicts,RoomVolumes.build(visible,ground,blocks,patches),
+            Collections.unmodifiableList(recent));
     }
     private static Vec2 xz(V p){return new Vec2(p.x(),p.z());}
     private Cell observe(V p,Camera c,int label,boolean checked){

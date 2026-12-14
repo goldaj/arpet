@@ -48,6 +48,15 @@ public final class ReliefFillTest {
     private static void stationary(){
         var history=new ReliefHistory();
         var original=layer(fixed(0,0),56).distances();
+        var lens=fixed(0,0);
+        history.merge(lens,null);
+        var extra=new DepthMatte.Layer(lens,original,new byte[SIZE],352,352,0,352,352,0,original);
+        var checked=history.snapshot(extra);
+        check(checked!=null&&nonzero(checked.held(fixed(2,0)))>300,"photometric support at rest");
+        check(checked.sourceAge()==440_000_000L&&history.snapshot()==null,"extra support must not feed back");
+        history.merge(fixed(3,0),null);
+        check(history.snapshot(extra)==null,"old silhouette must not renew a measurement");
+        history.clear();
         history.merge(fixed(0,0),original);
         var sibling=history.snapshot();
         check(sibling!=null&&nonzero(sibling.held(fixed(2,0)))>0,"independent snapshot");

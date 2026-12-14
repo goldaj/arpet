@@ -12,9 +12,13 @@ import java.util.List;
  * the visible floor contact, and carry the uncertainty to the depth test.
  * A person is dynamic and never turns into a saved post. */
 final class ObjectRanges {
-    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH, SILHOUETTE, BOUND }
+    enum Source { UNKNOWN, FEET, CROPPED, STEREO, BOTH, SILHOUETTE, BOUND, TOP }
     record Range(SceneObjects.Shape shape,double depth,double margin,double confidence,
-                 Vec2 at,double width,Source source,int samples){
+                 Vec2 at,double width,Source source,int samples,PlaneMatte.Top top){
+        Range(SceneObjects.Shape shape,double depth,double margin,double confidence,
+              Vec2 at,double width,Source source,int samples){
+            this(shape,depth,margin,confidence,at,width,source,samples,null);
+        }
         boolean usable(){return source!=Source.UNKNOWN&&confidence>=.64;}
         boolean mobile(){return SceneObjects.moving(shape.label());}
         double far(){return depth+margin;}
@@ -60,6 +64,15 @@ final class ObjectRanges {
                     (!person||extent>.31&&width<2.1&&(s.cutBottom()||extent<2.85)))ground=z;
         }
 
+        // The lowest visible pixel of a tabletop often belongs to its
+        // rim, not a foot. Fit a separate height, and never place an
+        // invisible obstacle at that ray's intersection with the floor.
+        var slab=PlaneMatte.top(view,stereo,model,s);
+        if(slab==null&&stereo.challenge()!=null)slab=stereo.challenge().table(view,s);
+        if(slab!=null){
+            double z=(slab.near()+slab.far())*.5;
+            return new Range(s,z,slab.far()-z+.12,s.confidence(),null,s.width()*z/c.fx(),Source.TOP,slab.votes(),slab);
+        }
         if(person){
             double limit=SilhouetteLimit.estimate(c,s,mask,foot);
             if(limit>0&&(ground==0||limit<ground)){

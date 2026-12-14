@@ -309,7 +309,7 @@ final class ScenePerception {
             int labelled=q.measured?atlas.annotate(view,e.stereo):0;
             boolean revised=withdrawn>0||labelled>0;
             if(revised)model=atlas.snapshot();
-            if(pixels>0){
+            if(pixels>0||q.measured&&view.mask()!=null&&view.mask().hasMotion()){
                 synchronized(this){
                     if(generation!=q.token)return;
                     still.correct(sweep.snapshot());
@@ -376,7 +376,8 @@ final class ScenePerception {
         DepthMatte.Layer mesh=null;
         if(mask!=null){
             semantic=classify(view,stereo,model,reuse?semantic.elapsed:output.elapsed(),reuse);
-        }else if(stereo.field()!=null||!stereo.points().isEmpty()){
+        }else if(stereo.field()!=null||!stereo.points().isEmpty()||
+                stereo.challenge()!=null&&(!model.shelves().isEmpty()||!model.recent().isEmpty())){
             mesh=DepthMatte.build(view,stereo,Collections.emptyList(),model);
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
@@ -402,7 +403,7 @@ final class ScenePerception {
             if(generation!=q.token)return;
             if(measured){
                 next=resume;
-                still.remember(t,sweep.snapshot());
+                still.remember(t,sweep.snapshot(mask==null?mesh:semantic.matte()));
                 if(places)shelf.metric(q.token,view,stereo,deferred?job.output:null);
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
@@ -424,6 +425,7 @@ final class ScenePerception {
         var uprights=e.uprights;
         var contacts=e.contacts;
         var model=e.model;
+        var matte=layer==null?mesh:layer.matte();
         SessionLog.event("lite.spatial","captureNs",t,"measured",measured,"supportedView",q.held,
             "asyncMask",asynchronous,"labelledKey",asynchronous&&revision.key,"maskPending",flight!=null,
             "mobileCleared",asynchronous?revision.pixels:0,"tentativeRemoved",asynchronous?revision.withdrawn:0,
@@ -437,6 +439,10 @@ final class ScenePerception {
             "slow",q.strained,"stereoStride",timing.stride(),
             "baselineM",measured?stereo.baseline():0,"tested",measured?stereo.tested():0,
             "keyNs",measured?stereo.keyTime():-1,
+            "refinedPairs",measured?sweep.alignment.fits:0,"pairGroundMatches",measured?sweep.alignment.samples:0,
+            "maxPairCorrectionM",measured?sweep.alignment.longest:0,"maxPairAngleRad",measured?sweep.alignment.turn:0,
+            "planeComparedPx",matte==null?0:matte.verifiedPixels(),"topPixels",matte==null?0:matte.topPixels(),
+            "topData",layer==null?null:tops(layer),
             "verticals",measured?uprights.detected():0,"verticalData",measured?uprights.spans():null,
             "panels",measured?uprights.panels():0,"panelPixels",measured?uprights.pixels():0,
             "baseTrials",measured?contacts.tried():0,"baseColumns",measured?contacts.columns():0,
@@ -473,6 +479,19 @@ final class ScenePerception {
             data[i++]=(float)p.axis().x();data[i++]=(float)p.axis().z();
             data[i++]=(float)p.span();data[i++]=(float)p.depth();data[i++]=p.label();
             data[i++]=p.points();data[i++]=model.shelter(p)?1:0;
+        }
+        return data;
+    }
+    // Instance, height, near, far, supporting observations, full-patch fit.
+    private static float[] tops(Semantic layer){
+        int n=0;
+        for(var obj:layer.objects())if(obj.top()!=null)n++;
+        if(n==0)return null;
+        float[] data=new float[n*6];int i=0;
+        for(var obj:layer.objects()){
+            var top=obj.top();if(top==null)continue;
+            data[i++]=obj.shape().id();data[i++]=(float)top.height();data[i++]=(float)top.near();
+            data[i++]=(float)top.far();data[i++]=top.votes();data[i++]=top.photometric()?1:0;
         }
         return data;
     }

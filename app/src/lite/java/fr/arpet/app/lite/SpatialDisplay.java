@@ -124,7 +124,8 @@ final class SpatialDisplay {
                 if(shown>=3)break;
                 if(!obj.usable()&&!SceneObjects.fixed(obj.shape().label())&&obj.shape().confidence()<.81)continue;
                 text.append(shown++==0?"\n":" · ").append(SceneObjects.name(obj.shape().label()));
-                if(obj.source()==ObjectRanges.Source.BOUND)text.append(" ≤ ").append(Math.round(obj.far()*100)).append(" cm");
+                if(obj.top()!=null)text.append(" · plateau à ").append(Math.round(obj.top().height()*100)).append(" cm du sol");
+                else if(obj.source()==ObjectRanges.Source.BOUND)text.append(" ≤ ").append(Math.round(obj.far()*100)).append(" cm");
                 else if(obj.usable())text.append(" ≈ ").append(Math.round(obj.depth()*100)).append(" cm");
                 else text.append(" ?");
             }
@@ -160,7 +161,10 @@ final class SpatialDisplay {
                     for(int x=Math.max(1,s.left());x<=Math.min(w-2,s.right())&&left>0;x++){
                         int k=y*w+x;var g0=mask.groups();
                         if(g0[k]!=s.id()||g0[k-1]==s.id()&&g0[k+1]==s.id()&&g0[k-w]==s.id()&&g0[k+w]==s.id())continue;
-                        var a=lens.centre().plus(lens.ray(x,y).times(obj.depth()));
+                        var ray=lens.ray(x,y);
+                        double z=obj.top()==null?obj.depth():obj.top().depth(lens.centre(),ray);
+                        if(z<=0)continue;
+                        var a=lens.centre().plus(ray.times(z));
                         g.world("surface.object",0xFFBB94FF,vp,(float)a.x(),(float)a.y(),(float)a.z(),
                             (float)a.x(),(float)a.y()+.017f,(float)a.z());
                         left--;
