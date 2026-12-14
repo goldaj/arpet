@@ -12,7 +12,11 @@ import java.util.List;
 final class DepthMatte {
     private static final long MS=1_000_000L;
     static final double STEP=.025;
-    record Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles){}
+    record Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles,int atlasPixels){
+        Layer(DepthSweep.View view,byte[] distances,byte[] moving,int covered,int geometry,int mobiles){
+            this(view,distances,moving,covered,geometry,mobiles,0);
+        }
+    }
     record Frame(int w,int h,ByteBuffer texture,int pixels,int shifted,int stale,long stamp){}
     private final int w,h;
     private final byte[] near;
@@ -38,6 +42,9 @@ final class DepthMatte {
         if(n>0&&n<=255&&(distances[at]==0||(distances[at]&255)>n))distances[at]=(byte)n;
     }
     static Layer build(DepthSweep.View view,DepthSweep.Result stereo,List<ObjectRanges.Range> objects){
+        return build(view,stereo,objects,null);
+    }
+    static Layer build(DepthSweep.View view,DepthSweep.Result stereo,List<ObjectRanges.Range> objects,SurfaceAtlas.Model model){
         int w=view.image().width(),h=view.image().height();
         byte[] depth=stereo.field()==null?new byte[w*h]:stereo.field().clone(),moving=new byte[w*h];
         SceneObjects.Mask mask=view.mask();
@@ -66,6 +73,8 @@ final class DepthMatte {
             }
         }
         SurfaceCover.extend(view,stereo,depth);
+        int atlasPixels=AtlasMatte.add(view,stereo,model,depth);
+        if(model!=null&&stereo.checked()>=3)atlasPixels+=DepthLinks.join(view,depth);
         for(byte d:depth)if(d!=0)mesh++;
         if(mask!=null)for(var object:objects){
             if(!object.usable())continue;
@@ -100,7 +109,7 @@ final class DepthMatte {
         }
         int count=0;
         for(byte v:depth)if(v!=0)count++;
-        return new Layer(view,depth,moving,count,mesh,mobiles);
+        return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels);
     }
 
     /** Reproject using the *current* lens, even between segmentation passes.
@@ -108,10 +117,15 @@ final class DepthMatte {
     Frame project(Layer layer,Camera target,GroundFlow.Frame recent){
         return project(layer,null,target,recent);
     }
-    private int shifted,stale;
+    private int shifted,stale,removed,offscreen;
+    private String rejection;
+    String result(){return rejection;}
+    int removed(){return removed;}
+    int offscreen(){return offscreen;}
     Frame project(Layer layer,Layer extra,Camera target,GroundFlow.Frame recent){
-        patches.begin();
+        patches.begin();removed=offscreen=0;rejection="pose";
         if(target==null)return null;
+        rejection="empty";
         Arrays.fill(near,(byte)0);
         shifted=stale=0;
         long lastSource=accumulate(layer,target,recent);
@@ -134,6 +148,7 @@ final class DepthMatte {
         }
         texture.put(upload);
         texture.flip();
+        rejection=count>=10?"ok":removed>0?"appearance":offscreen>0?"outside":"sparse";
         return count<10?null:new Frame(w,h,texture,count,shifted,stale,lastSource);
     }
 
@@ -142,7 +157,8 @@ final class DepthMatte {
         var source=layer.view.camera();
         long age=target.time()-source.time();
         V delta=source.centre().minus(target.centre());
-        if(age<0||age>850*MS||delta.norm()>.48||source.forward().dot(target.forward())<.87)return -1;
+        if(age<0||age>850*MS){rejection="age";return -1;}
+        if(delta.norm()>.48||source.forward().dot(target.forward())<.87){rejection="motion";return -1;}
         var original=layer.view.image();
         boolean colour=layer.mobiles>0&&age>50*MS&&recent!=null&&w%4==0&&h%4==0
             &&original.chroma()!=null&&recent.chroma()!=null
@@ -176,12 +192,12 @@ final class DepthMatte {
             int i=y*w+x,n=layer.distances[i]&255;
             if(n==0)continue;
             int id=layer.moving[i]&255;
-            if(id!=0&&!valid[id])continue;
+            if(id!=0&&!valid[id]){removed++;continue;}
             double range=STEP*n,z=map.depth(x,y,range);
             if(z<.13||z>255*STEP)continue;
             double a=map.x(x,y,range,z)+sx[id];
             double b=map.y(x,y,range,z)+sy[id];
-            if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5))continue;
+            if(!(a>=-.5&&b>=-.5&&a<w-.5&&b<h-.5)){offscreen++;continue;}
             int u=(int)(a+.5),v=(int)(b+.5),p=v*w+u;
             if(id!=0&&partial[id]){
                 if(!patches.matches(id,original,x,y,recent,u,v))continue;
@@ -198,7 +214,7 @@ final class DepthMatte {
                 }
             }
             if(id==0&&age>115*MS&&recent!=null&&recent.width()==w&&recent.height()==h&&
-                    Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48)continue;
+                    Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48){removed++;continue;}
             write(near,p,z-1e-6);
         }
         return source.time();

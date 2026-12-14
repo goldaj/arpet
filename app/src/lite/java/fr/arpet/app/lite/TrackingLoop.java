@@ -36,6 +36,8 @@ final class TrackingLoop {
     boolean protectedReturn;
     final LivePoseFusion fusion=new LivePoseFusion();
     final VerticalMotion vertical=new VerticalMotion();
+    final HeightAgreement altitude=new HeightAgreement();
+    private HeightAgreement.Estimate verticalCheck;
     final PaperAnchor paper=new PaperAnchor(fusion.motion,vertical);
     final HeightBridge bridge=new HeightBridge(vertical);
     private record InterruptedRise(long generation,long time,Vec2 steps){}
@@ -75,7 +77,7 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        contact.clear();
+        contact.clear();verticalCheck=null;altitude.latest=null;
         surface=null;motionSurface=null;surfaceRatio=1;
         sampledPose=null;raisedRejected=usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
@@ -84,6 +86,7 @@ final class TrackingLoop {
         bridgeOverlap=Double.NaN;inertialSupport=false;
     }
     private void clearPair(){
+        altitude.interrupt();
         motionAt=-1;motionLines=null;
         layerFrom=-1;layerCells=0;layerUsed=false;
         paper.interrupt();contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
@@ -95,6 +98,7 @@ final class TrackingLoop {
     private String cause="initialisation";
 
     void reset(double height){
+        altitude.reset(height);
         forecast.reset();
         paper.active(false);direct.paper(false);contact.place(null);worker.clear();references.reset();centre.reset();fusion.reset(height);floor.reset();memory.clear();
         referenceId=-1;restart("nouvelle session");
@@ -109,6 +113,7 @@ final class TrackingLoop {
         fusion.loseVision();obstacles.clear();cause=reason;
     }
     void calibrate(double height){
+        altitude.reset(height);
         interrupt("hauteur modifiée");references.reset();worker.clear();referenceId=-1;
         contact.place(contact.target());fusion.calibrate(height);floor.reset();memory.clear();memorySize=0;
     }
@@ -187,6 +192,7 @@ final class TrackingLoop {
             if(time<=now&&now-time<=LivePoseFusion.MAX_LATENCY)
                 contact.observe(scene.contact(time),time,atCapture,window.pose(),true,true);
             scene.resolve(m.next(),null,false,false);
+            altitude.reference(time,atCapture.height());
             cause="téléphone immobile";
             capture=-1;atCapture=null;
             forecast.observe(m,accepted);
@@ -272,7 +278,10 @@ final class TrackingLoop {
                 // A missing full registration can still have contemporaneous,
                 // independently aligned pairs. Never promote these as keys.
                 var p=incremental.pose();
-                base=new AnchoredPose.Pose(p.horizontal(),p.height());
+                verticalCheck=incremental.gap()==null?altitude.estimate(vertical,time,p.height()):null;
+                double change=verticalCheck==null?0:verticalCheck.correction();
+                var rescaled=rapid.rescale(time,incremental,change);
+                base=new AnchoredPose.Pose(rescaled==null?p.horizontal():p.horizontal().plus(rescaled),p.height()+change);
                 usedDirect=true;
             }else if(!accepted&&!registered){
                 var estimate=fusion.estimatedBase(time,base.horizontal());
@@ -320,6 +329,9 @@ final class TrackingLoop {
             boolean adjusted=contact.recovered||contact.adjusted()||spacing!=null&&!revisited&&!protectedReturn&&Math.abs(spacing.delta())>.012;
             // A correction of the reference is not vertical momentum.
             if(adjusted){bridge.reset();vertical.reset();}
+            if(registered||accepted||usedDirect){
+                altitude.commit(registered||revisited||adjusted?null:verticalCheck,time,base.height());
+            }
             if(accepted)bridge.observe(m.next(),base.height());
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
@@ -329,7 +341,7 @@ final class TrackingLoop {
                 rapid.foreground.reset();
             else if(accepted&&(!relative||contact.recent(time)))
                 rapid.foreground.registered(time,sampledPose,fusion.motion,vertical,floor.yaw());
-            if(accepted||registered||usedDirect&&adjusted)rapid.anchor(time,sampledPose);
+            if(accepted||registered||usedDirect&&(adjusted||altitude.latest!=null&&Math.abs(altitude.latest.correction())>.009))rapid.anchor(time,sampledPose);
             LocalWindow advanced=LocalWindow.advance(m.next(),base,window,measured);
             localSaved=!revisited&&advanced.saved()!=null&&(window==null||window.saved()!=advanced.saved());
             // A candidate return may reveal that the provisional local pose
@@ -421,8 +433,10 @@ final class TrackingLoop {
         double support=heightOfSurface();
         double clearance=key.pose().height()-support;
         var scaled=RelativeScale.mobileFit(m.relative(),source,m.next(),clearance,m.trace());
-        var fit=vertical.constrain(scaled,source,m.next(),clearance,
+        var optical=vertical.constrain(scaled,source,m.next(),clearance,
             window.image().time(),window.pose().height()-support,m.trace());
+        verticalCheck=altitude.estimate(vertical,time,support+clearance*optical.heightRatio());
+        var fit=verticalCheck==null?optical:HeightAgreement.centre(optical,verticalCheck.correction(),clearance,source,m.next(),m.trace());
         relativeFit=fit;
         var local=!elevated()?fromKey(key,fit):new AnchoredPose.Pose(
             key.pose().horizontal().plus(fit.translation().times(clearance/source.heightMetres())),

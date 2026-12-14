@@ -16,7 +16,9 @@ final class SurfaceAtlas {
     private static final long MS=1_000_000L;
     static final int CAP=1280;
     private static final double STEP=.115;
-    record Surfel(V point,int label,int hits,long seen,boolean floor){}
+    record Surfel(V point,int label,int hits,long seen,boolean floor,int tone,long sampled){
+        Surfel(V point,int label,int hits,long seen,boolean floor){this(point,label,hits,seen,floor,-1,-1);}
+    }
     record Block(Vec2 at,double width,double bottom,double top,int label,long seen){}
     record Patch(Vec2 centre,Vec2 axis,double span,double depth,double height,int label,int points,long seen){
         boolean includes(Vec2 p,double margin){
@@ -50,8 +52,9 @@ final class SurfaceAtlas {
     }
     private static final class Cell {
         V p,view,clearView;
-        long seen,cleared;
-        int hits,label,votes;
+        long seen,cleared,labelTime=-1;
+        int hits,label,votes,tone=-1;
+        long sampled=-1;
         boolean verified;
         Cell(V p){this.p=p;}
         boolean active(){return hits>=2&&verified;}
@@ -61,13 +64,17 @@ final class SurfaceAtlas {
             p=p.times(1-weight).plus(point.times(weight));
             if(view==null||view.minus(c.centre()).norm()>=.055){
                 view=c.centre();hits=Math.min(50,hits+1);
-                if(SceneObjects.fixed(type)){
-                    if(label==0||label==type){label=type;votes=Math.min(6,votes+1);}
-                    else if(--votes<=0){label=type;votes=1;}
-                }
+                if(SceneObjects.fixed(type))vote(type,c.time());
             }
             verified|=checked;
             seen=c.time();clearView=null;
+        }
+        boolean vote(int type,long stamp){
+            if(stamp<=labelTime)return false;
+            labelTime=stamp;
+            if(label==0||label==type){label=type;votes=Math.min(6,votes+1);}
+            else if(--votes<=0){label=type;votes=1;}
+            return true;
         }
         int type(){return votes>=2?label:0;}
         boolean floor(){return Math.abs(p.y())<=.065;}
@@ -87,12 +94,18 @@ final class SurfaceAtlas {
         return update(c,new DepthSweep.Result(Collections.emptyList(),0,0,0,-1),Collections.emptyList());
     }
     Model update(Camera c,DepthSweep.Result stereo,List<SceneTracks.Line> lines){
+        return update(c,stereo,lines,null);
+    }
+    Model update(Camera c,DepthSweep.Result stereo,List<SceneTracks.Line> lines,GroundFlow.Frame frame){
         if(time>=0&&(c.time()<=time||c.time()-time>2_000*MS))clear();
         time=c.time();
         ArrayList<V> positive=new ArrayList<>();
         for(var p:stereo.points()){
             if(p.score()<.81||SceneObjects.moving(p.label())||!p.checked()&&p.score()<.93)continue;
-            observe(p.world(),c,p.label(),p.checked());
+            Cell sample=observe(p.world(),c,p.label(),p.checked());
+            if(sample!=null&&frame!=null&&p.checked()&&sample.sampled!=c.time()){
+                sample.tone=frame.at(p.x(),p.y());sample.sampled=c.time();
+            }
             if(p.checked()&&Math.abs(p.world().y())<=.055)positive.add(p.world());
         }
         // Strong line tracks add details on thin uprights and table rims.
@@ -124,21 +137,42 @@ final class SurfaceAtlas {
         }
         return count;
     }
+    // A class arriving after stereo may tag an existing sample. It cannot
+    // generate a hit, change its geometry, resurrect a cell or refresh seen.
+    int annotate(DepthSweep.View source,DepthSweep.Result stereo){
+        var mask=source.mask();
+        if(mask==null||mask.objects().isEmpty())return 0;
+        long stamp=source.camera().time();
+        int labelled=0;
+        for(var p:stereo.points()){
+            if(!p.checked()||p.world().y()<.11)continue;
+            int k=p.y()*mask.w()+p.x(),id=mask.groups()[k]&255;
+            if(id==0)continue;
+            var shape=mask.objects().get(id-1);
+            if(!SceneObjects.fixed(shape.label())||shape.confidence()<.76||
+                    !ObjectRanges.inside(mask,shape,p.x(),p.y()))continue;
+            var cell=cells.get(key(p.world()));
+            if(cell!=null&&cell.sampled==stamp&&cell.seen==stamp&&cell.vote(shape.label(),stamp))
+                labelled++;
+        }
+        return labelled;
+    }
     Model snapshot(){
         ArrayList<Surfel> visible=new ArrayList<>();
         ArrayList<Vec2> ground=new ArrayList<>();
         for(var cell:cells.values())if(cell.active()){
-            visible.add(new Surfel(cell.p,cell.type(),cell.hits,cell.seen,cell.floor()));
+            visible.add(new Surfel(cell.p,cell.type(),cell.hits,cell.seen,cell.floor(),cell.tone,cell.sampled));
             if(cell.floor())ground.add(xz(cell.p));
         }
         return new Model(time,Collections.unmodifiableList(visible),Collections.unmodifiableList(ground),
             obstacles(visible),patches(visible),cells.size()-visible.size(),retired,conflicts);
     }
     private static Vec2 xz(V p){return new Vec2(p.x(),p.z());}
-    private void observe(V p,Camera c,int label,boolean checked){
-        if(!(p.y()>=-.075&&p.y()<=2.7&&p.minus(c.centre()).norm()<5.2))return;
+    private Cell observe(V p,Camera c,int label,boolean checked){
+        if(!(p.y()>=-.075&&p.y()<=2.7&&p.minus(c.centre()).norm()<5.2))return null;
         Cell v=cells.computeIfAbsent(key(p),i->new Cell(p));
         v.observe(p,c,label,checked);
+        return v;
     }
     private void prune(Camera c,ArrayList<V> positive){
         var it=cells.values().iterator();

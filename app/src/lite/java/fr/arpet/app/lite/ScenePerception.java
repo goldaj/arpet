@@ -258,7 +258,7 @@ final class ScenePerception {
     private Semantic classify(DepthSweep.View view,DepthSweep.Result stereo,SurfaceAtlas.Model evidence,
                               long elapsed,boolean reuse){
         var ranges=ObjectRanges.solve(view,stereo,evidence);
-        var matte=DepthMatte.build(view,stereo,ranges);
+        var matte=DepthMatte.build(view,stereo,ranges,evidence);
         familiar=places?shelf.latest():null;
         return new Semantic(view,ranges,matte,elapsed);
     }
@@ -278,7 +278,9 @@ final class ScenePerception {
             boolean key=q.measured&&sweep.label(view);
             int pixels=q.measured?sweep.exclude(view):0;
             int withdrawn=q.measured?atlas.exclude(view,e.stereo):0;
-            if(withdrawn>0)model=atlas.snapshot();
+            int labelled=q.measured?atlas.annotate(view,e.stereo):0;
+            boolean revised=withdrawn>0||labelled>0;
+            if(revised)model=atlas.snapshot();
             if(pixels>0){
                 synchronized(this){
                     if(generation!=q.token)return;
@@ -298,11 +300,11 @@ final class ScenePerception {
                 if(latest!=null&&latest.stamp()>=t){
                     // The measured pass already published its timing and its
                     // points. Keep any newer geometry in its own coordinates.
-                    ready=new Result(latest.stamp(),withdrawn>0?model:latest.model(),semantic,newer?latest.geometry():null,
+                    ready=new Result(latest.stamp(),revised?model:latest.model(),semantic,newer?latest.geometry():null,
                         familiar,latest.points(),latest.duration(),nextInfer,loaded,latest.uprights(),
                         latest.contacts(),latest.timing());
                 }else{
-                    ready=new Result(t,withdrawn>0?model:e.model,semantic,null,familiar,0,finish-output.start(),nextInfer,
+                    ready=new Result(t,revised?model:e.model,semantic,null,familiar,0,finish-output.start(),nextInfer,
                         loaded,e.uprights,e.contacts,span);
                 }
             }
@@ -334,7 +336,7 @@ final class ScenePerception {
         var stereo=measured?sweep.measure(view,stride):
             new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         long solved=SystemClock.elapsedRealtimeNanos();
-        if(measured)model=atlas.update(raw.camera(),stereo,q.lines);
+        if(measured)model=atlas.update(raw.camera(),stereo,q.lines,raw.image());
         else if(held&&!model.cloud().isEmpty()&&t-model.time()>675*MS)
             model=atlas.hold(raw.camera());
         else if(!held&&t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}
@@ -343,7 +345,7 @@ final class ScenePerception {
         if(mask!=null){
             semantic=classify(view,stereo,model,reuse?semantic.elapsed:output.elapsed(),reuse);
         }else if(stereo.field()!=null||!stereo.points().isEmpty()){
-            mesh=DepthMatte.build(view,stereo,Collections.emptyList());
+            mesh=DepthMatte.build(view,stereo,Collections.emptyList(),model);
         }
         if(semantic!=null&&t-semantic.view.camera().time()>1_900*MS)semantic=null;
         var uprights=sweep.uprights();
@@ -412,6 +414,7 @@ final class ScenePerception {
             "retained",model.cloud().size(),"waiting",model.waiting(),"retired",model.retired(),
             "contradictions",model.conflicts(),"floor",model.floor().size(),"blocks",model.blocks().size(),
             "shelves",model.shelves().size(),"shelfData",patches(model),
+            "atlasPixels",layer!=null?layer.matte.atlasPixels():mesh==null?0:mesh.atlasPixels(),
             "objectData",layer==null?null:objects(layer),"matte",layer==null?null:layer.matte.covered(),
             "mesh",layer!=null?layer.matte.geometry():mesh==null?0:mesh.geometry(),
             "revalidated",measured?sweep.restored():0,

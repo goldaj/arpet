@@ -55,3 +55,7 @@ L’expérience recherchée est de retrouver une pièce connue, de l’enrichir 
 Conserver le téléphone actuel, le fonctionnement hors ligne, l’effacement volontaire, les trois modes dans le même APK et la distinction entre la pose de la caméra et celle du compagnon. Le correcteur distant existant reste indépendant de la mémoire des lieux. La présente demande porte sur la documentation et ne change ni les transferts autorisés ni les services déployés.
 
 Le propriétaire propose ensuite de différencier le décor passager, le mobilier mobile habituel et les éléments structurants, avec des poids qui évoluent selon les observations. Il souhaite étudier l’anticipation des zones encore invisibles pendant la visite. Tout élément peut changer, y compris les murs. Voir la [mémoire évolutive proposée](MEMOIRE_EVOLUTIVE.md) pour les hypothèses, les contre-exemples et les conditions de réapprentissage.
+
+## Reprise du 14 décembre après le relais spatial
+
+La demande suivante du propriétaire relance le développement sur la base du [relais spatial](RELAIS_SPATIAL.md). Les mesures des nouvelles prises complètent la RC8. Ajouter un apprentissage local continu sur les sessions exploitables, indépendant du lieu, qui aide le suivi, la détection, le placement et les déplacements. Maintenir à part les souvenirs propres à chaque pièce. Un apprentissage ne doit pas créer sa propre vérité terrain, bloquer la caméra, déplacer une ancre fixe ni envoyer des données de visite au serveur. Préserver la désactivation, l’effacement et le fonctionnement local.

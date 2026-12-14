@@ -114,6 +114,8 @@ public final class PetRenderer {
     }
 
     private ByteBuffer activeMask;
+    private int probes,comparable,hidden;
+    private String coverState;
     public void clearDepth(){pixelX=pixelY=0;activeMask=null;}
     public void depth(ByteBuffer data,int w,int h,int width,int height){
         if(data==null||width<1||height<1||w<2||h<2||data.remaining()!=w*h*2){clearDepth();return;}
@@ -230,7 +232,8 @@ public final class PetRenderer {
             // with no readback or GPU fence that would change the measured scene.
             float[] screen=project(base[12],base[13],base[14]);
             SessionLog.event("pet.draw",
-                "coverEstimate",cover(screen,rx,ry,projection),
+                "coverEstimate",cover(screen,rx,ry,projection),"maskActive",activeMask!=null,
+                "coverState",coverState,"probes",probes,"withDepth",comparable,"hidden",hidden,
                 "startNs",start,"drawNs",end-start,"shadowNs",afterShadow-start,
                 "coatNs",afterCoat-afterShadow,"eyesNs",end-afterCoat,
                 "quality",coat.quality(),"coatDrawn",coatDrawn,"eyesDrawn",eyesDrawn,
@@ -265,20 +268,23 @@ public final class PetRenderer {
     // Approximate overlap on the visible front of Moka. No GPU readback,
     // captured image or claim that this is a count of discarded fragments.
     private Float cover(float[] p,float rx,float ry,float[] projection){
+        probes=comparable=hidden=0;
+        coverState="outside";
         if(p==null||p[2]<=rx)return null;
-        int valid=0,hidden=0;
         for(int j=-4;j<=4;j++)for(int i=-4;i<=4;i++){
             int r=i*i+j*j;if(r>16)continue;
             double z=p[2]-rx*Math.sqrt(1-r/16.);
             double u=p[0]+projection[0]*i*rx/(8*z),v=1-p[1]+projection[5]*j*ry/(8*z);
             if(!(u>=0&&u<1&&v>=0&&v<1))continue;
-            valid++;
+            probes++;
             if(activeMask==null)continue;
             int k=2*((int)(v*mapH)*mapW+(int)(u*mapW));
             int d=activeMask.get(k)&255;
-            if(d>0&&d*.025<.995*z)hidden++;
+            if(d>0){comparable++;if(d*.025<.995*z)hidden++;}
         }
-        return valid==0?null:(float)hidden/valid;
+        if(probes==0)return null;
+        coverState=activeMask==null?"absent":comparable==0?"noDepth":hidden==0?"behind":"inFront";
+        return (float)hidden/probes;
     }
 
     private boolean drawPart(Mesh mesh) {

@@ -19,7 +19,8 @@ final class SpatialDisplay {
     private DepthMatte.Frame painted;
     private DepthMatte.Layer layer,extra,previousMesh;
     private int epoch;
-    private long paintedAt,recorded;
+    private long paintedAt,recorded,reported;
+    private String reason="initial";
     GroundFlow.Frame recent;
     SpatialDisplay(Context app,TrackingLoop tracking){
         this.tracking=tracking;perception=new ScenePerception(app);epoch=tracking.room.epoch;
@@ -77,8 +78,15 @@ final class SpatialDisplay {
             if(mesh!=null&&mesh.covered()>0&&crop.equals(mesh.view().image().crop()))surface=mesh;
             mesh=seg.matte();
         }
-        if(!ready||mesh==null||epoch!=tracking.room.epoch||recent==null||
-                !crop.equals(mesh.view().image().crop())||time<=0||Math.abs(recent.time()-time)>180*MS){
+        String absent=!ready?"disabled":epoch!=tracking.room.epoch?"epoch":recent==null?"noView":
+            mesh==null?"noLayer":!crop.equals(mesh.view().image().crop())?"crop":
+            time<=0||Math.abs(recent.time()-time)>180*MS?"unsynced":null;
+        if(absent!=null){
+            if(SessionLog.enabled()&&(!absent.equals(reason)||time-reported>500*MS)){
+                SessionLog.event("lite.occlusion","captureNs",time,"result",absent,"pixels",0);
+                reported=time;
+            }
+            reason=absent;
             painted=null;layer=extra=null;renderer.clearDepth();return;
         }
         if(mesh==layer&&surface==extra&&time>=paintedAt&&time-paintedAt<28*MS)return;
@@ -86,11 +94,13 @@ final class SpatialDisplay {
         var frame=new GroundFlow.Frame(W,H,recent.grey(),view,crop,lens.height(),time,lens.horizontal());
         var target=SceneTriangulation.Camera.from(frame,new AnchoredPose.Pose(lens.horizontal(),lens.height()));
         painted=depth.project(mesh,surface,target,recent);
-        layer=mesh;extra=surface;paintedAt=time;
+        layer=mesh;extra=surface;paintedAt=time;reason=depth.result();
         if(painted==null)renderer.clearDepth();
         else renderer.depth(painted.texture(),W,H,width,height);
         if(SessionLog.enabled())SessionLog.event("lite.occlusion","captureNs",time,"sourceNs",mesh.view().camera().time(),
             "secondSourceNs",surface==null?null:surface.view().camera().time(),
+            "result",reason,"appearanceDropped",depth.removed(),"outside",depth.offscreen(),
+            "atlasPixels",mesh.atlasPixels()+(surface==null?0:surface.atlasPixels()),
             "meshSamples",mesh.geometry()+(surface==null?0:surface.geometry()),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
             "moving",painted==null?0:painted.shifted(),"rejected",painted==null?mesh.mobiles():painted.stale(),
             "partialCandidates",depth.partialCandidates(),"partialBlocks",depth.partialBlocks(),
@@ -100,7 +110,8 @@ final class SpatialDisplay {
     String report(){
         if(last==null)return "";
         StringBuilder text=new StringBuilder("\nRelief · ").append(last.model().cloud().size()).append(" pts · ")
-            .append(last.model().shelves().size()).append(" plateaux");
+            .append(last.model().shelves().size()).append(" plans")
+            .append(" · masque ").append(painted==null?"—":painted.pixels()+" px");
         if(last.place()!=null&&last.place().known())text.append(" · lieu familier");
         if(last.segmentation()!=null&&SystemClock.elapsedRealtimeNanos()-last.segmentation().view().camera().time()<850*MS){
             int shown=0;

@@ -128,9 +128,9 @@ public final class ReliefReplay {
                 var view=new DepthSweep.View(frame,camera,mask);
                 var result=sweep.measure(view,stride);
                 report.contacts(sweep.contacts());
-                var model=atlas.update(camera,result,List.of());
+                var model=atlas.update(camera,result,List.of(),frame);
                 var ranges=ObjectRanges.solve(view,result,model);
-                var matte=DepthMatte.build(view,result,ranges);
+                var matte=DepthMatte.build(view,result,ranges,model);
                 report.costs.add((System.nanoTime()-start)*1e-6);
                 report.evaluate(item,result,model,matte,ranges);
             }

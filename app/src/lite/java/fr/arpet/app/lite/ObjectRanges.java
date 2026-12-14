@@ -31,7 +31,7 @@ final class ObjectRanges {
     }
     // The mask often arrives after stereo. An unlabelled point is useful if
     // deeply inside this instance in the exact exposure being classified.
-    private static boolean inside(SceneObjects.Mask mask,SceneObjects.Shape s,int x,int y){
+    static boolean inside(SceneObjects.Mask mask,SceneObjects.Shape s,int x,int y){
         int w=mask.w();
         if(x<2||y<2||x>=w-2||y>=mask.h()-2)return false;
         int i=y*w+x,id=s.id();
@@ -78,8 +78,9 @@ final class ObjectRanges {
             int current=count;
             for(var q:model.cloud()){
                 if(q.floor()||c.time()<q.seen()||c.time()-q.seen()>4_000_000_000L)continue;
-                boolean unlabelled=fixed&&current>=2&&s.confidence()>=.80&&q.label()==0&&q.hits()>=2&&q.point().y()>.12
-                    &&q.seen()<c.time()&&c.time()-q.seen()<=950_000_000L;
+                boolean unlabelled=fixed&&s.confidence()>=.8&&q.label()==0&&q.hits()>=2&&q.point().y()>.12
+                    &&q.seen()<c.time()&&c.time()-q.seen()<=950_000_000L&&(current>=2||
+                    ground==0&&s.confidence()>.87&&q.tone()>=0&&q.sampled()==q.seen()&&q.hits()>=3);
                 if(!unlabelled&&q.label()!=label)continue;
                 var d=q.point().minus(c.centre());
                 double z=d.dot(c.forward());
@@ -87,7 +88,8 @@ final class ObjectRanges {
                 int u=(int)Math.round(c.cx()+c.fx()*d.dot(c.right())/z);
                 int v=(int)Math.round(c.cy()+c.fy()*d.dot(c.up())/z);
                 if(u>=0&&u<mask.w()&&v>=0&&v<mask.h()&&mask.groups()[v*mask.w()+u]==s.id()
-                    &&(!unlabelled||inside(mask,s,u,v)))depths[count++]=z;
+                    &&(!unlabelled||inside(mask,s,u,v)&&(current>=2||Math.abs(q.tone()-view.image().at(u,v))<=22)))
+                    depths[count++]=z;
             }
         }
         double depth,margin,confidence=s.confidence();

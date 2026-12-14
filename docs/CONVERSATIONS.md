@@ -560,3 +560,14 @@ Suite du 13 décembre 2026, heures UTC de la conversation et repères des tours.
 - **Assistant.** Distingue identité, présence habituelle, emplacement, stabilité et visibilité immédiate. Propose des preuves indépendantes, une révision locale et des essais de réapparition. Les coefficients, la méthode de fusion et les extensions distantes restent à évaluer.
 
 Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RETOUR_RC8.md), les [règles proposées pour la mémoire](MEMOIRE_EVOLUTIVE.md) et les [tickets](BACKLOG.md#suite-spatiale-de-la-rc8).
+
+## Développement après le relais spatial
+
+14 décembre 2026, heures UTC si disponibles. Synthèse publiable. Les journaux détaillés et les médias restent privés.
+
+- **06:23 · Propriétaire.** Relance le développement sur la base du relais spatial et de toutes les nouvelles prises disponibles. Demande de corriger les problèmes relevés pour obtenir une application utilisable.
+- **Assistant.** Repère trois nouvelles paires vidéo et journal. Reprend les trois précédentes pour les comparaisons.
+- **Propriétaire.** Demande si un apprentissage spécialisé fonctionne déjà à chaque session, indépendamment du lieu.
+- **Assistant.** Distingue le prédicteur initial entraîné hors ligne, l’adaptation temporaire d’une session et la persistance des poids sur le téléphone.
+- **06:26 · Propriétaire.** Demande que chaque session contribue aussi à la détection, aux placements et aux déplacements, avec plusieurs modèles si utile.
+- **Assistant.** Propose des apprentissages séparés par tâche, fondés sur des observations ultérieures et des résultats de trajet vérifiables.

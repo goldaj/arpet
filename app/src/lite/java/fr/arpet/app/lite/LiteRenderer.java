@@ -941,6 +941,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "smearPx2176",Double.isFinite(m.next().smear())?m.next().smear():null,
             "blurRisk",m.next().blurred(),"memoryCandidateNs",m.probe()==null?null:m.probe().key().reference().frame().time(),
             "correction",tracking.correction,"heightCorrectionM",tracking.heightCorrection,
+            "heightAgreementM",tracking.altitude.latest==null?null:tracking.altitude.latest.correction(),
+            "heightInnovationMps",tracking.altitude.latest==null?null:tracking.altitude.latest.innovation(),
+            "heightEvidence",tracking.altitude.latest==null?null:tracking.altitude.latest.evidence(),
             "observedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.observed,
             "expectedVerticalMps",tracking.relativeFit==null?null:tracking.vertical.expected,
             "inertialCorrectionM",tracking.relativeFit==null?null:tracking.vertical.correction,
@@ -980,7 +983,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         if(!showGuides||guides==null)return "";
         String text=guideMode.edges&&visualEnabled?"\n"+guides.report():"";
         if(guideMode.map)text+="\nCarte · "+tracking.room.confirmed()+" repères · "+
-            (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier"+spatial.report();
+            (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier"+
+            "\nVolumes · "+tracking.room.terrain.model().blocks().size()+" blocs · "+
+            tracking.room.terrain.immediate().size()+" immédiats"+spatial.report();
         return text;
     }
 
@@ -1029,8 +1034,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 shortVision+"   ·   à "+range+"   ·   "+network);
             return;
         }
-        String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · %d obstacle%s",state,
-            Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed(),tracking.obstacles.confirmed()>1?"s":"");
+        String line=String.format(Locale.FRANCE,"%s · à %.2f m de l’objectif\n%s · obstacles directs %d",state,
+            Math.hypot(planar,camera.height()-PetTuning.DIAMETER*.5),vision,tracking.obstacles.confirmed());
         if(showGuides&&!details){
             String overlay=guideReport().trim();
             status(banner+(overlay.isEmpty()?vision:overlay));
