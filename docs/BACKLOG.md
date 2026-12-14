@@ -1,5 +1,38 @@
 # AR Pet — Backlog priorisée
 
+## Suite spatiale de la RC8
+
+**14 décembre 2026 · À mener après le diagnostic.** [Relais pour le prochain agent](RELAIS_SPATIAL.md) · [Mesures sur les trois prises](RETOUR_RC8.md) · [Mémoire évolutive](MEMOIRE_EVOLUTIVE.md) · [Décisions et limites](VERSION_1.md#cible-spatiale-après-la-rc8)
+
+Ces vingt tickets détaillent les travaux spatiaux restants. Ils complètent les vingt priorités produit de même rang du 13 décembre. Les niveaux P0 à P2 sont **un ordre technique proposé par l’assistant**. Les numéros de dépendances ci-dessous désignent des tickets SP. La RC8 couvre déjà des parties du problème. Aucun de ces correctifs supplémentaires n’est livré par ce passage de relais.
+
+**Commencer par SP-05 et SP-15** sur la table basse, puis isoler les erreurs d’échelle avec SP-04. Avancer sur SP-02 avant de perdre les informations nécessaires aux futures cartes. Prévoir dès le départ les données de mobilité de SP-13 et SP-19. L’activation des prédictions de SP-20 vient après validation du recalage. [Plan de livraison et critères de décision](RELAIS_SPATIAL.md#ordre-de-réalisation).
+
+| ID | Priorité et état | Dépendances | Travail recommandé | Critère de sortie |
+|---|---|---|---|---|
+| SP-01 | P0 · À faire | 02, 04 | Ajouter une carte privée par lieu, versionnée, avec sous-cartes, surfaces et observations sources. Migrer les vues anciennes comme signatures non localisées. | Relance et migration sans perte. Une zone inconnue reste distincte d’un espace libre. L’oubli efface les dérivés. |
+| SP-02 | P0 · À faire | RC8 | Relier la vue retenue à son exposition, sa génération, sa pose, sa calibration, son recadrage et ses incertitudes. | Une pose arrivée en retard rejoint uniquement la bonne vue. Une vue sans pose reste utilisable pour proposer un lieu. |
+| SP-03 | P0 · À faire | 01, 02, 04 | Reconnaître une zone déjà parcourue, vérifier la géométrie et corriger la dérive progressivement. | Réduire l’écart de retour sans saut, sans faux recalage sur des motifs répétés et sans déplacer l’ancre Fixe. |
+| SP-04 | P0 · À faire | RC8 | Estimer séparément hauteur, translation et orientation. Contrôler les saturations et les désaccords entre géométrie et inertie. | Sur parcours de hauteur connue, réduire les erreurs en flexion et au retour, sans écraser un changement de hauteur réel. |
+| SP-05 | P0 · Diagnostic fait, correction ouverte | RC8 | Expliquer les divergences relief–masque. Projeter les portions opaques confirmées en profondeur optique et contrôler leur validité au rendu. | Sur meuble annoté, mieux cacher puis révéler le corps et l’ombre. Préserver les trous et le cas où Moka passe devant. |
+| SP-06 | P0 · À faire | 05, 07 | Partager une géométrie datée entre navigation, carte et rendu. Tester le volume balayé par le corps en tenant compte des hauteurs. | Détour devant un pied, passage seulement si gabarit et sol le permettent. L’immobilité en Fixe est conservée. |
+| SP-07 | P0 · À faire | 04 | Rapprocher les fragments coplanaires soutenus sous plusieurs angles, conserver contours et ouvertures. | Un plateau reste stable lors d’un tour. Deux étagères superposées restent distinctes. |
+| SP-08 | P0 · À faire | 04, 07 | Déduire sols, parois, angles et ouvertures par jonctions, verticales et parallaxe. | Pas de remontée apparente sur un mur. Une porte ouverte reste franchissable si le passage est confirmé. |
+| SP-09 | P0 · À faire | 01, 06, 13 | Associer les observations à des volumes par parties, y compris sans classe connue, avec état de confiance. | Le même meuble vu de plusieurs côtés garde une identité compatible. Deux exemplaires voisins ne sont pas confondus. |
+| SP-10 | P1 · À évaluer | 15 | Comparer un modèle intérieur compact au modèle courant sur les catégories réellement utiles. | Mesurer confusions, distances utiles, retard, charge et gain d’occultation sur scènes réservées. Conserver un repli local. |
+| SP-11 | P1 · À évaluer | 04, 05 | Étudier une profondeur monoculaire basse résolution, recalée sur des appuis métriques indépendants. | Amélioration nette à l’échelle réelle et sur les bords. Refus des extrapolations incohérentes et retour immédiat au chemin local. |
+| SP-12 | P1 · À faire | 03, 09 | Rechercher les anciennes vues même après sélection manuelle. Réutiliser les zones validées et anticiper les zones invisibles avec des poids distincts. | Un lieu choisi ne vaut pas recalage. Une prédiction initiale est confrontée à une observation indépendante plus tard. |
+| SP-13 | P1 · À faire | 02 | Séparer structure, mobilier, parties mobiles, accessoires et présences dynamiques. Estimer la stabilité observée de chaque partie. | Un plaid retiré laisse le canapé identifiable. Une personne de passage ne devient pas un repère durable. |
+| SP-14 | P1 · À faire | 06, 09 | Distinguer pieds, assises, plateaux, dossiers et volumes libres. Évaluer les appuis et les accès séparément. | Autoriser un passage démontré, refuser une table trop basse et protéger les espaces entre deux pieds. |
+| SP-15 | P1 · Diagnostic fait, correction ouverte | RC8 | Corriger les compteurs d’obstacles, expliciter l’origine des surfaces et la cause d’absence d’un masque. | Les traces de la prise C expliquent un plateau présent, un compteur nul ou une attente en Libre. L’affichage reste lisible. |
+| SP-16 | P1 · Proposition | 01, 03 | Offrir une vue locale de la carte 3D indépendante de la caméra, avec repères, incertitudes et âge. | L’utilisateur distingue géométrie actuelle, souvenirs et zones jamais mesurées. Aucune capture à son insu. |
+| SP-17 | P1 · Proposition | 01, 08 | Calculer une couverture géométrique par zone, angle et qualité, sans prétendre connaître la surface totale invisible. | Une rafale identique n’augmente pas la couverture. Signaler les faces manquantes sans bloquer la visite. |
+| SP-18 | P1 · Conditionnel | 02, 03, AP-SUITE-30 | Mesurer hors ligne le gain possible d’une consolidation différée et le comparer au correcteur de pose existant. | Coût et gain de bout en bout documentés. Aucune donnée de visite transférée dans le cadre actuel. Hors ligne inchangé. |
+| SP-19 | P2 · Conception proposée | 09, 12, 13 | Détecter déplacement, retrait, remplacement et transformation structurelle. Réviser les poids et versions localement. | L’ancien emplacement redevient libre après preuve. Une occultation temporaire ne supprime rien. Une rupture de pose ne réécrit pas le lieu. |
+| SP-20 | P2 · Conception proposée | 06, 12, 19 | Utiliser passages habituels, endroits familiers et curiosité pour la promenade. Garder la preuve actuelle prioritaire. | Sur une visite inédite, moins de détours et d’attentes inutiles sans nouvelles traversées, regard autonome, rayon respecté. |
+
+**Rattachement aux tickets existants.** AP-SUITE-05, 08, 10 et 41 couvrent la carte et les lieux. AP-SUITE-09, 47 et 48 couvrent le masquage, les objets et le mobilier. AP-SUITE-20 à 23, 51 et 52 couvrent la promenade. AP-SUITE-29 à 31, 34 et 36 couvrent calcul, performance et diagnostic. Garder leurs critères lors des changements de statut. Inscrire la version, la preuve et les réserves propres au téléphone.
+
 ## Vingt priorités du 13 décembre
 
 **Reprise demandée · [Cadrage](VERSION_1.md#reprise-du-13-décembre-2026) · [Journal](CONVERSATIONS.md#reprise-des-vingt-priorités) · [Référence RC5](ESSAIS_RC5.md)**
@@ -10,12 +43,12 @@ Les vingt points sont intégrés à la [RC6 livrée le 13 décembre 2026](ESSAIS
 
 La [RC7](ESSAIS_RC7.md) reprend ces changements et approfondit le relief et les occultations sous charge ainsi que les trajets libres et l’anticipation des croisements (points 2, 3, 9 et 12). Elle ajoute un contrôle des changements de vitesse verticale et une évaluation indépendante du prédicteur. Les versions dans la colonne État indiquent la dernière intervention sur chaque groupe. La mention « à essayer » concerne le téléphone réel.
 
-La [RC8](ESSAIS_RC8.md) reprend les points 1, 3, 17 et 18. Vérifier la réouverture de la même pièce enrichie avant, pendant et après une prise, le rattachement différé et la couverture de Moka derrière un meuble.
+La [RC8](ESSAIS_RC8.md) reprend les points 1, 3, 17 et 18. Vérifier la réouverture de la même pièce enrichie avant, pendant et après une prise, le rattachement différé et la couverture de Moka derrière un meuble. Le [retour du 14 décembre](RETOUR_RC8.md) confirme la collecte continue pendant les prises. Les défauts de géométrie et d’occultation restent ouverts.
 
 | Groupe | AP-SUITE | Dépendances et contrôle de reprise | État |
 | --- | --- | --- | --- |
-| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | RC7 · à essayer |
-| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | RC7 · à essayer |
+| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | RC8 · collecte observée, carte à reprendre |
+| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | RC8 · défaut de masquage observé |
 | Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | RC7 · à essayer |
 | Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | RC6 · à essayer |
 | Vie hors caméra | 49 | Retrouver l’activité et la progression du compagnon entre deux visites sans suivi caméra en arrière-plan. | RC6 · à essayer |
@@ -65,9 +98,9 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | AP-SUITE-05 | Mémoriser et reconnaître le décor en session | RC8 · à essayer | AP-LITE-011 | Retrouver une zone sous un autre angle, même si seule une partie reste visible. |
 | AP-SUITE-06 | Récupérer après une perte de repères | À améliorer | 05, AP-LITE-009 | Après flou ou masquage, retrouver l’appui sans saut ni nouveau placement. |
 | AP-SUITE-07 | Automatiser la calibration de hauteur et de distance | À étudier | AP-V1-03, AP-V1-10 | Comparer les estimations à des mesures réelles, avec et sans feuille A4 facultative. |
-| AP-SUITE-08 | Reconstruire la pièce en trois dimensions | RC7 · à essayer | 02, 05, AP-LITE-014 | Vérifier qu’un même volume observé de plusieurs côtés reste au même endroit. Contrôler le relief avec une reconnaissance lente. |
-| AP-SUITE-09 | Occulter Moka derrière un meuble ou une personne | RC8 · à essayer | 08, 10 | Masquer seulement la partie cachée, puis la révéler sans déplacer Moka. Vérifier les silhouettes reçues en retard. |
-| AP-SUITE-10 | Mieux détecter les surfaces et obstacles | RC6 · à essayer | AP-LITE-014, AP-LITE-015 | Distinguer sol, parois et mobilier, y compris lorsqu’un obstacle disparaît. |
+| AP-SUITE-08 | Reconstruire la pièce en trois dimensions | RC8 · relief instable, SP-07 | 02, 05, AP-LITE-014 | Vérifier qu’un même volume observé de plusieurs côtés reste au même endroit. Contrôler le relief avec une reconnaissance lente. |
+| AP-SUITE-09 | Occulter Moka derrière un meuble ou une personne | RC8 · défaut observé, SP-05 | 08, 10 | Masquer seulement la partie cachée, puis la révéler sans déplacer Moka. Vérifier les silhouettes reçues en retard. |
+| AP-SUITE-10 | Mieux détecter les surfaces et obstacles | RC8 · obstacles incomplets, SP-06 | AP-LITE-014, AP-LITE-015 | Distinguer sol, parois et mobilier, y compris lorsqu’un obstacle disparaît. |
 
 ### P1 — Renforcer le réalisme visuel
 
@@ -118,7 +151,7 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | AP-SUITE-38 | Simplifier la première utilisation | À améliorer | 37, AP-V1-03 | Observer une première installation jusqu’au placement de Moka sans aide extérieure. |
 | AP-SUITE-39 | Finaliser le transfert automatique des vidéos et journaux | À vérifier | AP-APP-005, AP-V1-07 | Après accord, vérifier la présence des deux fichiers sur Drive après plusieurs prises et une coupure. |
 | AP-SUITE-40 | Mieux conserver le vécu de Moka entre les sessions | À améliorer | AP-V1-06 | Retrouver profil, préférences et progression après fermeture et mise à jour. |
-| AP-SUITE-41 | Mémoriser les pièces et endroits familiers entre les sessions | RC8 · à essayer | 05, 08 | Distinguer deux pièces semblables après relance et définir la conservation et l’effacement des repères. |
+| AP-SUITE-41 | Mémoriser les pièces et endroits familiers entre les sessions | RC8 · vues conservées, recalage ouvert | 05, 08 | Distinguer deux pièces semblables après relance et définir la conservation et l’effacement des repères. |
 | AP-SUITE-42 | Enrichir la personnalisation du compagnon | À étudier | 40 | Vérifier que les choix proposés sont réversibles et retrouvés au prochain lancement. |
 | AP-SUITE-43 | Développer les activités et les jeux | À améliorer | 26, AP-V1-05 | Tester lancement, interruption et retour au calme en respectant le mode choisi. |
 | AP-SUITE-44 | Tester les longues sessions, interruptions et reprises | À vérifier | AP-R16, 34, 35 | Vérifier caméra, ancrage, enregistrement et profil après interruption et retour. |
@@ -129,7 +162,7 @@ python -B tools/compare-room.py --base docs/audit/mesures-rc4.csv --read docs/au
 | ID | Objectif | État | Appuis et dépendances | Vérification proposée |
 | --- | --- | --- | --- | --- |
 | AP-SUITE-46 | Exploiter ARCore et Depth sur un téléphone compatible | À étudier | AP-R15, appareil réel | Comparer placement, profondeur et occultations à Lite sur les mêmes scènes. |
-| AP-SUITE-47 | Reconnaître les objets du quotidien | RC8 · à essayer | 08, 10 | Évaluer les catégories reconnues et les confusions sous différents angles. |
+| AP-SUITE-47 | Reconnaître les objets du quotidien | RC8 · détections partielles, SP-10 | 08, 10 | Évaluer les catégories reconnues et les confusions sous différents angles. |
 | AP-SUITE-48 | Permettre à Moka d’utiliser le mobilier réel | RC6 · à essayer | 22, 47 | Vérifier qu’un support utilisable est distingué d’un obstacle ou d’une zone incertaine. |
 | AP-SUITE-49 | Faire évoluer Moka en dehors des sessions caméra | RC6 · à essayer | 40, cadrage hors caméra | Définir ce qui évolue entre deux visites et vérifier l’effet au retour. |
 | AP-SUITE-50 | Explorer les interactions entre plusieurs compagnons et utilisateurs | À étudier | [Vision](CONCEPTION.md) | Décrire un scénario partagé et vérifier la cohérence des positions et des interactions pour chacun. |

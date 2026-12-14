@@ -4,13 +4,15 @@
 
 [Résultats et limites](ESSAIS_RC8.md) · Fichiers `ARPet-v1.0.0-rc.8-c26-`.
 
+**Retour du 14 décembre.** Voir le [bilan prise par prise](RETOUR_RC8.md) et le [calcul indépendant sur la table](RETOUR_RC8.md#reproduire-le-désaccord-de-la-table). Associer les préfixes à la bonne prise avant comparaison. Ne pas additionner une mesure de relief et la publication ultérieure de sa silhouette comme deux mesures indépendantes.
+
 1. Ouvrir Lite. Confirmer la pièce ou la sélectionner dans la liste. Filmer, arrêter et continuer à explorer. Revenir après un tour de pièce. Vérifier que le compteur de vues distinctes progresse sur les nouveaux détails et que la même fiche revient à la prochaine ouverture.
 2. Sans choisir de pièce, démarrer puis arrêter une prise. Attribuer les repères à une fiche existante avant le partage. Vérifier que son compteur inclut les vues prises avant la vidéo. Un refus doit laisser les lieux enregistrés intacts.
 3. En Fixe, avec **Objets, relief et occultations** et **Tracés → Tout**, décaler la caméra pour passer derrière un meuble puis revenir. Comparer les contours violets, les masques et les parties de Moka réellement cachées.
 
 `lite.visit` indique l’action, la présence d’un choix et d’une suggestion, les échantillons, les vues exploitables, les vues distinctes et le nombre de lieux. `lite.placeRestore` indique l’ajout de vues ou l’absence de source. En cas d’échec de stockage, rechercher `lite.placeError`. Ni les noms ni les empreintes des lieux ne figurent dans ces événements.
 
-`pet.draw.coverEstimate` estime la fraction couverte à partir de points sur l’avant du corps. Une valeur nulle au sens JSON indique une estimation indisponible. Zéro indique qu’aucun des points testés n’est masqué. Comparer avec `lite.spatial.objectData` et la vidéo, car la mesure ne compte pas les pixels du rendu final.
+`pet.draw.coverEstimate` estime la fraction couverte à partir de points sur l’avant du corps. Une valeur nulle au sens JSON indique une estimation indisponible. Zéro indique qu’aucun des points testés n’a été compté comme masqué. C’est aussi le résultat en l’absence de masque actif. Comparer avec `lite.spatial.objectData` et la vidéo, car la mesure ne compte pas les pixels du rendu final.
 
 ## Campagne 1.0.0-rc.7 du 13 décembre 2026
 

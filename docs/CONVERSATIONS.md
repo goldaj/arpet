@@ -11,6 +11,7 @@ Le dépôt est public. Les entrées sont des reformulations par rôle, expurgée
 | 12 décembre 2026 | [Audit du POC](#audit-du-poc), [reprise des corrections](#reprise-des-corrections) et [contours de la scène](#contours-de-la-scène) puis [carte en Libre](#carte-en-libre), [trois essais et livraison](#trois-essais-et-livraison), [tracés et envoi groupé](#tracés-et-envoi-groupé) et [passage en V1](#passage-en-v1), [recalage et suivi rapide](#recalage-et-suivi-rapide) et [vie du compagnon](#vie-du-compagnon), [appui et enregistrement](#appui-et-enregistrement), [vérification de la première candidate](#vérification-de-la-première-candidate), [vérification des retours et des corrections](#vérification-des-retours-et-des-corrections), [zone de contact et perte de vue](#zone-de-contact-et-perte-de-vue), [remise de la deuxième candidate](#remise-de-la-deuxième-candidate), [caméra et remise de la troisième candidate](#caméra-et-remise-de-la-troisième-candidate), [meubles et reprise du suivi](#meubles-et-reprise-du-suivi), [appui a4 et livraison de la rc4](#appui-a4-et-livraison-de-la-rc4), [parallaxe et livraison de la rc5](#parallaxe-et-livraison-de-la-rc5) dans la conversation accessible. Aucun autre fil local antérieur identifié dans les archives consultées pour ce projet. Couverture partielle. |
 | 13 décembre 2026, heure de Paris | [Suite de la RC5](#suite-de-la-rc5). Retour qualitatif, priorités proposées et demande de passage de relais dans le fil accessible. |
 | 13 décembre 2026, UTC | [Reprise des vingt priorités](#reprise-des-vingt-priorités). Demandes et réponses accessibles, essais privés résumés sans médias ni identifiants. |
+| 13–14 décembre 2026 | [Retour de la RC7](#retour-de-la-rc7-et-reprise-des-lieux) et [analyse de la RC8](#retour-de-la-rc8-et-mémoire-évolutive). Échanges accessibles, diagnostic comparatif et dernières hypothèses sur les changements du décor. Horaires partiels. |
 
 Pas de verbatim privé, d'identifiants personnels, de coordonnées, de captures caméra, de secrets, de consignes internes ni de sorties d'outils. Les échanges manquants ne sont pas reconstitués. Une correction documentée ne vaut pas validation sur téléphone.
 
@@ -540,3 +541,22 @@ Suite du 13 décembre 2026, heures UTC de la conversation et repères des tours.
 - **18:09 à 18:16 · Assistant**. Retient 193 signatures distinctes des quatre prises. Vérifie la reprise chiffrée et compare les masques hors téléphone. Distingue les améliorations livrées du contrôle physique restant.
 - **18:18 à 18:20 · Assistant**. Vérifie le parcours de fin de prise, l’enregistrement puis la proposition de la même pièce au lancement suivant sur émulateur. Prévoit un accès manuel si la recherche des originaux échoue.
 - **18:23 à 18:24 · Assistant**. Confirme la mise à jour signée et les limites des occultations mesurées sur scènes de référence.
+
+- **13 décembre, 18:25 à 18:29 UTC · Assistant**. Confirme les contrôles du moteur et d’Android, puis le remplacement privé du paquet et la vérification de son empreinte. Donne la procédure de reprise et s’arrête pour laisser le propriétaire essayer la RC8.
+
+## Retour de la RC8 et mémoire évolutive
+
+14 décembre 2026. Les heures individuelles de ces messages ne sont pas disponibles ici. Les temps repérant un passage dans les prises sont relatifs à la vidéo. Synthèse publiable de la conversation accessible. Les noms des lieux, données identifiantes, médias, accès, signatures, journaux bruts et visualisation privée sont exclus. Aucune reconstitution des échanges absents.
+
+- **Propriétaire.** Demande d’examiner les nouveaux fichiers et de comparer la connaissance acquise après un scan important à la compréhension humaine de la pièce.
+- **Assistant.** Distingue la reconnaissance visuelle, le relief exploitable, les objets réellement pris en compte et le masquage du corps.
+- **Propriétaire.** Signale particulièrement l’occultation, les volumes et les obstacles encore peu convaincants. Demande d’inclure une par une les vidéos ajoutées entre-temps.
+- **Assistant.** Analyse séparément trois prises RC8 et leurs journaux, remet un diagnostic interactif privé et rapporte les limites. La visite longue passe de 385 à 1 365 vues. Sur une fenêtre de quatre secondes, 13 des 20 mesures de relief suggèrent une surface devant Moka, avec couverture estimée nulle sur les 210 rendus. Présente cette divergence comme une piste à vérifier. Propose vingt travaux, dont une carte persistante, une meilleure association des mesures et l’étude conditionnelle du calcul distant.
+- **Propriétaire.** Demande de transmettre dans GitHub toutes les consignes, recommandations, intuitions, réserves et étapes vers la cible au prochain agent.
+- **Assistant.** Prépare un passage de relais documentaire. Identifie les limites du compteur d’obstacles et de l’estimation de couverture.
+- **Propriétaire.** Propose de distinguer les couches passagères, les meubles mobiles qui appartiennent habituellement au lieu et les surfaces structurantes. Souligne que tout peut changer, même la structure, et que l’apprentissage doit pouvoir se réviser.
+- **Assistant.** Propose de différencier changement local, zone cachée et erreur de pose. Une modification d’apparence n’efface pas le support.
+- **Propriétaire.** Suggère des poids qui évoluent avec les reconnaissances et le contexte, afin que Moka anticipe ce qu’il n’a pas encore revu pendant cette visite.
+- **Assistant.** Distingue identité, présence habituelle, emplacement, stabilité et visibilité immédiate. Propose des preuves indépendantes, une révision locale et des essais de réapparition. Les coefficients, la méthode de fusion et les extensions distantes restent à évaluer.
+
+Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RETOUR_RC8.md), les [règles proposées pour la mémoire](MEMOIRE_EVOLUTIVE.md) et les [tickets](BACKLOG.md#suite-spatiale-de-la-rc8).

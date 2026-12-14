@@ -45,3 +45,13 @@ Le 13 décembre 2026, le propriétaire demande de conserver les [50 propositions
 ## Retour sur la RC7 du 13 décembre 2026
 
 Le propriétaire demande que la visite couvre toute la scène Lite. Le choix du lieu est explicite, au début ou a posteriori. La prise vidéo est facultative. Une visite identifiée enrichit la même pièce sans limite de durée ni de nombre d’angles. Garder les signatures des vues utiles sur le téléphone. Si le lieu reste indéfini, proposer une attribution volontaire à la fin de la prise. La récupération demandée pour les captures antérieures ne doit ni écraser les lieux existants ni diffuser de données personnelles. Le relief de la scène courante doit aussi mieux masquer le compagnon.
+
+## Cible spatiale après la RC8
+
+Le 14 décembre 2026, le propriétaire demande un diagnostic des prises RC8 puis un passage de relais complet. Il signale les occultations insuffisantes et le manque de cohérence des volumes et des obstacles. La RC8 demeure la version livrée. Le [relais spatial](RELAIS_SPATIAL.md) et les [tickets SP](BACKLOG.md#suite-spatiale-de-la-rc8) décrivent la trajectoire recommandée. Leur découpage, leurs priorités techniques et les options de calcul restent des propositions.
+
+L’expérience recherchée est de retrouver une pièce connue, de l’enrichir sur toute la visite, de pouvoir changer de point de vue en conservant l’appui de Moka et de le voir disparaître progressivement derrière la matière réelle. En Libre, il doit pouvoir prévoir un détour ou attendre et réutiliser un passage réellement dégagé. Une pièce sélectionnée peut être en cours de recalage. Aucune ancienne carte ne doit modifier la scène sans vérification géométrique.
+
+Conserver le téléphone actuel, le fonctionnement hors ligne, l’effacement volontaire, les trois modes dans le même APK et la distinction entre la pose de la caméra et celle du compagnon. Le correcteur distant existant reste indépendant de la mémoire des lieux. La présente demande porte sur la documentation et ne change ni les transferts autorisés ni les services déployés.
+
+Le propriétaire propose ensuite de différencier le décor passager, le mobilier mobile habituel et les éléments structurants, avec des poids qui évoluent selon les observations. Il souhaite étudier l’anticipation des zones encore invisibles pendant la visite. Tout élément peut changer, y compris les murs. Voir la [mémoire évolutive proposée](MEMOIRE_EVOLUTIVE.md) pour les hypothèses, les contre-exemples et les conditions de réapprentissage.

@@ -1,6 +1,8 @@
 # AR Pet 1.0.0-rc.8 · Visite entière et occultations
 
-**13 décembre 2026 · Android 26 · [Sources](https://github.com/goldaj/arpet/commit/bd3b2fdcd8c4ecb9d43e46c93ecf1c57d8735bbd) · [Contrôle sur téléphone](DIAGNOSTIC.md#campagne-100-rc8-du-13-décembre-2026)**
+**13 décembre 2026 · Android · code 26 · [Sources](https://github.com/goldaj/arpet/commit/bd3b2fdcd8c4ecb9d43e46c93ecf1c57d8735bbd) · [Contrôle sur téléphone](DIAGNOSTIC.md#campagne-100-rc8-du-13-décembre-2026)**
+
+**Après livraison, 14 décembre 2026.** Le [retour sur les trois prises](RETOUR_RC8.md) complète ces essais. L’enrichissement des vues est observé. La cohérence du masquage et des volumes reste insuffisante. Voir le [passage de relais](RELAIS_SPATIAL.md).
 
 ## Pourquoi les visites semblaient perdues
 

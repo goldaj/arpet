@@ -2,6 +2,10 @@
 
 **13 décembre 2026 · Android 1.0.0-rc.8 (26) · `develop`**
 
+**[Passage de relais du 14 décembre](docs/RELAIS_SPATIAL.md)** · [Diagnostic des trois prises RC8](docs/RETOUR_RC8.md) · [Mémoire des objets et des changements](docs/MEMOIRE_EVOLUTIVE.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
+
+La RC8 conserve les vues utiles d’un lieu tout au long de la visite. La carte 3D reste temporaire. Les essais ont révélé un désaccord entre le relief détecté et le masquage de Moka. Le passage de relais décrit les travaux proposés pour le corriger et apprendre les changements d’une pièce.
+
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore les environs, observe la pièce et choisit ses pauses. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés. Le jardin conserve ses activités entre deux rencontres.
 
 [Première version](docs/VERSION_1.md) · [Flexion et virages](docs/ESSAIS_RC5.md) · [Mobilier et appui A4](docs/ESSAIS_RC4.md) · [Essais de la RC3](docs/ESSAIS_RC3.md) · [Scènes et VPS](docs/ESSAIS_V1.md) · [Tickets V1](docs/BACKLOG.md#première-version-android) · [Journal](docs/CONVERSATIONS.md)
