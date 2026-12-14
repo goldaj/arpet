@@ -1,10 +1,10 @@
 # AR Pet
 
-**13 décembre 2026 · Android 1.0.0-rc.8 (26) · `develop`**
+**14 décembre 2026 · Android 1.0.0-rc.9 (27) · `develop`**
 
-**[Passage de relais du 14 décembre](docs/RELAIS_SPATIAL.md)** · [Diagnostic des trois prises RC8](docs/RETOUR_RC8.md) · [Mémoire des objets et des changements](docs/MEMOIRE_EVOLUTIVE.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
+**[RC9, résultats et limites](docs/ESSAIS_RC9.md)** · [Tests sur téléphone](docs/DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026) · [Rapport initial](docs/RELAIS_SPATIAL.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
 
-La RC8 conserve les vues utiles d’un lieu tout au long de la visite. La carte 3D reste temporaire. Les essais ont révélé un désaccord entre le relief détecté et le masquage de Moka. Le passage de relais décrit les travaux proposés pour le corriger et apprendre les changements d’une pièce.
+La RC9 ajoute une carte 3D privée par lieu et quatre apprentissages communs aux visites en Lite. Elle compare plusieurs vues pour estimer les plateaux, vérifier les volumes et mieux masquer le corps et l’ombre de Moka. Les essais montrent un gain de couverture et des limites en mouvement. La recette sur téléphone reste ouverte.
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore les environs, observe la pièce et choisit ses pauses. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés. Le jardin conserve ses activités entre deux rencontres.
 
@@ -21,7 +21,11 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
 6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
 
-## Découvrir la RC8
+## Découvrir la RC9
+
+- **Mes cartes 3D** sur l’accueil ouvre les zones déjà mesurées. Faire pivoter la vue et passer en vue de dessus. Les anciennes signatures restent utiles pour retrouver le lieu. Le relief s’ajoute à partir des nouvelles visites, quand plusieurs angles permettent une mesure.
+- **Réglages → Voir l’apprentissage de Moka** montre le suivi de la caméra, la fiabilité du relief, l’appui au sol et les trajets. Les quatre modèles fonctionnent sur le téléphone, dans toutes les pièces. **Apprendre entre les sessions** permet de les suspendre. Leur remise à zéro est indépendante de l’oubli d’un lieu.
+- **Lieu** choisit la fiche. Une reconnaissance de l’apparence peut la suggérer. Seul un recalage géométrique crédible permet de réutiliser les anciennes positions. Les passages et meubles probables influencent la préférence en Libre. L’image courante reste nécessaire pour masquer Moka.
 
 - **En marche**, Moka peut dépasser par un côté libre puis se poser sur un point du sol. Le choix tient compte de la direction des pas, des obstacles et de quelques vues récentes. Tourner la caméra à l’arrêt ne suffit pas à lui faire suivre un trajet.
 - **En Fixe comme en Libre**, le suivi vertical confronte les variations de vitesse calculées sur les images et les accélérations du téléphone. Un mouvement brusque, une pièce peu texturée ou un changement de sol restent difficiles.

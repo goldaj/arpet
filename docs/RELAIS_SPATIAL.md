@@ -1,5 +1,7 @@
 # Relais spatial après la RC8
 
+**Mise à jour du 14 décembre après reprise.** Ce document conserve le diagnostic et les idées antérieures. Lire [les résultats RC9](ESSAIS_RC9.md), [les indicateurs actuels](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026) et [l’état des tickets](BACKLOG.md#suite-spatiale-de-la-rc8) avant la prochaine modification.
+
 **14 décembre 2026 · Dernière application livrée, RC8 (26)** · [Code de référence](https://github.com/goldaj/arpet/commit/bd3b2fdcd8c4ecb9d43e46c93ecf1c57d8735bbd) · [CI de la livraison](https://github.com/goldaj/arpet/actions/runs/49146700731)
 
 **À la reprise, commencer par la table basse.** De 5 min 10 à 5 min 14 sur la prise C, la carte place des surfaces devant Moka, le rendu estime une couverture nulle et la position virtuelle reste au sol. Expliquer le désaccord avant de demander au propriétaire de scanner à nouveau la pièce. Les preuves existantes suffisent pour ouvrir ce travail.

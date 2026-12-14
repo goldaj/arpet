@@ -1,5 +1,25 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.9 du 14 décembre 2026
+
+[Mesures, décisions et limites](ESSAIS_RC9.md) · [Travaux spatiaux](BACKLOG.md#suite-spatiale-de-la-rc8) · Préfixe `ARPet-v1.0.0-rc.9-c27-`.
+
+### Sur le téléphone
+
+1. Installer par-dessus la RC8 et conserver les données. Dans **Mes cartes 3D**, une ancienne fiche peut contenir des vues et n’avoir encore aucune zone en relief. Les mesures 3D commencent dans cette version. Ouvrir Lite et sélectionner la même fiche. Les propositions de lieu n’engagent pas de fusion.
+2. En **Fixe**, placer Moka au-delà d’un meuble bas. Balayer latéralement en montrant le dessus et un peu de sol. Passer par un angle où le plateau devrait couper son corps et son ombre, s’arrêter, puis le révéler. Vérifier ce qui reste visible entre deux pieds et refaire le passage avec Moka devant. Fléchir puis remonter en gardant un bord de meuble visible. Contrôler le pied, la taille et la hauteur estimée.
+3. En **Libre**, vérifier le passage sous un meuble haut avec du sol visible, l’évitement d’un pied, l’arrêt en cas de passage douteux et le retour dans le rayon. Revenir sous un autre angle, retirer un accessoire puis déplacer un objet. Revoir franchement l’ancien emplacement vide. Un objet simplement hors champ ne compte pas comme un retrait.
+4. Quitter et rouvrir Lite. Vérifier **Mes cartes 3D** et **Réglages → Voir l’apprentissage de Moka**. Le choix, la reconnaissance visuelle et le recalage métrique peuvent avoir trois états différents. Les compteurs généraux suivent les sessions, même sans lieu attribué. Un modèle en observation attend des résultats assez variés et fiables. Les réglages permettent de le mettre en pause avec les autres modèles ou d’effacer les quatre ensembles de poids sans toucher aux fiches.
+
+### Lire les nouveaux indicateurs
+
+- `lite.room3d` se lit une fois par exposition retenue, y compris lors de l’attribution d’un brouillon. Relier `epoch` et `captureNs` à la vue. `shots` dénombre les expositions conservées avec une pose, `rays` et `located` les observations et repères localisés. `reliable`, `uncertaintyM`, `zones`, `shortlist`, `matchPass`, `lookupNs`, `joined`, `driftRisk`, `inliers`, `rmsM`, `aligned` et `loopM` expliquent le rattachement. `predictions` ne mesure aucune visibilité. `lite.visit.metricDraft` et `metricViews` distinguent l’attente et l’attribution. `lite.roomError` signale une carte inaccessible.
+- Dans `lite.analysis`, `heightAgreementM`, `heightInnovationMps` et `heightEvidence` qualifient le désaccord vertical. `mapCorrectionM` indique la correction réellement appliquée à la caméra. Conserver en parallèle l’écart d’appui au sol sur un point réel et les changements de taille en approche.
+- `lite.spatial` distingue encore mesure, aperçu et retour de segmentation. `extraEyes`, `extraSamples`, `refinedPairs`, `pairGroundMatches`, `maxPairCorrectionM` et `maxPairAngleRad` décrivent le recalage stéréo local. Les champs `shelfTiles` sont des masques de 8 × 8 cases. `objectData` garde son pas de 12, la source 7 représente un plateau. `topData` donne par groupes de six l’instance, la hauteur, les profondeurs proche et lointaine, les votes et le drapeau de comparaison photométrique. `planeComparedPx` et `topPixels` comptent des écritures avant rendu. Un même pixel peut être révisé. La somme n’est pas une aire.
+- Lire `legs`, `lowTops`, `highTops`, `clearanceUnknown` et `navigationBodies` en complément des anciennes colonnes de carte. Un plan haut ne bloque pas forcément le corps. Dans `lite.occlusion`, suivre `sourceNs`, `secondSourceNs`, `result`, `appearanceDropped`, `outside` et `pixels`. Croiser avec `pet.draw.maskActive` et `coverEstimate`. Un masque peut se projeter à côté de Moka.
+- `lite.learning` suit TRACK, DETECT, PLACE et ROUTE. Lire `examples`, `positive`, `baseBrier`, `rateBrier`, `onlineBrier`, `influence` et `adjusted`. Plus le score de Brier est bas, meilleure est la probabilité prédite. `adjusted` compte les prédictions évaluées avec un écart au calcul initial. Ce compteur ne dit pas combien de décisions ont changé. `lite.learningSaved` confirme l’écriture, `lite.learningError` une difficulté de stockage.
+- Sur une prise terminée, utiliser `python -B tools/check-space.py "$JOURNAL" --start 310 --end 314` pour retrouver le désaccord de référence de la prise C. Adapter les bornes en secondes pour un autre extrait ou les retirer pour le clip complet. Le programme sélectionne la dernière prise achevée par défaut. Ne pas publier les médias, les journaux ni les fichiers de calcul intermédiaires.
+
 ## Campagne 1.0.0-rc.8 du 13 décembre 2026
 
 [Résultats et limites](ESSAIS_RC8.md) · Fichiers `ARPet-v1.0.0-rc.8-c26-`.

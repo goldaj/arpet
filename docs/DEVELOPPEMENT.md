@@ -1,5 +1,27 @@
 # Développer AR Pet sur Android
 
+## Mise à jour privée du 14 décembre 2026
+
+[RC9](ESSAIS_RC9.md) · [Lecture des indicateurs](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026)
+
+La signature et le service privé suivent la procédure du 13 décembre. Les entrées supplémentaires sont facultatives et restent sur le poste de livraison. La candidate du propriétaire conserve l’archive chiffrée de la RC8, dont le marqueur empêche une nouvelle importation. Le second dossier contient seulement `initial.learn`, l’agrégat des lancements RC8, jamais un journal, une photo ou un exemple individuel. Les compilations standard n’embarquent aucun des deux. Les commandes suivantes utilisent des variables locales.
+
+~~~sh
+gradle --no-daemon --max-workers=1 -PprivateUpdate=true -PposeConfig="$CONFIG_AR_PET" -PvisitDirectory="$REPRISE" -PlearningDirectory="$APPRENTISSAGE" :core:check :app:lintRelease :app:assembleRelease
+python -B tools/check-package.py app/build/outputs/apk/release/app-release.apk --previous "$APK_PRECEDENT" --pose-config "$CONFIG_AR_PET" --visit "$REPRISE/visit.bin" --learning "$APPRENTISSAGE/initial.learn"
+~~~
+
+Pour reproduire les essais locaux, compiler les sources Java sélectionnées par `tools/check-core.sh` dans un dossier de classes temporaire. Sur le même interpréteur Java 17, `TableOcclusionTest` fait partie de l’audit. Les relectures ci-dessous demandent des données externes. Utiliser un dossier de travail vide et la suite de six scènes RGB-D dans l’ordre du [rapport](ESSAIS_RC9.md). Commencer la comparaison des apprentissages sans fichier `banc.learn`. Relancer la commande ReliefReplay pour chaque scène en conservant ce fichier entre les exécutions. Ne jamais intégrer les poids du banc à la livraison.
+
+~~~sh
+python -B tools/replay-learning.py "$PAIRES" "$JOURNAUX"/*.jsonl.gz
+java -Darpet.output="$APPRENTISSAGE/initial.learn" -cp "$CLASSES" fr.arpet.app.lite.LearningReplay "$PAIRES"/*.learn
+java -Darpet.learning="$TRAVAIL/banc.learn" -cp "$CLASSES" fr.arpet.app.lite.ReliefReplay "$SCENE.apd" "$MASQUE.bin"
+java -Darpet.candidates=24 -Darpet.second=true -cp "$CLASSES" fr.arpet.app.lite.RegistrationReplay "$SCENES"/{cabinet,office,floor,desk,verification,large}.apd
+~~~
+
+`RegistrationReplay` compare des flux pairs et impairs, cherche aussi parmi les autres séquences et mesure les écarts à la transformation attendue. La limite mobile de temps de lecture SQLite ne s’applique pas au rejeu en mémoire. Pour Android, fournir les quatre images de contrôle dans `-PsceneFixtures` et exécuter `RoomArchiveTest`, `PerceptionCycleTest` et `LocalSegmenterTest` sur l’émulateur dédié. Garder les contrôles d’âge actifs, y compris en démarrage à froid.
+
 ## Mise à jour privée du 13 décembre 2026
 
 Sur `develop`, l’[application unifiée](UNIFIED.md) vise la [première version Android](VERSION_1.md). Voir [les commandes de construction](../README.md#construire-et-vérifier), [les essais V1](ESSAIS_V1.md) et [l’exploitation du service](RECALAGE_DISTANT.md). Les contrats Android et serveur n’utilisent pas le VPS réel en CI. Le test de retard lance le solveur réel par un tube local. Le module `core` reste indépendant des SDK. La navigation automatisée vise un émulateur isolé dont on indique le numéro de série.
@@ -10,7 +32,7 @@ python -B tools/check-android.py --serial "$SERIAL_EMULATEUR"
 
 La compilation publique fonctionne sans fichier de configuration. Le paquet privé destiné à la ligne de test existante doit conserver le signataire historique. Le type de construction `release` désactive le débogage et le paramètre explicite `privateUpdate` réemploie le signataire de test sur le poste de livraison. Vérifier la clé par comparaison avec l’APK installé précédemment. Pour une publication sur une boutique, préparer une stratégie de [signature et de mise à jour Android](https://developer.android.com/studio/publish/app-signing) avant toute diffusion. Le dépôt ne contient aucune clé.
 
-Pour la seule [reprise privée RC8](ESSAIS_RC8.md), `-PvisitDirectory` désigne un dossier extérieur au dépôt contenant uniquement `visit.bin`, une archive chiffrée et authentifiée. La version publique et les essais ordinaires s’en passent. Ne pas archiver le dossier, ses clés ou les médias avec les sources.
+Pour la [reprise privée RC8](ESSAIS_RC8.md), `-PvisitDirectory` désigne un dossier extérieur au dépôt contenant uniquement `visit.bin`, une archive chiffrée et authentifiée. La version publique et les essais ordinaires s’en passent. Ne pas archiver le dossier, ses clés ou les médias avec les sources.
 
 Placer hors Git le fichier `pose.properties`. Il comporte une adresse privée sous `address` et le certificat **public** du service en DER encodé en base64, sur une ligne sous `certificate`. La clé privée demeure exclusivement sur le serveur. Dans les commandes suivantes, `CONFIG_AR_PET` est le chemin absolu de ce fichier et `APK_PRECEDENT` celui du dernier APK privé livré.
 
