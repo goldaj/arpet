@@ -2,7 +2,9 @@
 
 ## Mise à jour privée du 14 décembre 2026
 
-[RC9](ESSAIS_RC9.md) · [Lecture des indicateurs](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026)
+[RC10](ESSAIS_RC10.md) · [Lecture des indicateurs de la RC10](DIAGNOSTIC.md#campagne-100-rc10-du-14-décembre-2026) · [RC9](ESSAIS_RC9.md) · [Indicateurs de la RC9](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026)
+
+Pour la RC10 signée, garder le fichier `initial.learn` d’origine. La sauvegarde présente sur le téléphone est prioritaire. Toute relecture de sessions nouvelles doit écrire dans un répertoire d’essai séparé pour éviter de les compter une deuxième fois.
 
 La signature et le service privé suivent la procédure du 13 décembre. Les entrées supplémentaires sont facultatives et restent sur le poste de livraison. La candidate du propriétaire conserve l’archive chiffrée de la RC8, dont le marqueur empêche une nouvelle importation. Le second dossier contient seulement `initial.learn`, l’agrégat des lancements RC8, jamais un journal, une photo ou un exemple individuel. Les compilations standard n’embarquent aucun des deux. Les commandes suivantes utilisent des variables locales.
 
@@ -19,6 +21,8 @@ java -Darpet.output="$APPRENTISSAGE/initial.learn" -cp "$CLASSES" fr.arpet.app.l
 java -Darpet.learning="$TRAVAIL/banc.learn" -cp "$CLASSES" fr.arpet.app.lite.ReliefReplay "$SCENE.apd" "$MASQUE.bin"
 java -Darpet.candidates=24 -Darpet.second=true -cp "$CLASSES" fr.arpet.app.lite.RegistrationReplay "$SCENES"/{cabinet,office,floor,desk,verification,large}.apd
 ~~~
+
+Pour le second passage de la [comparaison RC10](ESSAIS_RC10.md#comparaisons-reproductibles), repartir du même état vierge, dans un autre dossier. Ajouter `-Darpet.noiseMM=9` à `ReliefReplay` et `-Darpet.sparse=true` à `RegistrationReplay`, avant `-cp`. Utiliser `python -B tools/check-space.py "$JOURNAL"` pour les mesures d’une prise, puis distinguer les derniers compteurs de la vidéo de ceux de la visite encore ouverte. Les agrégats d’apprentissage en fin de journal ne sont pas des incréments.
 
 `RegistrationReplay` compare des flux pairs et impairs, cherche aussi parmi les autres séquences et mesure les écarts à la transformation attendue. La limite mobile de temps de lecture SQLite ne s’applique pas au rejeu en mémoire. Pour Android, fournir les quatre images de contrôle dans `-PsceneFixtures` et exécuter `RoomArchiveTest`, `PerceptionCycleTest` et `LocalSegmenterTest` sur l’émulateur dédié. Garder les contrôles d’âge actifs, y compris en démarrage à froid.
 

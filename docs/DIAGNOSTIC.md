@@ -1,5 +1,21 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.10 du 14 décembre 2026
+
+[Résultats et limites](ESSAIS_RC10.md) · [Travaux spatiaux](BACKLOG.md#suite-spatiale-de-la-rc8) · Préfixe `ARPet-v1.0.0-rc.10-c28-`.
+
+1. Installer la mise à jour en conservant les données. Ouvrir **Mes cartes 3D** avant la caméra. Comparer les vues archivées, les repères consolidés, les zones superposées et les vues sans relief. Sélectionner la même fiche dans Lite. Une reconnaissance de lieu peut précéder de loin un recalage métrique.
+2. En **Fixe**, vérifier la hauteur une fois au départ. Faire défiler les réglages puis fermer sans appliquer. Le suivi doit continuer. **Recaler** valide explicitement la hauteur indiquée. Placer Moka au-delà du bord d’un meuble, se décaler, s’arrêter quatre à cinq secondes, pivoter légèrement, se baisser et remonter. Refaire le trajet avec Moka devant. Contrôler aussi les trous sous la table, l’ombre et le carrelage. Un tapis ne doit pas cacher le compagnon.
+3. En **Libre**, montrer deux faces d’un même meuble et revenir au premier point. Comparer **recalé, sans appui proche** et **carte · N repères proches**. Filmer un passage, arrêter puis en filmer un deuxième dans la même visite. Déplacer un accessoire. Revoir son ancien emplacement sous plusieurs angles. Vérifier la réouverture de la carte et de **Voir l’apprentissage de Moka**.
+4. Si le réseau est coupé, le suivi, l’apprentissage et les mesures de lieu doivent continuer localement. Aucune réinitialisation de la carte ou des poids n’est requise pour un essai.
+
+### Lecture des traces
+
+- `lite.room3d` ajoute `multiRays`, `pendingDepth`, `zoneReason`, `oldCells` et `returningCells`. Les deux derniers comptent les repères prédictifs de visites antérieures et du passage précédent de la même visite. `cells` reste local à la zone active. `lite.roomDisplay` donne les volumes de la carte ouverte, le nombre de superpositions, de vues sans carte et le coût de la comparaison. Les compteurs de la vue résultante ne représentent pas une fraction de pièce connue.
+- `lite.spatial` ajoute `epipolarPairs`, `epipolarFits`, `pauseTested` et `pauseSourceAgeNs`. Un pixel revérifié peut déjà être couvert par une mesure plus récente. Contrôler ensuite les projections `lite.occlusion` et les sondes `pet.draw`.
+- `lite.learningClip` enregistre les quatre états au début et à la fin de la prise Lite. `outcomes` et `adjusted` concernent la prise. `walks` et `completed` isolent les segments revérifiés et ceux qui ont obtenu une réponse positive. La différence avec le total de ROUTE donne le nombre de passages évalués par sondage. Comparer `baseBrier` et `usedBrier` uniquement si `valid` est vrai et `outcomes` positif. Un résultat absent reste inconnu. `lite.learning` donne également les cumuls de la session, distincts des Brier récents du modèle brut.
+- `python -B tools/check-space.py JOURNAL` retient la dernière prise achevée. Les options `--video`, `--start` et `--end` isolent une prise et un intervalle. Les Brier de la prise complète ne sont pas attribués à un extrait. Les préfixes partagés peuvent se recouvrir. Ne pas additionner leurs compteurs cumulés.
+
 ## Campagne 1.0.0-rc.9 du 14 décembre 2026
 
 [Mesures, décisions et limites](ESSAIS_RC9.md) · [Travaux spatiaux](BACKLOG.md#suite-spatiale-de-la-rc8) · Préfixe `ARPet-v1.0.0-rc.9-c27-`.

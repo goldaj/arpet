@@ -577,3 +577,14 @@ Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RET
 - **Assistant, 08:32 UTC.** Indique le premier échec de fraîcheur sous charge de l’émulateur et la réussite du cas isolé. Le second parcours de quinze contrôles Android réussit sans modifier les seuils. Les mesures sur banc et les réserves sont conservées dans [le rapport RC9](ESSAIS_RC9.md). En attente d’un retour physique du propriétaire. Cette synthèse exclut les médias, les lieux, les identifiants et les échanges techniques internes.
 - **Assistant, 08:38 UTC.** Isole une régression sur le tour synthétique. La correction inertielle est limitée aux dérives vers les butées et aux sauts incompatibles avec une immobilité mesurée. Le test de taille revient à 2,6 % d’écart.
 - **Assistant, 08:47 UTC.** Confirme les contrôles du moteur et de la mise à jour privée sur émulateur. Communique une hausse de couverture sur les séquences de référence et 352 raccords confirmés sur 781 requêtes. Garde ouvertes la recette physique, la réaction au déplacement réel des meubles et l’efficacité des trajets.
+
+## Retour sur la RC9 et candidate RC10
+
+14 décembre 2026. Synthèse publiable des messages disponibles et des résultats vérifiés. Les heures indiquées sont en UTC. Les fichiers d’essai, les identifiants, les lieux, les données d’accès et les échanges internes sont exclus.
+
+- **17:14 · Propriétaire.** Demande une analyse des nouvelles prises, notamment de la reconstruction de la pièce déjà visitée, des occultations et des progrès de Moka entre sessions. Demande de corriger les défauts constatés.
+- **Assistant.** Recoupe les vidéos avec les journaux correspondants, en vérifiant aussi les envois classés séparément. Distingue la reconnaissance visuelle du lieu et sa localisation géométrique.
+- **17:21 · Propriétaire.** Signale de nouvelles prises pendant le traitement.
+- **Assistant.** Intègre les trois prises de la RC9 aux trois prises supplémentaires de la RC8. Identifie un plateau décalé sans projection, des zones disjointes et une confusion possible entre la mesure d’un trajet envisagé et celle d’un mouvement réalisé. Les dernières vues du lieu se retrouvent aussi après l’arrêt des enregistrements.
+- **Assistant.** Reprend les calculs stéréo, la vérification à l’arrêt, le retour sur une zone, la lecture des anciennes cartes et la mesure des quatre apprentissages. Garde les poids déjà appris sur le téléphone. La calibration de hauteur dans Lite demande désormais une validation explicite.
+- **18:06 · Assistant.** Confirme les contrôles du moteur, de la candidate signée et de la mise à jour sur émulateur. Le [rapport RC10](ESSAIS_RC10.md) distingue les gains sur banc, les erreurs encore visibles et les contrôles qui nécessitent le téléphone du propriétaire.

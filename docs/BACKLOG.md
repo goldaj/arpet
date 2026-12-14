@@ -2,11 +2,13 @@
 
 ## Suite spatiale de la RC8
 
-**14 décembre 2026 · [Résultats et limites de la RC9](ESSAIS_RC9.md).** [Relais pour le prochain agent](RELAIS_SPATIAL.md) · [Trois premières prises](RETOUR_RC8.md) · [Mémoire évolutive](MEMOIRE_EVOLUTIVE.md) · [Décisions et limites](VERSION_1.md#cible-spatiale-après-la-rc8)
+**14 décembre 2026 · [Résultats et limites de la RC10](ESSAIS_RC10.md) · [RC9](ESSAIS_RC9.md).** [Relais pour le prochain agent](RELAIS_SPATIAL.md) · [Trois premières prises](RETOUR_RC8.md) · [Mémoire évolutive](MEMOIRE_EVOLUTIVE.md) · [Décisions et limites](VERSION_1.md#cible-spatiale-après-la-rc8)
 
 Ces vingt tickets détaillent les travaux spatiaux. Ils complètent les vingt priorités produit de même rang du 13 décembre. Les niveaux P0 à P2 proposent un ordre technique. Les dépendances désignent les tickets SP. La colonne d’état donne le niveau de preuve au 14 décembre. Les critères de sortie restent les objectifs de recette.
 
-**Prochain contrôle sur téléphone.** Refaire la traversée de la table basse de SP-05 et SP-15, avec flexion et remontée pour SP-04. Comparer les retours sur le lieu avant et après un changement, puis le passage au pied du meuble en Libre. Distinguer une localisation refusée, une silhouette sans distance et un masque mal placé. [Campagne RC9](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026) · [Plan initial](RELAIS_SPATIAL.md#ordre-de-réalisation).
+**État en RC10.** Les prises réelles de la RC9 comportent six recalages confirmés sans prédiction exploitable. SP-03, SP-12 et SP-16 bénéficient désormais des vues espacées, du contrôle après une pause et du rapprochement des anciennes zones à la consultation. SP-18 garde le calcul sur l’appareil. SP-04 distingue un glissement du curseur d’une calibration. SP-05 et SP-15 suivent les pertes de projection et la reprise à l’arrêt. Pour SP-20, séparer les propositions et les marches revérifiées dans chaque prise.
+
+**Prochain contrôle sur téléphone.** Refaire la traversée de la table basse de SP-05 et SP-15, avec flexion et remontée pour SP-04. Comparer les retours sur le lieu avant et après un changement, puis le passage au pied du meuble en Libre. Distinguer une localisation refusée, une silhouette sans distance et un masque mal placé. [Campagne RC10](DIAGNOSTIC.md#campagne-100-rc10-du-14-décembre-2026) · [Plan initial](RELAIS_SPATIAL.md#ordre-de-réalisation).
 
 | ID | Priorité et état | Dépendances | Travail recommandé | Critère de sortie |
 |---|---|---|---|---|
@@ -43,14 +45,16 @@ Les vingt points sont intégrés à la [RC6 livrée le 13 décembre 2026](ESSAIS
 
 La [RC7](ESSAIS_RC7.md) reprend ces changements et approfondit le relief et les occultations sous charge ainsi que les trajets libres et l’anticipation des croisements (points 2, 3, 9 et 12). Elle ajoute un contrôle des changements de vitesse verticale et une évaluation indépendante du prédicteur. Les versions dans la colonne État indiquent la dernière intervention sur chaque groupe. La mention « à essayer » concerne le téléphone réel.
 
+La [RC10](ESSAIS_RC10.md) relie les six prises suivantes aux vingt priorités. Les occultations et les raccords progressent sur les scènes de référence avec une hausse mesurée de certains masquages erronés. Les poids évoluent entre les lancements sur le téléphone. La qualité de l’apprentissage réellement appliqué et celle des trajets restent à vérifier par prise.
+
 La [RC8](ESSAIS_RC8.md) reprend les points 1, 3, 17 et 18. Vérifier la réouverture de la même pièce enrichie avant, pendant et après une prise, le rattachement différé et la couverture de Moka derrière un meuble. Le [retour du 14 décembre](RETOUR_RC8.md) confirme la collecte continue pendant les prises. Les défauts de géométrie et d’occultation restent ouverts.
 
 | Groupe | AP-SUITE | Dépendances et contrôle de reprise | État |
 | --- | --- | --- | --- |
-| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | RC9 · cartes et révisions locales sur banc, retours réels à vérifier |
-| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | RC9 · couverture améliorée sur banc, bords et retards encore sensibles |
-| Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | RC9 · trajets pondérés et passages testés sur banc |
-| Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | RC9 · quatre modèles locaux, service existant mesuré, gain réel à suivre |
+| Décor et lieux familiers | 05, 08, 10, 41, 47 | Vérifier les retours sur une zone, les volumes, les obstacles, les catégories et l’oubli volontaire. | RC10 · rapprochement à la lecture sur banc, réemploi réel à vérifier |
+| Intégration dans l’image | 09, 13, 14, 16 | Rejouer l’occultation partielle, la lumière changeante, l’appui et les expressions sans déplacer l’ancre. | RC10 · maintien à l’arrêt sur banc, bords et sol à vérifier |
+| Autonomie | 20, 21, 22, 23, 48, 51, 52 | Utiliser la carte pour explorer, ralentir, contourner, interagir avec le mobilier ou attendre. Comparer à la prise RC5 en Libre. | RC10 · propositions et marches revérifiées distinguées |
+| Calculs et apprentissage | 29, 30, 31 | Comparer les erreurs et le coût complet, réserver des séances à l’évaluation et vérifier la reprise hors ligne. | RC10 · progression des quatre compteurs observée en RC9, gains par prise à confirmer |
 | Vie hors caméra | 49 | Retrouver l’activité et la progression du compagnon entre deux visites sans suivi caméra en arrière-plan. | RC6 · à essayer |
 
 | ID ajouté | Objectif | État | Dépendances | Vérification |
