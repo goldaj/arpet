@@ -31,6 +31,10 @@ final class SpatialDisplay {
     }
     void scene(SceneWorker.Result result,long now,boolean vision){
         if(epoch!=tracking.room.epoch)reset();
+        var archive=perception.geometry();
+        boolean current=vision&&archive.aligned()&&now>=archive.stamp()&&now-archive.stamp()<=1300*MS;
+        tracking.room.forecast=current?archive.forecast():null;
+        tracking.closure.offer(current?archive.correction():null);
         if(!vision)return;
         if(result!=null&&result.measured()&&!result.reset()&&result.pose()!=null){
             perception.offer(result.frame(),result.pose(),result.lines(),true,strained());
@@ -112,7 +116,8 @@ final class SpatialDisplay {
         StringBuilder text=new StringBuilder("\nRelief · ").append(last.model().cloud().size()).append(" pts · ")
             .append(last.model().shelves().size()).append(" plans")
             .append(" · masque ").append(painted==null?"—":painted.pixels()+" px");
-        if(last.place()!=null&&last.place().known())text.append(" · lieu familier");
+        if(tracking.room.forecast!=null)text.append(" · carte recalée");
+        else if(last.place()!=null&&last.place().known())text.append(" · lieu reconnu");
         if(last.segmentation()!=null&&SystemClock.elapsedRealtimeNanos()-last.segmentation().view().camera().time()<850*MS){
             int shown=0;
             for(var obj:last.segmentation().objects()){

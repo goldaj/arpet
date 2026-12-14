@@ -144,6 +144,7 @@ public final class DashboardActivity extends Activity {
         var rule=new View(this);rule.setBackgroundColor(0xFFDCE4D8);
         content.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
         gap(content,7);
+        line(content,"Mes cartes 3D",()->LiteActivity.maps(this));
         line(content,"Vidéos, journaux et Drive",()->ScreenRecording.videoSettings(this));
         line(content,"Comprendre le suivi",this::help);
         if(android.os.Build.VERSION.SDK_INT>=29)line(content,"Partager le journal en cours",this::shareLog);

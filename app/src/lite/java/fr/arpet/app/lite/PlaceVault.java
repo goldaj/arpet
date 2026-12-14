@@ -14,8 +14,25 @@ import java.security.GeneralSecurityException;
 final class PlaceVault implements AutoCloseable {
     private final Context app;
     private SQLiteDatabase db;
+    RoomArchive archive;
     private final AtomicFile old;
     private final File path;
+    private record Angle(String name,int id){}
+    private final java.util.LinkedHashMap<Angle,byte[]> cache=new java.util.LinkedHashMap<>(128,.75f,true);
+    private void index(PlaceBook.Place p,int id){
+        var key=new Angle(p.name,id);
+        p.views.get(id).release(()->{
+            byte[] recent=cache.get(key);
+            if(recent!=null)return recent;
+            try(var c=db.rawQuery("SELECT print FROM angles WHERE name=? AND idx=?",
+                    new String[]{key.name(),Integer.toString(key.id())})){
+                if(!c.moveToFirst())throw new IllegalStateException("angle absent");
+                var data=c.getBlob(0);
+                if(cache.size()>=96)cache.remove(cache.keySet().iterator().next());
+                cache.put(key,data);return data;
+            }
+        });
+    }
     PlaceVault(Context app){
         this.app=app;var root=app.getNoBackupFilesDir();
         path=new File(root,"visits.db");old=new AtomicFile(new File(root,"places.v1"));
@@ -24,10 +41,12 @@ final class PlaceVault implements AutoCloseable {
         try(var c=db.rawQuery("SELECT 1 FROM imports WHERE id=?",new String[]{id})){return c.moveToFirst();}
     }
     PlaceBook open()throws IOException{
+        cache.clear();
         db=SQLiteDatabase.openOrCreateDatabase(path,null);
         db.execSQL("CREATE TABLE IF NOT EXISTS rooms(name TEXT PRIMARY KEY, visits INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS angles(name TEXT, idx INTEGER, print BLOB NOT NULL, PRIMARY KEY(name,idx))");
         db.execSQL("CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY)");
+        archive=new RoomArchive(db);
         var book=new PlaceBook();
         if(!done("legacy")){
             try(var in=old.openRead()){
@@ -50,7 +69,7 @@ final class PlaceVault implements AutoCloseable {
                 while(c.moveToNext()){
                     var p=book.find(c.getString(0));
                     if(p==null||p.saved!=c.getInt(1))throw new IOException("angle");
-                    p.views.add(new PlaceBook.View(c.getBlob(2)));p.saved++;
+                    p.views.add(new PlaceBook.View(c.getBlob(2)));index(p,p.saved++);
                 }
             }
         }
@@ -63,23 +82,29 @@ final class PlaceVault implements AutoCloseable {
             for(var p:book.places){
                 if(p.savedVisits!=p.visits)db.execSQL("INSERT OR REPLACE INTO rooms VALUES(?,?)",new Object[]{p.name,p.visits});
                 for(int j=p.saved;j<p.views.size();j++)
-                    db.execSQL("INSERT INTO angles VALUES(?,?,?)",new Object[]{p.name,j,p.views.get(j).bytes});
+                    db.execSQL("INSERT INTO angles VALUES(?,?,?)",new Object[]{p.name,j,p.views.get(j).bytes()});
             }
             if(mark!=null)db.execSQL("INSERT OR IGNORE INTO imports VALUES(?)",new Object[]{mark});
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
-        for(var p:book.places){p.saved=p.views.size();p.savedVisits=p.visits;}
+        for(var p:book.places){
+            for(int i=p.saved;i<p.views.size();i++)index(p,i);
+            p.saved=p.views.size();p.savedVisits=p.visits;
+        }
     }
     void forget(String name){
+        cache.clear();
         db.beginTransaction();
         try{
             String where=name==null?null:"name=?";
             String[] args=name==null?null:new String[]{name};
+            RoomArchive.forget(db,where,args);
             db.delete("angles",where,args);db.delete("rooms",where,args);
             // Never resurrect a forgotten room from a previously delivered recovery.
             db.execSQL("INSERT OR IGNORE INTO imports VALUES('visit8')");
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
+        archive.forgotten(name);
     }
     // Only the private build can contain this envelope. No storage permission,
     // gallery scan or upload. On Android 10+ use only our own original RC7 clips.
@@ -124,5 +149,5 @@ final class PlaceVault implements AutoCloseable {
             return book.views()-before;
         }
     }
-    @Override public void close(){if(db!=null){db.close();db=null;}}
+    @Override public void close(){cache.clear();archive=null;if(db!=null){db.close();db=null;}}
 }

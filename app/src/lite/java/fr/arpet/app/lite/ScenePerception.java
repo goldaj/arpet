@@ -112,9 +112,14 @@ final class ScenePerception {
     }
     PlaceBook.Info[] places(){return shelf.summary();}
     PlaceShelf.Status visit(){return shelf.status();}
+    RoomArchive.State geometry(){
+        var s=shelf.geometry();return places&&s.token()==generation?s:RoomArchive.State.EMPTY;
+    }
+    void maps(String name,java.util.function.Consumer<java.util.List<RoomArchive.Zone>> ready){shelf.maps(name,ready);}
     boolean placesEnabled(){return places;}
     synchronized void remember(String name){
-        if(!destroyed&&places)shelf.schedule(()->shelf.learn(name));
+        long at=SystemClock.elapsedRealtimeNanos();
+        if(!destroyed&&places)shelf.schedule(()->shelf.learn(name,at));
     }
     synchronized void discard(){
         if(!destroyed)shelf.schedule(shelf::interrupt);
@@ -378,6 +383,7 @@ final class ScenePerception {
             if(measured){
                 next=resume;
                 still.remember(t,sweep.snapshot());
+                if(places)shelf.metric(q.token,view,stereo,deferred?job.output:null);
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
                 loaded,uprights,contacts,span);

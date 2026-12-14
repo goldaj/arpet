@@ -50,11 +50,16 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
             visitBar.setVisibility(show?View.VISIBLE:View.GONE);
             if(show){
                 var info=memory.places();
-                quickPlace=state.suggestion();
+                long now=SystemClock.elapsedRealtimeNanos();
+                var archive=memory.geometry();
+                boolean proven=state.recent(now);
+                boolean aligned=archive.aligned()&&now>=archive.stamp()&&now-archive.stamp()<=1300_000_000L;
+                quickPlace=proven?state.recognized():"";
                 if(quickPlace.isEmpty()&&info.length==1)quickPlace=info[0].name();
                 boolean assigned=!state.selected().isEmpty();
-                String text=assigned?"● "+state.selected()+" · "+state.views()+" vues":
-                    quickPlace.isEmpty()?"Lieu · Choisir":"Ici · "+quickPlace+" ?";
+                String label=aligned?"Recalé":proven&&state.recognized().equals(state.selected())?"Reconnu":"Choisi";
+                String text=assigned?label+" · "+state.selected()+" · "+state.views()+" vues":
+                    quickPlace.isEmpty()?"Lieu · Choisir":(proven?"Reconnu · ":"Choisir · ")+quickPlace;
                 if(!text.contentEquals(currentPlace.getText()))currentPlace.setText(text);
                 String change=assigned?"Changer":quickPlace.isEmpty()?"+ Nouveau":"Autre lieu";
                 if(!change.contentEquals(changePlace.getText()))changePlace.setText(change);
@@ -62,6 +67,8 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
             ui.postDelayed(this,650);
         }
     };
+    /** Read-only entry point. No Activity launch, camera or sensor here. */
+    public static void maps(android.app.Activity activity){PlaceDialog.library(activity);}
     private static final int ORIGINAL=65;
     void chooseOriginal(){
         var pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
@@ -83,7 +90,7 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
     }
     private boolean unassigned(){
         var s=renderer.spatial.perception.visit();
-        return panel.placeAvailable()&&s.ready()&&s.selected().isEmpty()&&s.views()>0;
+        return panel.placeAvailable()&&s.ready()&&s.selected().isEmpty()&&(s.views()>0||s.metricDraft()>0);
     }
     @Override public boolean beforeVideoDelivery(Runnable resume){
         if(!panel.placeAvailable()||!renderer.spatial.perception.visit().selected().isEmpty())return false;

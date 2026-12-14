@@ -955,6 +955,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             "smearPx2176",Double.isFinite(m.next().smear())?m.next().smear():null,
             "blurRisk",m.next().blurred(),"memoryCandidateNs",m.probe()==null?null:m.probe().key().reference().frame().time(),
             "correction",tracking.correction,"heightCorrectionM",tracking.heightCorrection,
+            "mapCorrectionM",tracking.closure.applied==null?null:tracking.closure.applied.length(),
             "heightAgreementM",tracking.altitude.latest==null?null:tracking.altitude.latest.correction(),
             "heightInnovationMps",tracking.altitude.latest==null?null:tracking.altitude.latest.innovation(),
             "heightEvidence",tracking.altitude.latest==null?null:tracking.altitude.latest.evidence(),

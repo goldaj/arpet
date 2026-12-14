@@ -18,7 +18,7 @@ final class PlaceBook {
     record Info(String name,int views,int visits){}
     // Fast shortlist: four projections of each binary feature. Neither the number of
     // stored angles nor the duration is limited by the number of fine comparisons.
-    private static long[] sketch(PlacePrint.Signature s){
+    static long[] sketch(PlacePrint.Signature s){
         long[] bits=new long[16];
         for(var f:s.points()){
             long a=f.first(),b=f.second();
@@ -34,7 +34,12 @@ final class PlaceBook {
         return bits;
     }
     static final class View {
-        final byte[] bytes;
+        private byte[] bytes;
+        private java.util.function.Supplier<byte[]> lookup;
+        // Only the compact index stays resident once an angle has been
+        // committed. The private vault owns a small LRU of the full payloads.
+        void release(java.util.function.Supplier<byte[]> loader){lookup=loader;bytes=null;}
+        byte[] bytes(){return bytes==null?lookup.get():bytes;}
         final long[] index;
         View(PlacePrint.Signature key){
             index=sketch(key);
@@ -50,6 +55,7 @@ final class PlaceBook {
             index=sketch(print());
         }
         PlacePrint.Signature print(){
+            var bytes=bytes();
             var buf=java.nio.ByteBuffer.wrap(bytes);
             var pts=new PlacePrint.Feature[bytes.length/18];
             for(int i=0;i<pts.length;i++)pts[i]=new PlacePrint.Feature(buf.get()&255,buf.get()&255,buf.getLong(),buf.getLong());
@@ -67,16 +73,19 @@ final class PlaceBook {
     static final class Place {
         final String name;
         final ArrayList<View> views=new ArrayList<>();
-        int visits=1,saved,savedVisits;
+        int visits=1,saved,savedVisits,prior;
         Place(String name){this.name=name;}
         // One recent key plus best matches across the entire history.
         int compare(View query,PlacePrint.Signature s,boolean dedup){
-            if(views.isEmpty())return 0;
-            int n=Math.min(views.size(),8);
+            return compare(query,s,dedup,views.size());
+        }
+        int compare(View query,PlacePrint.Signature s,boolean dedup,int limit){
+            if(limit<=0)return 0;
+            int n=Math.min(limit,8);
             int[] scores=new int[n],ids=new int[n];
             Arrays.fill(scores,-1);
-            ids[0]=views.size()-1;
-            for(int i=0;i<views.size()-1;i++){
+            ids[0]=limit-1;
+            for(int i=0;i<limit-1;i++){
                 int score=views.get(i).similarity(query);
                 if(score<=scores[n-1])continue;
                 int j=n-1;
@@ -86,7 +95,7 @@ final class PlaceBook {
             int best=0;
             for(int i:ids){
                 var key=views.get(i);
-                if(Arrays.equals(key.bytes,query.bytes))return dedup?-1:s.size();
+                if(Arrays.equals(key.bytes(),query.bytes()))return dedup?-1:s.size();
                 var a=key.print();
                 int count=PlacePrint.consensus(a,s);
                 best=Math.max(best,count);
@@ -140,7 +149,7 @@ final class PlaceBook {
     void discontinuity(){known=pending=null;last=confirmed=0;repeat=0;}
     void interrupt(){discontinuity();draft.views.clear();selected=suggestion=null;}
     void clear(){interrupt();places.clear();visited.clear();}
-    void startVisit(){interrupt();visited.clear();}
+    void startVisit(){interrupt();visited.clear();for(var p:places)p.prior=p.views.size();}
     boolean remember(String name,long now){
         name=clean(name);
         if(name.isEmpty()||name.length()>28)return false;
@@ -166,6 +175,8 @@ final class PlaceBook {
     int captured(){return (learning()?selected:draft).views.size();}
     String selection(){return selected==null?"":selected.name;}
     String suggested(){return suggestion==null?"":suggestion.name;}
+    String recognized(){return known==null?"":known.name;}
+    long confirmedAt(){return confirmed;}
     Reading observe(PlacePrint.Signature signature,long time){
         boolean changed=false;
         if(time<=last||time-last>2600*MS){pending=null;repeat=0;}
@@ -175,24 +186,23 @@ final class PlaceBook {
         Place best=null;
         if(signature.usable()){
             var key=new View(signature);
-            if(selected!=null){
-                changed=selected.add(key,signature);
-            }else{
-                for(var p:places){
-                    int n=p.compare(key,signature,false);
-                    if(n>first){second=first;first=n;best=p;}
-                    else second=Math.max(second,n);
-                }
-                draft.add(key,signature);
+            // A manual selection is a destination for writes, never evidence
+            // of recognition. Disallow the current visit voting for itself.
+            for(var p:places){
+                int n=p.compare(key,signature,false,p.prior);
+                if(n>first){second=first;first=n;best=p;}
+                else second=Math.max(second,n);
             }
+            if(selected!=null)changed=selected.add(key,signature);
+            else draft.add(key,signature);
         }
         if(first>=7&&first-second>=3){
             if(known!=null&&best!=known)known=null;
             if(pending==best)repeat++;
             else{pending=best;repeat=1;}
             if(repeat>=2){
-                suggestion=known=best;confirmed=time;
-                changed=visit(best);
+                known=best;confirmed=time;
+                if(selected==null){suggestion=best;changed|=visit(best);}
             }
         }else{pending=null;repeat=0;}
         return new Reading(size(),views(),first,second,repeat,known!=null,changed,
@@ -205,7 +215,7 @@ final class PlaceBook {
             out.writeInt(MAGIC);out.writeInt(size());
             for(var p:places){
                 out.writeUTF(p.name);out.writeInt(p.visits);out.writeInt(p.views.size());
-                for(var s:p.views){out.writeInt(s.bytes.length/18);out.write(s.bytes);}
+                for(var s:p.views){byte[] data=s.bytes();out.writeInt(data.length/18);out.write(data);}
             }
             var crc=new CRC32();crc.update(bytes.toByteArray());out.writeLong(crc.getValue());
         }

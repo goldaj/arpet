@@ -18,8 +18,8 @@ import android.widget.ScrollView;
 import java.util.function.Consumer;
 import static fr.arpet.app.Ui.*;
 
-/** Named places live on this device. The UI only receives counts and
- * the chosen names. No keypoints, thumbnails or paths are exposed. */
+/** Named places live on this device. The local map shows evidence, never
+ * feature descriptors, camera images or paths. */
 final class PlaceDialog {
     private static final int REMOVE=0xFF963C2A;
     private final Context context;
@@ -57,15 +57,16 @@ final class PlaceDialog {
     static void choose(Context c,ScenePerception memory,boolean end,Consumer<String> select,Runnable resume){
         var state=memory.visit();
         boolean current=!state.selected().isEmpty();
-        String suggestion=state.suggestion();
-        String intro=end?(state.views()==0?"Pas encore de vue nette. Choisis une pièce pour la suite ou ignore cette visite.":
-            state.views()+" vue"+(state.views()>1?"s distinctes":" distincte")+" en attente. Où étais-tu ?"):
+        String suggestion=state.recent(android.os.SystemClock.elapsedRealtimeNanos())?state.recognized():end?state.suggestion():"";
+        String intro=end?(state.views()==0&&state.metricDraft()==0?"Pas encore de vue nette. Choisis une pièce pour la suite ou ignore cette visite.":
+            state.views()+" vue"+(state.views()>1?"s distinctes":" distincte")+" et "+state.metricDraft()+" vues avec pose en attente. Où étais-tu ?"):
             current?"Lieu actuel · "+state.selected()+". Un changement concerne la suite de la visite.":
             "Choisis une pièce pour lui ajouter les vues depuis ton arrivée et jusqu’à la sortie de Lite.";
         var pane=new PlaceDialog(c,end?"Garder les repères de cette visite ?":"Dans quelle pièce es-tu ?",intro);
         gap(pane.body,12);
         if(!suggestion.isEmpty()){
-            pane.action("Confirmer · "+suggestion,INK,GREEN,()->select.accept(suggestion));
+            String action=state.recent(android.os.SystemClock.elapsedRealtimeNanos())?"Confirmer · ":"Vu plus tôt · ";
+            pane.action(action+suggestion,INK,GREEN,()->select.accept(suggestion));
             gap(pane.body,6);
         }
         for(var item:memory.places()){
@@ -112,11 +113,31 @@ final class PlaceDialog {
         field.requestFocus();pane.dialog.show();
     }
 
+    static void library(android.app.Activity context){
+        var shelf=new PlaceShelf(context.getApplicationContext());
+        shelf.schedule(shelf::open);
+        shelf.after(()->{
+            if(context.isFinishing()||context.isDestroyed()){shelf.close();return;}
+            var places=shelf.summary();
+            var pane=new PlaceDialog(context,"Mes cartes 3D",places.length==0?
+                "Dans Lite, choisis un lieu et observe-le sous différents angles. Tes cartes apparaîtront ici.":
+                "Consulte le relief mémorisé sur ce téléphone sans ouvrir la caméra.");
+            for(var item:places){
+                gap(pane.body,10);
+                var b=button(context,item.name()+"  ·  "+item.views()+" vues",LIGHT,FOREST,14);
+                b.setOnClickListener(v->shelf.maps(item.name(),zones->RoomViewer.open(context,item.name(),zones)));
+                pane.body.addView(b,new LinearLayout.LayoutParams(-1,dp(context,50)));
+            }
+            gap(pane.body,12);pane.action("Fermer",INK,FAINT,null);
+            pane.dialog.setOnDismissListener(d->shelf.close());
+            pane.dialog.show();
+        });
+    }
     static void manage(Context c,ScenePerception memory,Consumer<String> add){
         var info=memory.places();
         var pane=new PlaceDialog(c,"Mes lieux",info.length==0?
             "Aucun lieu mémorisé sur ce téléphone. Choisis « Lieu » dans la scène.":
-            "Chaque visite ajoute des angles à la même pièce. Seuls les repères visuels sont conservés.");
+            "Chaque visite ajoute des angles à la même pièce. Les repères visuels et le relief restent sur ce téléphone.");
         for(var item:info){
             gap(pane.body,13);
             var box=column(c);
@@ -137,6 +158,11 @@ final class PlaceDialog {
             remove.setOnClickListener(v->{pane.dialog.dismiss();forget(c,memory,item.name());});
             share(controls,remove,46,1f);
             box.addView(controls,line());
+            gap(box,5);
+            var map=button(c,"Explorer la carte 3D",FOREST,FAINT,13);
+            map.setContentDescription("Carte 3D de "+item.name());
+            map.setOnClickListener(v->memory.maps(item.name(),zones->RoomViewer.open(c,item.name(),zones)));
+            box.addView(map,new LinearLayout.LayoutParams(-1,dp(c,44)));
             pane.body.addView(box,line());
         }
         gap(pane.body,14);
@@ -151,7 +177,7 @@ final class PlaceDialog {
     private static void forget(Context c,ScenePerception memory,String name){
         var pane=new PlaceDialog(c,name==null?"Oublier tous les lieux ?":"Oublier « "+name+" » ?",
             name==null?"Les noms et tous les repères visuels enregistrés seront effacés de ce téléphone.":
-                "Son nom et ses repères visuels seront effacés de ce téléphone.");
+                "Son nom et ses repères visuels et les cartes 3D seront effacés de ce téléphone.");
         gap(pane.body,18);
         pane.action("Oublier",LIGHT,REMOVE,()->memory.forget(name));
         pane.action("Annuler",FOREST,Color.TRANSPARENT,null);

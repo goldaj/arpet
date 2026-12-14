@@ -36,6 +36,7 @@ final class TrackingLoop {
     boolean protectedReturn;
     final LivePoseFusion fusion=new LivePoseFusion();
     final VerticalMotion vertical=new VerticalMotion();
+    final LoopClosure closure=new LoopClosure();
     final HeightAgreement altitude=new HeightAgreement();
     private HeightAgreement.Estimate verticalCheck;
     final PaperAnchor paper=new PaperAnchor(fusion.motion,vertical);
@@ -77,7 +78,7 @@ final class TrackingLoop {
     long localKeyTime=-1;
     LocalGroundAnchor.Fit relativeFit;
     private void clearResult(){
-        contact.clear();verticalCheck=null;altitude.latest=null;
+        contact.clear();closure.applied=null;verticalCheck=null;altitude.latest=null;
         surface=null;motionSurface=null;surfaceRatio=1;
         sampledPose=null;raisedRejected=usedDirect=false;rapidCheck=null;protectedConflict=false;spacing=null;floorUse="none";
         oldAgreement=sceneUsed=edgeConfirmed=false;oldAngle=oldGain=0;oldChecks=0;
@@ -86,7 +87,7 @@ final class TrackingLoop {
         bridgeOverlap=Double.NaN;inertialSupport=false;
     }
     private void clearPair(){
-        altitude.interrupt();
+        altitude.interrupt();closure.clear();
         motionAt=-1;motionLines=null;
         layerFrom=-1;layerCells=0;layerUsed=false;
         paper.interrupt();contact.interrupt();direct.clear();rapid.reset();rest.reset();floor.interrupt();capturedAtRest=false;
@@ -317,6 +318,11 @@ final class TrackingLoop {
             var checked=contact.observe(scene.contact(time),time,atCapture,base,accepted||registered,
                 protectedReturn||revisited||capturedAtRest||rest.resting());
             if(checked!=base){base=checked;fusion.floor(base,time,accepted);}
+            var reconciled=closure.correct(base,time,accepted&&relative&&!elevated()&&!revisited&&
+                !protectedReturn&&!contact.adjusted()&&!contact.recovered&&spacing==null&&!paper.recent(now)&&latePairNs<0);
+            if(reconciled!=base){
+                base=reconciled;fusion.floor(base,time,true);cause="boucle 3D confirmée";
+            }
             if(contact.recovered){
                 fusion.settle(now);
                 // Old local pairs refer to the drifted pose. Keep protected
@@ -335,7 +341,7 @@ final class TrackingLoop {
             if(accepted)bridge.observe(m.next(),base.height());
             // A recovery can move this camera pose, but its first endpoint
             // must never reach saved, previous or the session memory.
-            var measured=accepted&&!elevated()&&!adjusted&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
+            var measured=accepted&&!elevated()&&!adjusted&&closure.applied==null&&latePairNs<0&&LocalWindow.strong(relativeFit)?selected.local():null;
             sampledPose=new LivePoseFusion.Pose(base.horizontal(),base.height());
             if(revisited||protectedReturn||contact.recovered||registered&&m.anchor().seed())
                 rapid.foreground.reset();

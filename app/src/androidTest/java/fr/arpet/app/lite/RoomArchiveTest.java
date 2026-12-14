@@ -1,0 +1,74 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.database.sqlite.SQLiteDatabase;
+import androidx.test.platform.app.InstrumentationRegistry;
+import fr.arpet.app.lite.SceneTriangulation.Camera;
+import fr.arpet.app.lite.SceneTriangulation.V;
+import java.io.File;
+import java.util.Random;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public final class RoomArchiveTest {
+    private static final long MS=1_000_000L;
+    private static final LiteGeometry.Crop CROP=new LiteGeometry.Crop(1,1,.4,.6,0);
+    private Context isolated(){
+        return new ContextWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext()){
+            @Override public File getNoBackupFilesDir(){return getDir("qa-archive",Context.MODE_PRIVATE);}
+        };
+    }
+    private MetricView sample(long generation,int index){
+        var camera=new Camera((1200+index*400)*MS,new V((index%5)*.24,1.4,0),
+            new V(1,0,0),new V(0,1,0),new V(0,0,-1),63.5,95.5,160,160);
+        var rng=new Random(8);var points=new PlacePrint.Feature[32];double[] depths=new double[32];
+        var samples=new MetricView.Sample[32];
+        for(int i=0;i<32;i++){
+            int u=20+i%6*16,v=19+i/6*20;
+            points[i]=new PlacePrint.Feature(u,v,rng.nextLong(),rng.nextLong());
+            depths[i]=1+.045*i;
+            samples[i]=new MetricView.Sample(camera.centre().plus(camera.ray(u,v).times(depths[i])),0,.98);
+        }
+        return new MetricView(generation,camera,CROP,.04,new PlacePrint.Signature(points),depths,samples);
+    }
+    @Test public void migrateDraftRestartAndForget()throws Exception{
+        var c=isolated();File db=new File(c.getNoBackupFilesDir(),"visits.db");
+        SQLiteDatabase.deleteDatabase(db);
+        // Actual RC8 schema without any spatial tables.
+        try(var sql=SQLiteDatabase.openOrCreateDatabase(db,null)){
+            sql.execSQL("CREATE TABLE rooms(name TEXT PRIMARY KEY, visits INTEGER NOT NULL)");
+            sql.execSQL("CREATE TABLE angles(name TEXT,idx INTEGER,print BLOB NOT NULL,PRIMARY KEY(name,idx))");
+            sql.execSQL("CREATE TABLE imports(id TEXT PRIMARY KEY)");
+            sql.execSQL("INSERT INTO imports VALUES('legacy')");
+            sql.execSQL("INSERT INTO rooms VALUES('Essai',4)");
+            sql.execSQL("INSERT INTO angles VALUES('Essai',0,?)",new Object[]{new PlaceBook.View(sample(1,0).features()).bytes()});
+        }
+        try(var v=new PlaceVault(c)){
+            var book=v.open();
+            assertEquals(1,book.views());assertTrue(v.archive.maps("Essai").isEmpty());
+            for(int i=0;i<35;i++)v.archive.offer(sample(1,i));
+            assertEquals(35,v.archive.drafts());assertTrue(v.archive.maps("Essai").isEmpty());
+            assertTrue(book.remember("  essai ",15_000*MS));
+            v.commit(book,null);v.archive.select(book.selection());
+            assertEquals(35,v.archive.status().stored());assertEquals(0,v.archive.drafts());
+            assertFalse(book.observe(sample(3,0).features(),16_000*MS).known());
+            assertTrue(book.observe(sample(3,0).features(),16_300*MS).known());
+        }
+        try(var v=new PlaceVault(c)){
+            var book=v.open();assertEquals(1,book.views());var zones=v.archive.maps("Essai");
+            int count=0;for(var z:zones)count+=z.frames();
+            assertEquals(35,count);assertFalse(zones.get(0).map().dots().isEmpty());
+            v.archive.select("Essai");v.archive.offer(sample(2,0));v.archive.offer(sample(2,1));
+            assertEquals(37,v.archive.status().stored());
+            v.forget("Essai");assertTrue(v.archive.maps("Essai").isEmpty());
+        }
+        try(var sql=SQLiteDatabase.openOrCreateDatabase(db,null)){
+            for(var table:new String[]{"rooms","angles","spatial_visits","spatial_zones","spatial_frames","spatial_cells"})
+                try(var cursor=sql.rawQuery("SELECT count(*) FROM "+table,null)){
+                    assertTrue(cursor.moveToFirst());assertEquals(table,0,cursor.getInt(0));
+                }
+        }
+        SQLiteDatabase.deleteDatabase(db);
+    }
+}

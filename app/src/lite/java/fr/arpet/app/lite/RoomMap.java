@@ -22,6 +22,7 @@ final class RoomMap implements Ground.Navigation {
     private final SupportedView stand=new SupportedView();
     int epoch;
     SessionLearning learning;
+    RoomMemory.Preview forecast;
     private record Journey(long started,Vec2 origin,Vec2 goal,SessionLearning.Trial prediction){}
     private Journey journey;
     void travel(long time,Vec2 position,Vec2 waypoint,boolean walking,boolean blocked){
@@ -48,11 +49,13 @@ final class RoomMap implements Ground.Navigation {
     }
     double landing(Vec2 p){
         var t=SpatialLearning.floor(learning,terrain.model(),null,p);
-        return t==null?.5:t.used();
+        double score=t==null?.5:t.used();
+        return score+(terrain.model().support(p)>.7?0:RoomMemory.preference(forecast,p,p));
     }
     @Override public double preference(Vec2 from,Vec2 to){
         var t=SpatialLearning.floor(learning,terrain.model(),from,to);
-        return .70*SpatialLearning.adjustment(t);
+        double prior=terrain.model().support(to)>.7?0:RoomMemory.preference(forecast,from,to);
+        return .70*SpatialLearning.adjustment(t)+prior;
     }
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
@@ -80,7 +83,7 @@ final class RoomMap implements Ground.Navigation {
     int exitSteps(){return exitSteps;}
     int exitWaits(){return exitWaits;}
     void clear(){
-        epoch++;journey=null;
+        epoch++;journey=null;forecast=null;
         posts.clear();last=seen=-1;
         flank.clear();seenFloor.clear();terrain.clear();stand.clear();
         added=contradicted=expired=checks=0;

@@ -53,6 +53,10 @@ public final class PlaceBookTest {
         more.remember("  escalier   ",600000*MS);
         more.observe(a,630000*MS);
         check(more.size()==1&&more.views()==30&&more.summary()[0].visits()==2,"same room across launches");
+        check(!more.observe(a,630400*MS).known(),"no self confirmation after manual selection");
+        var selected=PlaceBook.decode(more.encode());selected.remember("Escalier",630500*MS);
+        check(!selected.observe(a,631000*MS).known()&&selected.observe(a,631400*MS).known(),
+            "old views still queried after selection");
         more.interrupt();more.observe(other,660000*MS);more.interrupt();
         check(more.captured()==0&&more.views()==30,"decline clears only the draft");
         check(book.size()==1&&book.views()==1,"unique view");

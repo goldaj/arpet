@@ -1,0 +1,193 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.app.lite.SceneTriangulation.V;
+import fr.arpet.core.Vec2;
+
+/** Gravity-aligned rigid transform. A room name is never a correspondence.
+ * At least one measured depth per pair, several non-collinear inliers and
+ * confirmation on a different pair of exposures are required. No scale fit. */
+final class RoomRegistration {
+    record Rigid(double cos,double sin,double dx,double dz){
+        static final Rigid ID=new Rigid(1,0,0,0);
+        V apply(V p){return new V(cos*p.x()-sin*p.z()+dx,p.y(),sin*p.x()+cos*p.z()+dz);}
+        Vec2 apply(Vec2 p){return new Vec2(cos*p.x()-sin*p.z()+dx,sin*p.x()+cos*p.z()+dz);}
+        Rigid inverse(){return new Rigid(cos,-sin,-cos*dx-sin*dz,sin*dx-cos*dz);}
+        Rigid after(Rigid r){
+            return new Rigid(cos*r.cos-sin*r.sin,sin*r.cos+cos*r.sin,cos*r.dx-sin*r.dz+dx,sin*r.dx+cos*r.dz+dz);
+        }
+        double angle(Rigid other){return Math.abs(Math.atan2(cos*other.sin-sin*other.cos,cos*other.cos+sin*other.sin));}
+        boolean near(Rigid other,V eye,double radius,double radians){
+            return angle(other)<radians&&apply(eye).minus(other.apply(eye)).norm()<radius;
+        }
+    }
+    record Fit(Rigid transform,int inliers,int measured,double rms,double span){}
+    record Match(long root,long source,Fit fit){}
+    private record Pair(V a,V b,boolean both){}
+    private static double sq(double x){return x*x;}
+    private static V plane(MetricView frame,int i,double y){
+        var f=frame.features().points()[i];var c=frame.camera();
+        var r=c.ray(f.x(),f.y());
+        if(Math.abs(r.y())<.19)return null;
+        double z=(y-c.centre().y())/r.y();
+        if(!(z>.32&&z<4.8))return null;
+        return c.centre().plus(r.times(z));
+    }
+    private static double error(Rigid t,Pair q){
+        var a=q.a;var b=q.b;
+        return sq(t.cos*a.x()-t.sin*a.z()+t.dx-b.x())+
+            sq(t.sin*a.x()+t.cos*a.z()+t.dz-b.z())+.5*sq(a.y()-b.y());
+    }
+    private static Rigid seed(Pair p,Pair q){
+        double x=p.a.x()-q.a.x(),z=p.a.z()-q.a.z(),u=p.b.x()-q.b.x(),v=p.b.z()-q.b.z();
+        double a=Math.hypot(x,z),b=Math.hypot(u,v);
+        if(a<.29||b<.29||Math.abs(a-b)>.10+.05*a)return null;
+        double co=(x*u+z*v)/(a*b),si=(x*v-z*u)/(a*b);
+        return new Rigid(co,si,p.b.x()-co*p.a.x()+si*p.a.z(),p.b.z()-si*p.a.x()-co*p.a.z());
+    }
+    /** Current frame to earlier frame. One-sided depths must also be
+     * geometrically consistent with the estimated height of the other lens. */
+    static Fit fit(MetricView current,MetricView old){
+        if(!current.reliable()||!old.reliable()||!current.features().usable()||!old.features().usable())return null;
+        int[] links=MetricView.links(current.features(),old.features());
+        Pair[] pairs=new Pair[links.length];int n=0;
+        for(int i=0;i<links.length;i++){
+            int j=links[i];if(j<0)continue;
+            var a=current.point(i);var b=old.point(j);
+            if(a==null&&b==null)continue;
+            boolean measured=a!=null&&b!=null;
+            if(a==null)a=plane(current,i,b.y());
+            if(b==null)b=plane(old,j,a.y());
+            if(a==null||b==null||Math.abs(a.y()-b.y())>.118)continue;
+            pairs[n++]=new Pair(a,b,measured);
+        }
+        return solve(pairs,n);
+    }
+
+    /** Fuse only measurements that agree in the old coordinate system.
+     * Each descriptor of the query contributes at most one pair, even
+     * when it was visible from many earlier angles. */
+    static final class Pool {
+        private final MetricView current;
+        private final V[] point;
+        private final int[] votes;
+        Pool(MetricView current){
+            this.current=current;point=new V[current.features().size()];votes=new int[point.length];
+        }
+        void add(MetricView old,Rigid toRoom){
+            if(!old.reliable()||!current.reliable())return;
+            int[] links=MetricView.links(current.features(),old.features());
+            for(int i=0;i<links.length;i++){
+                if(links[i]<0||votes[i]<0)continue;
+                var p=old.point(links[i]);if(p==null)continue;
+                V q=toRoom.apply(p);
+                if(point[i]==null){point[i]=q;votes[i]=1;continue;}
+                if(q.minus(point[i]).norm()>.14){votes[i]=-1;continue;}
+                point[i]=point[i].times(votes[i]).plus(q).times(1./(1+votes[i]));votes[i]++;
+            }
+        }
+        Fit fit(){
+            Pair[] pairs=new Pair[point.length];int n=0,repeat=0;
+            for(int i=0;i<point.length;i++){
+                if(votes[i]<=0)continue;
+                V a=current.point(i),b=point[i];
+                boolean both=a!=null;
+                if(!both)a=plane(current,i,b.y());
+                if(a==null||Math.abs(a.y()-b.y())>.118)continue;
+                pairs[n++]=new Pair(a,b,both);if(votes[i]>1)repeat++;
+            }
+            if(repeat<2&&n<9)return null;
+            return solve(pairs,n);
+        }
+    }
+
+    private static Fit solve(Pair[] pairs,int n){
+        if(n<6)return null;
+        Rigid best=null;int support=0,attempt=0;double cost=1e6;
+        final double limit=.108*.108;
+        for(int i=0;i<n&&attempt<360;i++)for(int j=i+1;j<n&&attempt<360;j++){
+            var h=seed(pairs[i],pairs[j]);if(h==null)continue;
+            attempt++;
+            int count=0;double sum=0;
+            for(int k=0;k<n;k++){
+                double e=error(h,pairs[k]);if(e>limit)continue;
+                count++;sum+=e;
+            }
+            if(count>support||count==support&&sum<cost){best=h;support=count;cost=sum;}
+        }
+        if(best==null||support<6||support*2<n)return null;
+        // Refine rotation and translation from all agreeing pairs. Reject
+        // narrow rows of tiles and matches concentrated on one small corner.
+        double x=0,z=0,u=0,v=0;int m=0;
+        for(int k=0;k<n;k++){
+            var p=pairs[k];if(error(best,p)>limit)continue;
+            x+=p.a.x();z+=p.a.z();u+=p.b.x();v+=p.b.z();m++;
+        }
+        x/=m;z/=m;u/=m;v/=m;
+        double cross=0,dot=0,xx=0,xz=0,zz=0,span=0;
+        for(int k=0;k<n;k++){
+            var p=pairs[k];if(error(best,p)>limit)continue;
+            double ax=p.a.x()-x,az=p.a.z()-z,bx=p.b.x()-u,bz=p.b.z()-v;
+            xx+=ax*ax;zz+=az*az;xz+=ax*az;span=Math.max(span,Math.hypot(ax,az));
+            dot+=ax*bx+az*bz;cross+=ax*bz-az*bx;
+        }
+        if(span<.34||(xx*zz-xz*xz)<.0035*m*(xx+zz))return null;
+        double norm=Math.hypot(cross,dot);if(norm<.02)return null;
+        double co=dot/norm,si=cross/norm;
+        var refined=new Rigid(co,si,u-co*x+si*z,v-si*x-co*z);
+        double total=0;int votes=0,both=0;
+        for(int k=0;k<n;k++){
+            double e=error(refined,pairs[k]);if(e>limit)continue;
+            votes++;total+=e;if(pairs[k].both)both++;
+        }
+        if(votes<6||votes*2<n||both<2&&votes<9)return null;
+        double rms=Math.sqrt(total/votes);
+        return rms<.072?new Fit(refined,votes,both,rms,span):null;
+    }
+
+    /** Compare hypotheses in a common room frame before picking the best.
+     * A competing region with nearly the same support defeats the lock. */
+    static final class Search {
+        private final MetricView frame;
+        private final java.util.HashMap<Long,Pool> groups=new java.util.HashMap<>();
+        private final java.util.HashMap<Long,Long> sources=new java.util.HashMap<>();
+        private final java.util.ArrayList<Match> matches=new java.util.ArrayList<>();
+        Search(MetricView frame){this.frame=frame;}
+        void consider(long zone,long source,MetricView old,Rigid toRoom){
+            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom);
+            sources.putIfAbsent(zone,source);
+            var fit=RoomRegistration.fit(frame,old);
+            if(fit!=null)matches.add(new Match(zone,source,new Fit(toRoom.after(fit.transform()),
+                fit.inliers(),fit.measured(),fit.rms(),fit.span())));
+        }
+        Match best(){
+            for(var entry:groups.entrySet()){
+                var fit=entry.getValue().fit();
+                if(fit!=null)matches.add(new Match(entry.getKey(),sources.get(entry.getKey()),fit));
+            }
+            Match best=null;
+            for(var m:matches)if(best==null||m.fit.inliers()>best.fit.inliers())best=m;
+            if(best==null)return null;
+            for(var m:matches)if(m!=best&&m.fit.inliers()+3>best.fit.inliers()&&
+                (m.root!=best.root||!m.fit.transform.near(best.fit.transform,frame.camera().centre(),.19,.12)))return null;
+            return best;
+        }
+    }
+
+    private Match pending;
+    private V lastEye;
+    private long last;
+    void clear(){pending=null;lastEye=null;last=0;}
+    /** Require two independently localized camera positions. A single
+     * archived view cannot replay itself into a confirmed alignment. */
+    Match confirm(MetricView current,Match candidate){
+        if(candidate==null)return null;
+        V eye=current.camera().centre();long t=current.time();
+        if(pending==null||pending.root!=candidate.root||t<=last||t-last>2400_000_000L||
+            !pending.fit.transform.near(candidate.fit.transform,eye,.135,.082)){
+            pending=candidate;lastEye=eye;last=t;return null;
+        }
+        if(pending.source==candidate.source||eye.minus(lastEye).norm()<.115)return null;
+        pending=candidate;lastEye=eye;last=t;
+        return candidate;
+    }
+}

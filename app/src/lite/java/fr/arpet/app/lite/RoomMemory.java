@@ -1,0 +1,182 @@
+package fr.arpet.app.lite;
+
+import fr.arpet.app.lite.SceneTriangulation.V;
+import fr.arpet.app.lite.RoomRegistration.Rigid;
+import fr.arpet.core.Vec2;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+
+/** Sparse per-room evidence in a verified coordinate system. Never written
+ * back into stereo, the tracker, collision geometry or the depth texture. */
+final class RoomMemory {
+    enum Kind { STRUCTURE, FURNITURE, MOVABLE, SURFACE }
+    record Dot(V point,int label,Kind kind,double probability,double weight,int directions,
+               int revision,long seen,boolean disputed){}
+    record Summary(int cells,int stable,int angles,int disputed,int revised,int sectors){}
+    record Preview(long time,List<Dot> dots,Summary stats){}
+    static final class Cell {
+        V p;
+        int label,positiveSectors,negativeSectors,directions,revision,changes,positiveStreak,misses;
+        long visit,seen,firstVisit;
+        double yes,no;
+        Cell(V p){this.p=p;}
+        Kind kind(){
+            if(Math.abs(p.y())<.074||p.y()>2.12&&label==0)return Kind.STRUCTURE;
+            if(label==SceneObjects.CHAIR||label==SceneObjects.PLANT||label==5)return Kind.MOVABLE;
+            if(SceneObjects.fixed(label))return Kind.FURNITURE;
+            // Anonymous geometry becomes structural only after diverse
+            // observations. It can still be disputed, retired and replaced.
+            return yes>=6&&Integer.bitCount(directions)>=3&&changes==0?Kind.STRUCTURE:Kind.SURFACE;
+        }
+        double probability(){return (1+yes)/(2+yes+no);}
+        double strength(){
+            if(misses>0||positiveStreak<2||yes<1.38)return 0;
+            double prior=switch(kind()){case STRUCTURE->1;case FURNITURE->.88;case MOVABLE->.58;case SURFACE->.68;};
+            return prior*probability()*Math.min(1,yes/3)/(1+.32*changes);
+        }
+        boolean vote(long id,int dir,boolean occupied){
+            if(visit!=id){visit=id;positiveSectors=negativeSectors=0;}
+            int mask=occupied?positiveSectors:negativeSectors;
+            if((mask&dir)!=0)return false;
+            if(occupied)positiveSectors|=dir;else negativeSectors|=dir;
+            return true;
+        }
+        boolean confirm(MetricView.Sample s,long id,int dir,long wallTime){
+            if(!vote(id,dir,true))return false;
+            if(firstVisit==0)firstVisit=id;
+            double q=s.quality();
+            if(misses>0){
+                if(misses>=2){changes++;revision++;yes*=.36;no*=.36;}
+                misses=0;positiveStreak=0;negativeSectors=0;
+            }
+            if(label==0&&s.label()>0)label=s.label();
+            double a=1/Math.min(8,1+yes);
+            p=p.times(1-a).plus(s.p().times(a));
+            yes=Math.min(12,yes+q);no*=.93;
+            directions|=dir;positiveStreak++;seen=wallTime;
+            return true;
+        }
+        boolean refute(long id,int dir){
+            if(!vote(id,dir,false))return false;
+            int votes=kind()==Kind.STRUCTURE?4:kind()==Kind.MOVABLE?2:3;
+            no=Math.min(12,no+1);misses++;
+            if(misses==votes){revision++;changes++;yes*=.38;positiveStreak=0;positiveSectors=0;}
+            return true;
+        }
+        byte[] encode(){
+            var b=ByteBuffer.allocate(84);
+            b.putFloat((float)p.x()).putFloat((float)p.y()).putFloat((float)p.z());
+            b.putInt(label).putInt(positiveSectors).putInt(negativeSectors).putInt(directions);
+            b.putInt(revision).putInt(changes).putInt(positiveStreak).putInt(misses);
+            b.putLong(firstVisit).putLong(visit).putLong(seen).putDouble(yes).putDouble(no);
+            return b.array();
+        }
+        static Cell read(byte[] bytes){
+            if(bytes.length!=84)throw new IllegalArgumentException("surface");
+            var b=ByteBuffer.wrap(bytes);
+            var cell=new Cell(new V(b.getFloat(),b.getFloat(),b.getFloat()));
+            cell.label=b.getInt();cell.positiveSectors=b.getInt();cell.negativeSectors=b.getInt();cell.directions=b.getInt();
+            cell.revision=b.getInt();cell.changes=b.getInt();cell.positiveStreak=b.getInt();cell.misses=b.getInt();
+            cell.firstVisit=b.getLong();cell.visit=b.getLong();cell.seen=b.getLong();cell.yes=b.getDouble();cell.no=b.getDouble();
+            if(!Double.isFinite(cell.p.x()+cell.p.y()+cell.p.z())||cell.label<0||cell.label>=SceneObjects.CLASSES||
+                !(cell.yes>=0&&cell.yes<=12&&cell.no>=0&&cell.no<=12))throw new IllegalArgumentException("evidence");
+            return cell;
+        }
+    }
+    final HashMap<Long,Cell> cells=new HashMap<>();
+    final HashSet<Long> changed=new HashSet<>();
+    private static long key(double x,double y,double z){
+        return (Math.round(x/.14)&0xffffffL)<<40|(Math.round(z/.14)&0xffffffL)<<16|(Math.round(y/.105)&65535);
+    }
+    static long key(V p){return key(p.x(),p.y(),p.z());}
+    private static int direction(V eye,V p){
+        double dx=eye.x()-p.x(),dz=eye.z()-p.z();
+        int sector=(int)Math.floor(8*(Math.atan2(dx,dz)/Math.PI+1))&15;
+        if(Math.abs(eye.y()-p.y())>Math.hypot(dx,dz))sector+=16;
+        return 1<<sector;
+    }
+    /** A burst from one angle counts once per visit. A nearer occluder stops
+     * the ray. Do not iterate over old surfaces outside the camera frustum. */
+    boolean add(MetricView frame,Rigid toRoom,long visit,long wallTime){
+        changed.clear();
+        if(!frame.reliable())return false;
+        V eye=toRoom.apply(frame.camera().centre());
+        HashMap<Long,MetricView.Sample> hits=new HashMap<>();
+        HashSet<Long> through=new HashSet<>();
+        int confirmed=0;
+        for(var sample:frame.samples()){
+            if(SceneObjects.moving(sample.label())||sample.label()==SceneObjects.SCREEN||sample.quality()<.84)continue;
+            V p=toRoom.apply(sample.p());long k=key(p);
+            if(hits.putIfAbsent(k,new MetricView.Sample(p,sample.label(),sample.quality()))==null&&cells.containsKey(k))confirmed++;
+            double dx=p.x()-eye.x(),dy=p.y()-eye.y(),dz=p.z()-eye.z(),d2=dx*dx+dy*dy+dz*dz;
+            double distance=Math.sqrt(d2);
+            if(distance<.5||distance>6||cells.isEmpty()||sample.quality()<.89)continue;
+            for(double u=.18;u<distance-.27;u+=.085){
+                double t=u/distance;
+                long block=key(eye.x()+dx*t,eye.y()+dy*t,eye.z()+dz*t);
+                Cell old=cells.get(block);if(old==null||through.contains(block))continue;
+                double x=old.p.x()-eye.x(),y=old.p.y()-eye.y(),z=old.p.z()-eye.z();
+                double v=x*dx+y*dy+z*dz;
+                if(x*x+y*y+z*z-v*v/d2<.0036)through.add(block);
+            }
+        }
+        through.removeAll(hits.keySet());
+        // Many simultaneous disagreements are more likely a tracking break
+        // than many pieces of furniture moving together. Keep the raw view.
+        if(through.size()>=8&&through.size()>2*confirmed)return false;
+        for(var e:hits.entrySet()){
+            var p=e.getValue();var c=cells.computeIfAbsent(e.getKey(),j->new Cell(p.p()));
+            if(c.confirm(p,visit,direction(eye,c.p),wallTime))changed.add(e.getKey());
+        }
+        for(long k:through){
+            var c=cells.get(k);
+            if(c.refute(visit,direction(eye,c.p)))changed.add(k);
+        }
+        return true;
+    }
+    Preview preview(long t,Rigid toLive,V eye,double radius,long wallTime){
+        return preview(t,toLive,eye,radius,wallTime,0);
+    }
+    Preview preview(long t,Rigid toLive,V eye,double radius,long wallTime,long currentVisit){
+        var result=new ArrayList<Dot>();
+        int stable=0,angles=0,disputed=0,revised=0,sectors=0;
+        for(var c:cells.values()){
+            double weight=c.strength();
+            int views=Integer.bitCount(c.directions);
+            angles+=views;sectors|=c.directions;
+            if(c.misses>0)disputed++;
+            if(c.revision>0)revised++;
+            if(weight>0)stable++;
+            if(currentVisit!=0&&c.firstVisit==currentVisit)continue;
+            V p=toLive.apply(c.p);
+            if(eye!=null&&(weight==0||p.minus(eye).norm()>radius))continue;
+            double days=Math.max(0,wallTime-c.seen)/86400000.;
+            double decay=switch(c.kind()){case STRUCTURE->120;case FURNITURE->25;case MOVABLE->2;case SURFACE->6;};
+            weight/=1+days/decay;
+            result.add(new Dot(p,c.label,c.kind(),c.probability(),weight,views,c.revision,c.seen,c.misses>0));
+        }
+        int sectors2D=Integer.bitCount((sectors&65535)|(sectors>>>16));
+        return new Preview(t,Collections.unmodifiableList(result),new Summary(cells.size(),stable,angles,disputed,revised,sectors2D));
+    }
+    /** Only the planner may use these hints. Keep the effect bounded and
+     * give currently measured ground and obstacles precedence. */
+    static double preference(Preview preview,Vec2 from,Vec2 to){
+        if(preview==null)return 0;
+        double floor=0,body=0;
+        for(var s:preview.dots()){
+            V p=s.point();
+            if(s.disputed()||s.weight()<.2||p.y()>.55)continue;
+            if(Math.abs(p.y())<.074){
+                double x=to.x()-p.x(),z=to.z()-p.z();
+                floor=Math.max(floor,s.weight()*Math.max(0,1-(x*x+z*z)/.1225));
+            }else if(p.y()>.10&&ObstacleMemory.distance(from,to,new Vec2(p.x(),p.z()))<.31){
+                body=Math.max(body,s.weight());
+            }
+        }
+        return .21*floor-.43*body;
+    }
+}
