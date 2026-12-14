@@ -20,11 +20,40 @@ final class SurfaceAtlas {
         Surfel(V point,int label,int hits,long seen,boolean floor){this(point,label,hits,seen,floor,-1,-1);}
     }
     record Block(Vec2 at,double width,double bottom,double top,int label,long seen){}
-    record Patch(Vec2 centre,Vec2 axis,double span,double depth,double height,int label,int points,long seen){
+    record Patch(Vec2 centre,Vec2 axis,double span,double depth,double height,int label,int points,long seen,
+                 long tiles,float[] rim){
+        Patch(Vec2 centre,Vec2 axis,double span,double depth,double height,int label,int points,long seen){
+            this(centre,axis,span,depth,height,label,points,seen,-1L,outline(-1L));
+        }
         boolean includes(Vec2 p,double margin){
             double x=p.x()-centre.x(),z=p.z()-centre.z();
-            return Math.abs(x*axis.x()+z*axis.z())<=span/2-margin
-                &&Math.abs(z*axis.x()-x*axis.z())<=depth/2-margin;
+            double a=x*axis.x()+z*axis.z(),b=z*axis.x()-x*axis.z();
+            if(Math.abs(a)>span/2-margin||Math.abs(b)>depth/2-margin)return false;
+            int k=Math.max(0,Math.min(7,(int)(8*a/span+4)));
+            int j=Math.max(0,Math.min(7,(int)(8*b/depth+4)));
+            return (tiles&(1L<<(j*8+k)))!=0;
+        }
+        private static boolean filled(long v,int x,int y){
+            return x>=0&&y>=0&&x<8&&y<8&&(v&(1L<<(8*y+x)))!=0;
+        }
+        // Contiguous sections of the boundary, including inner holes,
+        // expressed in local coordinates so the map and overlay agree.
+        static float[] outline(long tiles){
+            var lines=new float[4*8*9*2];int n=0;
+            for(int d=0;d<2;d++)for(int j=0;j<=8;j++){
+                int start=-1;
+                for(int i=0;i<=8;i++){
+                    boolean line=i<8&&(d==0?filled(tiles,i,j-1)!=filled(tiles,i,j):
+                        filled(tiles,j-1,i)!=filled(tiles,j,i));
+                    if(line){if(start<0)start=i;continue;}
+                    if(start<0)continue;
+                    float a=start*.125f-.5f,b=i*.125f-.5f,z=j*.125f-.5f;
+                    lines[n++]=d==0?a:z;lines[n++]=d==0?z:a;
+                    lines[n++]=d==0?b:z;lines[n++]=d==0?z:b;
+                    start=-1;
+                }
+            }
+            return java.util.Arrays.copyOf(lines,n);
         }
     }
     record Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
@@ -39,7 +68,7 @@ final class SurfaceAtlas {
         // A visible horizontal slab and clear ground underneath it are
         // separate observations. Never invite the pet onto a bounding box.
         boolean shelter(Patch p){
-            if(p.label()!=SceneObjects.TABLE||p.height()<.765||p.height()>1.35
+            if(!p.includes(p.centre(),0)||p.label()!=SceneObjects.TABLE||p.height()<.765||p.height()>1.35
                     ||p.span()<.57||p.depth()<.46||support(p.centre())<.59)return false;
             for(var b:layout.occupied())if(b.at().distance(p.centre())<.32+b.width())return false;
             int near=0;
@@ -299,9 +328,22 @@ final class SurfaceAtlas {
             l=Math.min(l,u);r=Math.max(r,u);b=Math.min(b,v);t=Math.max(t,v);
             zones|=1<<((u<0?2:0)+(v<0?1:0));
         }
-        if(zones!=15||r-l<.31||t-b<.18||n<16*(r-l)*(t-b))return null;
+        if(h<.18||zones!=15||r-l<.31||t-b<.18||n<16*(r-l)*(t-b))return null;
         if(votes[type]<3||votes[type]<.26*n)type=0;
         var centre=new Vec2(x+ax*(r+l)*.5-az*(t+b)*.5,z+az*(r+l)*.5+ax*(t+b)*.5);
-        return new Patch(centre,new Vec2(ax,az),r-l+STEP*.5,t-b+STEP*.5,h,type,n,last);
+        double width=r-l+STEP*.5,depth=t-b+STEP*.5;
+        long tiles=0;
+        for(int i=0;i<n;i++){
+            var p=cloud.get(queue[i]).point;
+            double dx=p.x()-centre.x(),dz=p.z()-centre.z();
+            double u=dx*ax+dz*az,v=dz*ax-dx*az;
+            int col=(int)(8*u/width+4),row=(int)(8*v/depth+4);
+            for(int j=Math.max(0,row-1);j<=Math.min(7,row+1);j++)
+                for(int k=Math.max(0,col-1);k<=Math.min(7,col+1);k++){
+                    double a=u-width*((k+.5)/8-.5),e=v-depth*((j+.5)/8-.5);
+                    if(k==col&&j==row||a*a+e*e<.103*.103)tiles|=1L<<(j*8+k);
+                }
+        }
+        return new Patch(centre,new Vec2(ax,az),width,depth,h,type,n,last,tiles,Patch.outline(tiles));
     }
 }

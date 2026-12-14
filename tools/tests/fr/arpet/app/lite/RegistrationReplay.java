@@ -11,6 +11,7 @@ import fr.arpet.app.lite.RoomRegistration.Rigid;
  * camera poses isolate descriptor and geometry errors. No reference depth.
  * Interpolation benchmark, not equivalent to changing real rooms. */
 public final class RegistrationReplay {
+    private static final boolean SECOND=Boolean.getBoolean("arpet.second");
     private static final int CANDIDATES=Math.max(2,Math.min(64,Integer.getInteger("arpet.candidates",8)));
     private record Entry(long[] bits,MetricView frame,int sequence){}
     private static Entry[] shortlist(List<Entry> keys,MetricView q){
@@ -48,6 +49,7 @@ public final class RegistrationReplay {
             id++;
         }
         for(int s=0;s<id;s++){
+            var lookup=new RoomRegistration.Lookup();
             var gate=new RoomRegistration();var negative=new ArrayList<Entry>();
             for(var key:all)if(key.sequence!=s)negative.add(key);
             int tested=0,pairs=0,accepted=0,wrong=0,falseMatches=0,depths=0;
@@ -56,14 +58,17 @@ public final class RegistrationReplay {
                 var f=query.frame;tested++;depths+=f.localized();
                 var start=System.nanoTime();
                 var search=new RoomRegistration.Search(f);
+                boolean primary=false;int count=0;
                 for(var saved:shortlist(all,f)){
                     if(saved==null)break;
+                    if(SECOND&&count++==8){primary=true;if(!lookup.start(search))break;}
                     search.consider(saved.sequence,saved.frame.time(),saved.frame,Rigid.ID);
                 }
                 var best=search.best();
+                if(SECOND){if(!primary)lookup.start(search);else lookup.more(search);}
                 times.add((System.nanoTime()-start)*1e-6);
                 if(best!=null)pairs++;
-                var confirmed=gate.confirm(f,best);
+                var confirmed=SECOND?lookup.result():gate.confirm(f,best);
                 if(confirmed!=null){
                     best=confirmed;
                     accepted++;var tr=best.fit().transform();
@@ -75,7 +80,7 @@ public final class RegistrationReplay {
                 var groups=new java.util.HashMap<Integer,RoomRegistration.Pool>();
                 for(var saved:shortlist(negative,f)){
                     if(saved==null)break;
-                    groups.computeIfAbsent(saved.sequence,k->new RoomRegistration.Pool(f)).add(saved.frame,Rigid.ID,null);
+                    groups.computeIfAbsent(saved.sequence,k->new RoomRegistration.Pool(f)).add(saved.frame,Rigid.ID,null,MetricView.links(f.features(),saved.frame.features()));
                     if(RoomRegistration.fit(f,saved.frame)!=null)falseMatches++;
                 }
                 for(var p:groups.values())if(p.fit()!=null)falseMatches++;

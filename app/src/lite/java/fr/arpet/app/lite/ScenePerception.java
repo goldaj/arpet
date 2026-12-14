@@ -165,8 +165,9 @@ final class ScenePerception {
         if(!foreground||destroyed||frame==null||pose==null)return;
         if(places&&!measured){
             var recent=ready==null?null:ready.segmentation();
-            long age=recent==null?Long.MAX_VALUE:frame.time()-recent.view().camera().time();
-            shelf.sample(frame,age>=0&&age<550*MS?recent.view().mask():null);
+            boolean same=recent!=null&&frame.time()==recent.view().camera().time()&&
+                frame.grey()==recent.view().image().grey()&&frame.crop().equals(recent.view().image().crop());
+            shelf.sample(frame,same?recent.view().mask():null);
         }
         if(!enabled)return;
         long time=frame.time(),now=SystemClock.elapsedRealtimeNanos();
@@ -449,7 +450,7 @@ final class ScenePerception {
             "extraEyes",measured?sweep.extraEyes():0,"extraSamples",measured?sweep.extraSamples():0,
             "legs",model.layout().legs(),"lowTops",model.layout().low(),"highTops",model.layout().high(),
             "clearanceUnknown",model.layout().unsupported(),"navigationBodies",model.layout().occupied().size(),
-            "shelves",model.shelves().size(),"shelfData",patches(model),
+            "shelves",model.shelves().size(),"shelfData",patches(model),"shelfTiles",footprints(model),
             "atlasPixels",layer!=null?layer.matte.atlasPixels():mesh==null?0:mesh.atlasPixels(),
             "objectData",layer==null?null:objects(layer),"matte",layer==null?null:layer.matte.covered(),
             "mesh",layer!=null?layer.matte.geometry():mesh==null?0:mesh.geometry(),
@@ -459,6 +460,11 @@ final class ScenePerception {
             "agreement",familiar==null?0:familiar.score(),"second",familiar==null?0:familiar.next(),
             "repeat",familiar==null?0:familiar.repeat(),"known",familiar!=null&&familiar.known(),
             "learning",familiar!=null&&familiar.learning(),"placeTimeout",familiar!=null&&familiar.timedOut());
+    }
+    private static long[] footprints(SurfaceAtlas.Model model){
+        long[] tiles=new long[model.shelves().size()];int i=0;
+        for(var p:model.shelves())tiles[i++]=p.tiles();
+        return tiles;
     }
     private static float[] patches(SurfaceAtlas.Model model){
         float[] data=new float[model.shelves().size()*10];int i=0;

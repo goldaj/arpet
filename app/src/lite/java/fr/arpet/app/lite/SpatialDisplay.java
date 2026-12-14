@@ -190,11 +190,12 @@ final class SpatialDisplay {
         for(var p:map.shelves()){
             int tint=map.shelter(p)?0xFF61F3AC:0xFFDBACFF;
             float x=(float)p.centre().x(),y=(float)p.height(),z=(float)p.centre().z();
-            float a=(float)(p.axis().x()*p.span()*.5),b=(float)(p.axis().z()*p.span()*.5);
-            float c=(float)(-p.axis().z()*p.depth()*.5),d=(float)(p.axis().x()*p.depth()*.5);
-            for(int i=-1;i<=1;i+=2){
-                g.world("surface.rim",tint,vp,x-a+i*c,y,z-b+i*d,x+a+i*c,y,z+b+i*d);
-                g.world("surface.rim",tint,vp,x-c+i*a,y,z-d+i*b,x+c+i*a,y,z+d+i*b);
+            float a=(float)(p.axis().x()*p.span()),b=(float)(p.axis().z()*p.span());
+            float c=(float)(-p.axis().z()*p.depth()),d=(float)(p.axis().x()*p.depth());
+            float[] edge=p.rim();
+            for(int i=0;i<edge.length;i+=4){
+                g.world("surface.rim",tint,vp,x+a*edge[i]+c*edge[i+1],y,z+b*edge[i]+d*edge[i+1],
+                    x+a*edge[i+2]+c*edge[i+3],y,z+b*edge[i+2]+d*edge[i+3]);
             }
         }
         for(var b:map.blocks()){

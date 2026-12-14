@@ -112,7 +112,8 @@ final class LiteMapView extends View {
             c.rotate((float)Math.toDegrees(Math.atan2(p.axis().z(),p.axis().x())));
             float x=(float)p.span()*unit*.5f,z=(float)p.depth()*unit*.5f;
             pen(m.shelter(p)?0xFF61F3AC:0xFFDBACFF,1.3f);
-            c.drawRect(-x,-z,x,z,paint);
+            var rim=p.rim();
+            for(int i=0;i<rim.length;i+=4)c.drawLine(2*x*rim[i],2*z*rim[i+1],2*x*rim[i+2],2*z*rim[i+3],paint);
             c.restoreToCount(local);
         }
         for(var f:m.layout().faces()){

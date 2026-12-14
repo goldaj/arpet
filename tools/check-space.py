@@ -22,7 +22,7 @@ def events(path, keys):
                     yield row['elapsedMs'], row['event'], row['data']
 
 
-def intersects(render, planes, border=.03):
+def intersects(render, planes, border=.03, footprints=()):
     """Test the camera-to-centre ray against the inside of a supported patch."""
     uv = render.get('centreUvDepthM')
     if not uv or uv[2] <= 0 or not (0 <= uv[0] < 1 and 0 <= uv[1] < 1):
@@ -38,8 +38,14 @@ def intersects(render, planes, border=.03):
         if not 0 < u < 1 or math.hypot(*v) * (1 - u) < radius:
             continue
         dx, dz = c[0] + u*v[0] - x, c[2] + u*v[2] - z
-        if abs(dx*ax + dz*az) <= width/2 - border and abs(dz*ax - dx*az) <= depth/2 - border:
-            return True
+        a, b = dx*ax + dz*az, dz*ax - dx*az
+        if width <= 0 or depth <= 0 or abs(a) > width/2 - border or abs(b) > depth/2 - border:
+            continue
+        if i//10 < len(footprints):
+            col, row = min(7, int(8*a/width+4)), min(7, int(8*b/depth+4))
+            if not (int(footprints[i//10]) & (1 << (row*8+col))):
+                continue
+        return True
     return False
 
 
@@ -76,7 +82,7 @@ def assess(rows, start, end):
         seen.add(d['captureNs'])
         metrics['mesures'] += 1
         metrics['plateaux'] += int(bool(d.get('shelves')))
-        if render and intersects(render, d.get('shelfData') or []):
+        if render and intersects(render, d.get('shelfData') or [], footprints=d.get('shelfTiles') or []):
             metrics['intersections'] += 1
             if render.get('coverEstimate') == 0:
                 metrics['intersections_à_zéro'] += 1

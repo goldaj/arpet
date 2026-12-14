@@ -41,6 +41,20 @@ public final class SurfaceAtlasTest {
             check(p.centre().distance(new Vec2(0,-1.47))<.035,"centre");
             check(model.shelter(p)==(mode==0),"shelter "+mode);
         }
+        atlas.clear();
+        for(int i=0;i<4;i++)model=table(atlas,i,.162,true,false);
+        check(model.shelves().isEmpty()&&!model.layout().occupied().isEmpty(),"low base remains an obstacle");
+        atlas.clear();
+        for(int i=0;i<4;i++){
+            var samples=new ArrayList<DepthSweep.Point>();
+            for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++){
+                if(Math.abs(x)<2&&Math.abs(z)<2)continue;
+                samples.add(new DepthSweep.Point(0,0,new V(.12*x,.82,.12*z-1.6),2,.95,SceneObjects.TABLE,true));
+            }
+            model=atlas.update(DepthSweepTest.view(i,0).camera(),new DepthSweep.Result(samples,72,72,.25,0),List.of());
+        }
+        var open=model.shelves().get(0);
+        check(!open.includes(open.centre(),0)&&open.rim().length>16,"hole in top seen from several angles");
         var c=DepthSweepTest.view(20,0).camera();
         model=atlas.update(c,new DepthSweep.Result(List.of(),0,0,0,-1),List.of());
         check(model.blocks().isEmpty()&&model.floor().isEmpty(),"reset on gap");

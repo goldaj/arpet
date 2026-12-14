@@ -46,10 +46,9 @@ final class RoomRegistration {
     }
     /** Current frame to earlier frame. One-sided depths must also be
      * geometrically consistent with the estimated height of the other lens. */
-    static Fit fit(MetricView current,MetricView old){return fit(current,old,Rigid.ID,null);}
-    private static Fit fit(MetricView current,MetricView old,Rigid toRoom,java.util.Set<Long> retired){
+    static Fit fit(MetricView current,MetricView old){return fit(current,old,Rigid.ID,null,MetricView.links(current.features(),old.features()));}
+    private static Fit fit(MetricView current,MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
         if(!current.reliable()||!old.reliable()||!current.features().usable()||!old.features().usable())return null;
-        int[] links=MetricView.links(current.features(),old.features());
         Pair[] pairs=new Pair[links.length];int n=0;
         for(int i=0;i<links.length;i++){
             int j=links[i];if(j<0)continue;
@@ -75,9 +74,8 @@ final class RoomRegistration {
         Pool(MetricView current){
             this.current=current;point=new V[current.features().size()];votes=new int[point.length];
         }
-        void add(MetricView old,Rigid toRoom,java.util.Set<Long> retired){
+        void add(MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
             if(!old.reliable()||!current.reliable())return;
-            int[] links=MetricView.links(current.features(),old.features());
             for(int i=0;i<links.length;i++){
                 if(links[i]<0||votes[i]<0)continue;
                 var p=old.point(links[i]);if(p==null)continue;
@@ -159,13 +157,16 @@ final class RoomRegistration {
             consider(zone,source,old,toRoom,null);
         }
         void consider(long zone,long source,MetricView old,Rigid toRoom,java.util.Set<Long> retired){
-            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom,retired);
+            if(!old.reliable()||!old.features().usable())return;
+            int[] links=MetricView.links(frame.features(),old.features());
+            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom,retired,links);
             sources.putIfAbsent(zone,source);
-            var fit=RoomRegistration.fit(frame,old,toRoom,retired);
+            var fit=RoomRegistration.fit(frame,old,toRoom,retired,links);
             if(fit!=null)matches.add(new Match(zone,source,new Fit(toRoom.after(fit.transform()),
                 fit.inliers(),fit.measured(),fit.rms(),fit.span())));
         }
         Match best(){
+            var matches=new java.util.ArrayList<>(this.matches);
             for(var entry:groups.entrySet()){
                 var fit=entry.getValue().fit();
                 if(fit!=null)matches.add(new Match(entry.getKey(),sources.get(entry.getKey()),fit));
@@ -177,6 +178,31 @@ final class RoomRegistration {
                 (m.root!=best.root||!m.fit.transform.near(best.fit.transform,frame.camera().centre(),.19,.12)))return null;
             return best;
         }
+    }
+
+    /** Always give the eight best signatures a chance. Expand a failed
+     * lookup once, within the background worker budget. Never combine two
+     * matches on the same exposure as evidence of a second viewpoint. */
+    static final class Lookup {
+        private final RoomRegistration normal=new RoomRegistration(),wide=new RoomRegistration();
+        private Match first,answer;
+        private int pass;
+        void clear(){normal.clear();wide.clear();first=answer=null;pass=0;}
+        boolean start(Search search){
+            first=search.best();answer=normal.confirm(search.frame,first);
+            pass=answer==null?0:1;
+            return answer==null;
+        }
+        void more(Search search){
+            if(answer!=null)return;
+            var alternate=search.best();
+            if(alternate==null||first!=null&&(first.root!=alternate.root||
+                    !first.fit.transform.near(alternate.fit.transform,search.frame.camera().centre(),.13,.072)))return;
+            var next=wide.confirm(search.frame,alternate);
+            if(next!=null){answer=next;pass=2;}
+        }
+        Match result(){return answer;}
+        int pass(){return pass;}
     }
 
     private Match pending;

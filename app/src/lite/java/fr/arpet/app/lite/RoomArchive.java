@@ -32,7 +32,9 @@ final class RoomArchive {
     private final HashMap<Long,java.util.HashSet<Long>> excluded=new HashMap<>();
     private final HashMap<String,Long> visits=new HashMap<>();
     private final VisitContinuity continuity=new VisitContinuity();
-    private final RoomRegistration registration=new RoomRegistration();
+    private final RoomRegistration.Lookup registration=new RoomRegistration.Lookup();
+    private long lookupNs;
+    private int inspected;
     private final ArrayList<byte[]> draft=new ArrayList<>();
     private final ArrayList<MetricView> recent=new ArrayList<>();
     private RoomMemory memory;
@@ -136,7 +138,8 @@ final class RoomArchive {
     }
     private Match find(MetricView frame,long[] bits)throws IOException{
         if(keys.isEmpty()||bits==null||!frame.reliable())return null;
-        int n=Math.min(8,keys.size());int[] score=new int[n];Index[] top=new Index[n];
+        long start=System.nanoTime();
+        int n=Math.min(24,keys.size());int[] score=new int[n];Index[] top=new Index[n];
         for(var k:keys){
             if(k.visit==visit&&k.token==frame.generation()&&frame.time()-k.stamp<8_000*MS)continue;
             int common=0,total=0;
@@ -150,12 +153,24 @@ final class RoomArchive {
             top[j]=k;score[j]=q;
         }
         var search=new RoomRegistration.Search(frame);
+        boolean extended=false,primary=false;
         for(var key:top){
             if(key==null)break;
+            if(inspected==8){
+                primary=true;
+                if(!registration.start(search))break;
+                extended=true;
+            }
+            // No additional database reads when the main lookup is slow.
+            if(extended&&System.nanoTime()-start>13_000_000L)break;
             var old=read(key.id);
             search.consider(key.zone,key.id,old.frame,old.transform,excluded.get(key.zone));
+            inspected++;
         }
-        return search.best();
+        if(!primary)registration.start(search);
+        if(extended&&inspected>8)registration.more(search);
+        lookupNs=System.nanoTime()-start;
+        return registration.result();
     }
     private boolean compatible(LiteGeometry.Crop next){
         return crop!=null&&next.desiredRotation()==crop.desiredRotation()&&
@@ -216,7 +231,8 @@ final class RoomArchive {
         int linked=0;
         last=t;
         long[] bits=frame.features().usable()?PlaceBook.sketch(frame.features()):null;
-        var match=registration.confirm(frame,find(frame,bits));
+        inspected=0;lookupNs=0;
+        var match=find(frame,bits);
         LoopClosure.Return delta=null;
         if(match!=null){
             var fit=match.fit();var alignment=fit.transform();
@@ -264,7 +280,8 @@ final class RoomArchive {
         var fit=match==null?null:match.fit();
         state=new State(t,epoch,frames,zones,fit==null?0:fit.inliers(),fit==null?0:fit.rms(),aligned,preview,delta);
         if(SessionLog.enabled())SessionLog.event("lite.room3d","captureNs",t,"epoch",epoch,
-            "shots",frames,"zones",zones,"joined",linked,"driftRisk",continuity.risk(),"rays",frame.samples().length,"located",frame.localized(),
+            "shots",frames,"zones",zones,"shortlist",inspected,"matchPass",match==null?0:registration.pass(),"lookupNs",lookupNs,
+            "joined",linked,"driftRisk",continuity.risk(),"rays",frame.samples().length,"located",frame.localized(),
             "uncertaintyM",frame.error(),"reliable",frame.reliable(),"aligned",aligned,"inliers",state.matches(),
             "rmsM",fit==null?null:fit.rms(),"cells",memory.cells.size(),"changed",memory.changed.size(),
             "predictions",preview==null?0:preview.dots().size(),"loopM",delta==null?null:delta.offset().length());
