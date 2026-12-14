@@ -43,7 +43,12 @@ public final class SceneSettings {
     public void roaming(LinearLayout panel,DoubleConsumer changed){
         slider(panel,"Rayon de promenade","range",RoamRange.MIN,RoamRange.STEP,range().index(),RoamRange.LAST,false,changed);
     }
-    private void slider(LinearLayout panel,String subject,String key,double base,double step,
+    // The live camera needs an explicit commit. A swipe through settings,
+    // a keyboard step or a screen reader adjustment must not reset tracking.
+    public Runnable liveHeight(LinearLayout panel,DoubleConsumer changed){
+        return slider(panel,"Hauteur de l’objectif","height",.65,.05,heightIndex(),24,false,changed);
+    }
+    private Runnable slider(LinearLayout panel,String subject,String key,double base,double step,
                         int index,int max,boolean light,DoubleConsumer changed){
         Context c=panel.getContext();
         int color=light?Ui.INK:Ui.LIGHT;
@@ -66,11 +71,22 @@ public final class SceneSettings {
         Ui.share(actions,seek,50,1);
         actions.addView(up,new LinearLayout.LayoutParams(Ui.dp(c,46),Ui.dp(c,44)));
         down.setEnabled(index>0);up.setEnabled(index<max);
+        boolean draft=key.equals("height")&&!light;
+        Button apply=draft?Ui.button(c,"Recaler à "+value.getText(),Ui.INK,Ui.GREEN,15):null;
+        if(apply!=null){
+            panel.addView(apply,new LinearLayout.LayoutParams(-1,Ui.dp(c,46)));
+            apply.setOnClickListener(v->{
+                int i=seek.getProgress();
+                prefs.edit().putInt(key,i).apply();
+                changed.accept(base+step*i);
+                apply.setText("Recaler à "+value.getText());
+            });
+        }
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             private boolean dragging;
             private int saved=index;
             private void save(int i){
-                if(saved==i)return;
+                if(draft||saved==i)return;
                 saved=i;
                 prefs.edit().putInt(key,i).apply();
                 changed.accept(base+step*i);
@@ -79,6 +95,7 @@ public final class SceneSettings {
                 value.setText(metric(base+step*i));
                 seek.setContentDescription(subject+" · "+value.getText());
                 down.setEnabled(i>0);up.setEnabled(i<max);
+                if(apply!=null)apply.setText((i==heightIndex()?"Recaler à ":"Appliquer ")+value.getText());
                 if(!dragging)save(i);
             }
             @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
@@ -86,6 +103,7 @@ public final class SceneSettings {
         });
         down.setOnClickListener(v->seek.setProgress(seek.getProgress()-1));
         up.setOnClickListener(v->seek.setProgress(seek.getProgress()+1));
+        return ()->seek.setProgress(heightIndex());
     }
     public Switch assistControl(LinearLayout panel,boolean light,Consumer<Boolean> change){
         if(!remote())return null;

@@ -23,6 +23,7 @@ final class LitePanel implements LiteInteraction.Listener {
     private final Consumer<Runnable> gl;
     private final Button fixed,free,settings,play,modeAction,dance,radius;
     private final LinearLayout roaming;
+    private final Runnable discardHeight;
     private boolean playing,resting,changingPaper,aiming,vision=true;
     private android.widget.Switch paper;
     Runnable onExpansion=()->{};
@@ -77,8 +78,8 @@ final class LitePanel implements LiteInteraction.Listener {
         Ui.gap(roaming,14);
         gl.accept(()->renderer.radius(prefs.range().metres()));
         update();
-        prefs.distance(panel,true,false,value->gl.accept(()->renderer.cameraHeight(value)));
-        panel.addView(Ui.label(context,"Mesure la distance entre le sol et l’objectif au départ. Modifier la hauteur reconstruit la carte.",13,0xFFE0EAE5));
+        discardHeight=prefs.liveHeight(panel,value->gl.accept(()->renderer.recalibrate(value)));
+        panel.addView(Ui.label(context,"Mesure du sol à l’objectif. Le bouton recale le suivi à cette hauteur. Fermer annule une modification en attente.",13,0xFFE0EAE5));
         paper=SceneSettings.toggle(panel,"Poser sur une feuille A4",false,false,enabled->{
             if(changingPaper)return;
             if(enabled)expand(false);
@@ -167,6 +168,7 @@ final class LitePanel implements LiteInteraction.Listener {
     boolean placeAvailable(){return vision&&renderer.spatial.perception.placesEnabled();}
     boolean expanded(){return controls.getVisibility()==View.VISIBLE;}
     void expand(boolean open){
+        if(!open)discardHeight.run();
         controls.setVisibility(open?View.VISIBLE:View.GONE);
         actions.setVisibility(open||aiming?View.GONE:View.VISIBLE);
         settings.setText(open?"Fermer":"Réglages");

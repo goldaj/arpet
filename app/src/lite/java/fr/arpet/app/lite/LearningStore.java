@@ -90,13 +90,40 @@ final class LearningStore {
             error("write");
         }
     }
+    private long clipSession=-1;
+    private final SessionLearning.Audit[] first=new SessionLearning.Audit[SessionLearning.Task.values().length];
+    void mark(boolean begin,java.util.function.BiConsumer<String,Object[]> write){
+        synchronized(model){
+            if(begin)clipSession=model.sessions();
+            for(var k:SessionLearning.Task.values()){
+                var now=model.audit(k);var score=model.score(k);
+                if(begin)first[k.ordinal()]=now;
+                var start=first[k.ordinal()];
+                boolean valid=clipSession==model.sessions()&&start!=null&&now.outcomes()>=start.outcomes();
+                long n=valid?now.outcomes()-start.outcomes():0;
+                write.accept("lite.learningClip",new Object[]{
+                    "boundary",begin?"begin":"end","task",k.name(),"sessions",model.sessions(),"enabled",model.enabled(),
+                    "valid",valid,"total",score.examples(),"outcomes",n,"adjusted",valid?now.applied()-start.applied():0,
+                    "walks",valid?now.walks()-start.walks():0,"completed",valid?now.completed()-start.completed():0,
+                    "baseBrier",n==0?null:(now.baseLoss()-start.baseLoss())/n,
+                    "usedBrier",n==0?null:(now.usedLoss()-start.usedLoss())/n,"influence",score.influence()
+                });
+            }
+            if(!begin)clipSession=-1;
+        }
+        if(!begin)checkpoint(true);
+    }
     void log(){
         if(!SessionLog.enabled())return;
         for(var kind:SessionLearning.Task.values()){
-            var s=model.score(kind);
+            var s=model.score(kind);var audit=model.audit(kind);
             SessionLog.event("lite.learning","task",kind.name(),"enabled",model.enabled(),
                 "sessions",model.sessions(),"examples",s.examples(),"positive",s.yes(),
                 "baseBrier",s.baseline(),"rateBrier",s.blind(),"onlineBrier",s.candidate(),"influence",s.influence(),
+                "sessionOutcomes",audit.outcomes(),"sessionAdjusted",audit.applied(),
+                "sessionWalks",audit.walks(),"sessionCompleted",audit.completed(),
+                "sessionBaseBrier",audit.outcomes()==0?null:audit.baseLoss()/audit.outcomes(),
+                "sessionUsedBrier",audit.outcomes()==0?null:audit.usedLoss()/audit.outcomes(),
                 "adjusted",s.applied(),"persisted",persisted(),"fault",fault);
         }
     }
@@ -105,11 +132,15 @@ final class LearningStore {
         StringBuilder text=new StringBuilder("Apprentissage sur ").append(visits).append(visits>1?" sessions Lite":" session Lite").append("\n");
         String[] names={"Suivi de la caméra","Fiabilité du relief","Appui au sol","Choix du trajet"};
         for(var task:SessionLearning.Task.values()){
-            var s=model.score(task);
+            var s=model.score(task);var audit=model.audit(task);
             text.append("\n").append(names[task.ordinal()]).append(" · ").append(s.examples())
                 .append(s.examples()>1?" résultats":" résultat");
+            if(audit.outcomes()>0)text.append(" (+").append(audit.outcomes()).append(" ici)");
             text.append(!model.enabled()?" · en pause":s.influence()>0?" · actif":" · en observation");
         }
+        var route=model.audit(SessionLearning.Task.ROUTE);
+        text.append("\n\nSur cette session, ").append(route.walks()).append(" trajets vérifiés en marchant et ")
+            .append(route.outcomes()-route.walks()).append(" passages évalués par la caméra.");
         if(fault)text.append("\n\nStockage indisponible. Les progrès risquent d’être perdus.");
         return text.append("\n\nMoka apprend dans toutes les pièces, même sans lieu choisi ni vidéo. Il compare ses prédictions aux observations suivantes. Un modèle agit quand il fait mieux que le calcul initial et la moyenne récente. Effacer l’apprentissage conserve tes lieux.").toString();
     }

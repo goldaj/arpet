@@ -31,6 +31,11 @@ import java.util.zip.GZIPOutputStream;
  * Rendering, sensors and the UI never write to storage or wait for compression. */
 public final class SessionLog {
     private static volatile SessionLog current;
+    @FunctionalInterface public interface CaptureMetrics {
+        void mark(boolean start,java.util.function.BiConsumer<String,Object[]> write);
+    }
+    private static volatile CaptureMetrics activeMetrics;
+    public static void metrics(CaptureMetrics source){activeMetrics=source;}
     private static final AtomicLong frames=new AtomicLong();
     private static final ThreadLocal<Frame> frame=new ThreadLocal<>();
     private record Frame(long number,String mode,long startNs){}
@@ -105,6 +110,16 @@ public final class SessionLog {
         private final SessionLog log;
         private final String file;
         private boolean started,stopped,finished;
+        private CaptureMetrics metrics;
+        // A recording may finish after a pause or the next log has opened.
+        // Pin both snapshots to its own writer. Never delay the encoder for I/O.
+        void metrics(boolean begin){
+            if(log==null)return;
+            if(begin)metrics=activeMetrics;
+            if(metrics!=null)try{
+                metrics.mark(begin,this::event);
+            }catch(RuntimeException invalid){event("video.metricsError","start",begin);}
+        }
         private Recording(SessionLog log,String file){this.log=log;this.file=file;}
         long elapsedMs(){return log==null?0:(SystemClock.elapsedRealtimeNanos()-log.start)/1_000_000L;}
         void event(String name,Object... pairs){
@@ -112,7 +127,7 @@ public final class SessionLog {
             synchronized(log){
                 if(finished||log.failed)return;
                 boolean start=name.equals("video.start"),stop=name.equals("video.stop");
-                boolean accepted=log.enqueue(name,pairs,start||stop,null);
+                boolean accepted=log.enqueue(name,pairs,start||stop||name.equals("lite.learningClip"),null);
                 if(start)started=accepted;
                 if(stop)stopped=started&&accepted;
             }

@@ -17,7 +17,14 @@ final class SessionLearning {
     private static final double DECAY=.993;
     record Trial(Task task,long epoch,double base,double proposal,double prior,double used,double[] features){}
     record Score(long examples,long yes,double baseline,double candidate,double blind,double influence,long applied){}
+    // Per-session audit, deliberately excluded from the persisted weights.
+    // Accumulate the forecasts as issued, before updating any coefficient.
+    record Audit(long outcomes,long applied,long walks,long completed,double baseLoss,double usedLoss){}
     private static final class Head {
+        long outcomes,adjustments,walks,completed;
+        double baseLoss,usedLoss;
+        void newSession(){outcomes=adjustments=walks=completed=0;baseLoss=usedLoss=0;}
+        Audit audit(){return new Audit(outcomes,adjustments,walks,completed,baseLoss,usedLoss);}
         final double[] weights=new double[WIDTH+1];
         long count,yes,applied;
         double base,brier,mass,blind,rate;
@@ -57,7 +64,12 @@ final class SessionLearning {
     synchronized void enable(boolean on){
         if(enabled!=on){enabled=on;epoch++;}
     }
-    synchronized void begin(){if(enabled){sessions++;revision++;}}
+    synchronized void begin(){
+        epoch++;
+        for(var h:heads)h.newSession();
+        if(enabled){sessions++;revision++;}
+    }
+    synchronized Audit audit(Task kind){return heads[kind.ordinal()].audit();}
     synchronized void reset(){heads=newHeads();sessions=0;epoch++;revision++;}
     synchronized long revision(){return revision;}
     synchronized long sessions(){return sessions;}
@@ -76,6 +88,11 @@ final class SessionLearning {
         double used=p+clip(proposal-p,-.36,.36)*h.influence();
         return new Trial(task,epoch,p,proposal,(h.rate+1)/(2+h.mass),used,features);
     }
+    synchronized boolean walk(Trial t,boolean good){
+        if(t==null||t.task()!=Task.ROUTE||!observe(t,good))return false;
+        var h=heads[t.task().ordinal()];h.walks++;if(good)h.completed++;
+        return true;
+    }
     synchronized boolean observe(Trial t,boolean good){
         if(t==null||!enabled||t.epoch()!=epoch)return false;
         var h=heads[t.task().ordinal()];
@@ -87,7 +104,10 @@ final class SessionLearning {
         h.rate=DECAY*h.rate+y;
         h.base=DECAY*h.base+plain*plain;
         h.brier=DECAY*h.brier+loss*loss;
-        if(t.used()!=t.base())h.applied++;
+        h.outcomes++;
+        h.baseLoss+=plain*plain;
+        h.usedLoss+=(t.used()-y)*(t.used()-y);
+        if(t.used()!=t.base()){h.applied++;h.adjustments++;}
         // Use the current weights for the gradient if other outcomes arrived
         // during the delay. Never rescore a saved prediction with hindsight.
         double z=Math.log(t.base()/(1-t.base()))+h.weights[0];

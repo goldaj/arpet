@@ -25,6 +25,20 @@ final class RoomMap implements Ground.Navigation {
     RoomMemory.Preview forecast;
     private record Journey(long started,Vec2 origin,Vec2 goal,SessionLearning.Trial prediction){}
     private Journey journey;
+    // Only a new checked sample can answer a journey. A new model time,
+    // a remembered obstacle, or advancing the simulation is insufficient.
+    static int evidence(List<SurfaceAtlas.Surfel> cloud,long since,Vec2 a,Vec2 b){
+        int floor=0,wall=0;
+        for(var s:cloud){
+            if(s.sampled()<=since||s.hits()<2||SceneObjects.moving(s.label()))continue;
+            var p=s.point();
+            if(ObstacleMemory.squared(a,b,p.x(),p.z())>.18*.18)continue;
+            if(s.floor()&&Math.abs(p.y())<.075)floor++;
+            else if(p.y()>.105&&p.y()<.52)wall++;
+        }
+        if(wall>=2)return -1;
+        return floor>=2&&wall==0?1:0;
+    }
     void travel(long time,Vec2 position,Vec2 waypoint,boolean walking,boolean blocked){
         if(learning==null||!learning.enabled()||position==null||terrain.model().time()<=0){
             journey=null;return;
@@ -35,11 +49,12 @@ final class RoomMap implements Ground.Navigation {
             double progress=journey.origin().distance(goal)-position.distance(goal);
             if(dt<0||dt>1_800*MS||position.distance(journey.origin())>.85)journey=null;
             else if(dt>=160*MS&&terrain.model().time()>journey.started()&&
-                    !supportsSegment(position,goal)){
+                    !supportsSegment(position,goal)&&evidence(terrain.model().cloud(),journey.started(),position,goal)<0){
                 // A new physical measurement obstructs the intended segment.
-                learning.observe(journey.prediction(),false);journey=null;
-            }else if(dt>=200*MS&&progress>.16&&!blocked&&supportsSegment(journey.origin(),position)){
-                learning.observe(journey.prediction(),true);journey=null;
+                learning.walk(journey.prediction(),false);journey=null;
+            }else if(dt>=200*MS&&progress>.16&&!blocked&&terrain.model().time()>journey.started()&&
+                    supportsSegment(journey.origin(),position)&&evidence(terrain.model().cloud(),journey.started(),journey.origin(),position)>0){
+                learning.walk(journey.prediction(),true);journey=null;
             }else if(!walking||blocked||waypoint==null)journey=null;
         }
         if(journey!=null||!walking||blocked||waypoint==null||position.distance(waypoint)<.25)return;

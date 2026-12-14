@@ -129,6 +129,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         active=value;
         assist.active(value);
         if(value&&!learningBegan){learningBegan=true;experience.startSession();}
+        SessionLog.metrics(value?experience::mark:null);
         spatial.perception.active(value);
         if(!value){experience.log();experience.checkpoint(true);}
         if(!value)luma.disable();
@@ -355,6 +356,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
     void cameraHeight(double metres){
         if(Math.abs(heightMetres-metres)<.0001)return;
+        recalibrate(metres);
+    }
+    void recalibrate(double metres){
         stopPaper("height");
         heightMetres=Math.max(.65,Math.min(1.85,metres));
         SessionLog.event("lite.height","metres",heightMetres);

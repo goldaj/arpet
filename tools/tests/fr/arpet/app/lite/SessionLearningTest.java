@@ -10,6 +10,13 @@ public final class SessionLearningTest {
         return model.predict(k,.48,x,0,0,0,0,0,0,0);
     }
     public static void main(String[] args){
+        var from=new fr.arpet.core.Vec2(0,0);
+        var goal=new fr.arpet.core.Vec2(0,-.6);
+        var floor=java.util.List.of(
+            new SurfaceAtlas.Surfel(new SceneTriangulation.V(0,0,-.2),0,3,200,true,40,200),
+            new SurfaceAtlas.Surfel(new SceneTriangulation.V(0,0,-.4),0,3,200,true,40,200));
+        check(RoomMap.evidence(floor,200,from,goal)==0,"a prediction cannot confirm its own trip");
+        check(RoomMap.evidence(floor,160,from,goal)==1,"later ground");
         var m=new SessionLearning();m.begin();
         for(Task task:Task.values()){
             check(m.score(task).examples()==0,"independent heads");
@@ -21,6 +28,8 @@ public final class SessionLearningTest {
                 m.observe(t,x>0);
             }
             var s=m.score(task);
+            var audit=m.audit(task);
+            check(audit.outcomes()==420&&audit.usedLoss()<audit.baseLoss()&&audit.applied()==s.applied(),"as used "+task);
             check(s.examples()==420&&s.candidate()<s.baseline()&&s.applied()>20,"score future outcomes "+task);
             check(predict(m,task,1).used()>.68&&predict(m,task,-1).used()<.30,"rank "+task);
         }
@@ -38,6 +47,11 @@ public final class SessionLearningTest {
             other.observe(predict(other,Task.TRACK,sign),sign<0);
         }
         check(predict(other,Task.TRACK,-1).used()>.68,"relearn reversed reliability");
+        var trip=predict(other,Task.ROUTE,1);check(other.walk(trip,true),"walk observed");
+        var seen=other.audit(Task.ROUTE);
+        check(seen.walks()==1&&seen.completed()==1&&!other.walk(predict(other,Task.PLACE,1),true),"walk separated");
+        var expired=predict(other,Task.TRACK,1);other.begin();
+        check(!other.observe(expired,true)&&other.audit(Task.ROUTE).walks()==0,"no crossing sessions");
         var stale=predict(other,Task.DETECT,1);
         other.reset();
         check(!other.observe(stale,true)&&Arrays.equals(other.encode(),new SessionLearning().encode()),"forget");

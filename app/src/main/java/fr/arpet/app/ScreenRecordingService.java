@@ -157,6 +157,7 @@ public final class ScreenRecordingService extends Service {
             journal.event("video.start","file",video.name,"startMs",startMs,
                 "width",video.width,"height",video.height,"fpsTarget",ScreenVideo.FPS,
                 "bitrate",ScreenVideo.BITRATE,"audio",false,"contentReported",contentReported);
+            journal.metrics(true);
             ScreenRecording.serviceChanged();
         }catch(RuntimeException error){fail("start",error);}
     }
@@ -221,6 +222,7 @@ public final class ScreenRecordingService extends Service {
         ending=true;
         if(journal==null)journal=SessionLog.recording("");
         long stopMs=journal.elapsedMs();
+        if(started)journal.metrics(false);
         main.removeCallbacks(timeout);
         main.removeCallbacks(encode);
         ScreenRecording.serviceChanged();

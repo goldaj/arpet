@@ -29,12 +29,23 @@ public final class RoomArchiveTest {
         try{
             var first=new LearningStore(c);
             first.startSession();
+            first.mark(true,(name,pairs)->assertEquals("lite.learningClip",name));
             for(var k:SessionLearning.Task.values()){
                 var q=first.model.predict(k,.55,0,1,0,0,0,0,0,0);
                 assertTrue(first.model.observe(q,true));
             }
             first.enable(false);first.enable(true);first.checkpoint(true);
             expectSaved(first,data);
+            var clips=new java.util.HashSet<String>();
+            first.mark(false,(name,pairs)->{
+                var row=new java.util.HashMap<String,Object>();
+                for(int i=0;i<pairs.length;i+=2)row.put((String)pairs[i],pairs[i+1]);
+                clips.add(row.get("task").toString());
+                assertEquals(1L,row.get("outcomes"));
+                assertEquals(.45*.45,(Double)row.get("usedBrier"),1e-8);
+                assertEquals(row.get("baseBrier"),row.get("usedBrier"));
+            });
+            assertEquals(4,clips.size());
             var next=new LearningStore(c);next.startSession();
             assertEquals(2,next.model.sessions());
             for(var k:SessionLearning.Task.values())assertEquals(1,next.model.score(k).examples());
