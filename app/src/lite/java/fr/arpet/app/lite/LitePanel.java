@@ -137,7 +137,7 @@ final class LitePanel implements LiteInteraction.Listener {
             .setTitle("Apprentissage de Moka").setMessage(learning.report())
             .setPositiveButton("Fermer",null).setNeutralButton("Réinitialiser…",(dialog,which)->
                 new android.app.AlertDialog.Builder(context).setTitle("Effacer les progrès appris ?")
-                    .setMessage("Les quatre modèles locaux repartiront de leur état initial. Tes lieux et tes enregistrements resteront disponibles.")
+                    .setMessage("Les quatre modèles repartiront de zéro, y compris le suivi appris sur les anciennes sessions. Tes lieux et tes enregistrements resteront disponibles.")
                     .setPositiveButton("Effacer",(d,i)->learning.forget()).setNegativeButton("Annuler",null).show()).show());
         Ui.gap(panel,12);
         if(SceneSettings.remote()){

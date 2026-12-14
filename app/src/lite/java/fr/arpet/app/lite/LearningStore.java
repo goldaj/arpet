@@ -111,6 +111,6 @@ final class LearningStore {
             text.append(!model.enabled()?" · en pause":s.influence()>0?" · actif":" · en observation");
         }
         if(fault)text.append("\n\nStockage indisponible. Les progrès risquent d’être perdus.");
-        return text.append("\n\nUn résultat est compté quand une observation suivante permet la comparaison. Moka utilise un modèle quand il prédit mieux que le calcul de départ. Effacer l’apprentissage conserve tes lieux.").toString();
+        return text.append("\n\nMoka apprend dans toutes les pièces, même sans lieu choisi ni vidéo. Il compare ses prédictions aux observations suivantes. Un modèle agit quand il fait mieux que le calcul initial et la moyenne récente. Effacer l’apprentissage conserve tes lieux.").toString();
     }
 }

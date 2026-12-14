@@ -12,6 +12,7 @@ import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import java.util.List;
+import fr.arpet.app.R;
 import static fr.arpet.app.Ui.*;
 
 /** Independent projection of the saved map. Blank areas have no measured
@@ -140,13 +141,14 @@ final class RoomViewer extends View {
                 for(var s:p.dots())last=Math.max(last,s.seen());
                 String age=last==0?"":android.text.format.DateUtils.getRelativeTimeSpanString(last,
                     System.currentTimeMillis(),android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
-                summary.setText("Zone "+(index[0]+1)+" / "+zones.size()+"  ·  "+zone.frames()+" vues  ·  "+age);
-                stats.setText(m.stable()+" appuis confirmés sur "+m.cells()+" mesurés  ·  "+m.sectors()+
-                    "/16 directions  ·  "+m.disputed()+" à vérifier"+zone.parts().description()+"\n"+
-                    (m.cells()==0?"Pas encore de profondeur exploitable. Décale-toi doucement.":
-                    m.sectors()<8?"Il manque des angles. Essaie le côté opposé des meubles.":
-                    "Les zones vides restent inconnues. Observe aussi les bords et les pieds."));
-                view.setContentDescription("Carte 3D. "+stats.getText());
+                String views=c.getResources().getQuantityString(R.plurals.map_views,zone.frames(),zone.frames());
+                String detail=age.isEmpty()?views:c.getString(R.string.map_age,views,age);
+                summary.setText(c.getString(R.string.map_zone,index[0]+1,zones.size(),detail));
+                int hint=m.cells()==0?R.string.map_need_depth:
+                    m.sectors()<8?R.string.map_need_angles:R.string.map_need_edges;
+                stats.setText(c.getString(R.string.map_stats,m.stable(),m.cells(),m.sectors(),m.disputed(),
+                    zone.parts().description(),c.getString(hint)));
+                view.setContentDescription(c.getString(R.string.map_description,summary.getText(),stats.getText()));
             };
             if(zones.size()>1){
                 var next=button(c,"Zone suivante",LIGHT,FOREST,12);share(buttons,next,42,1.8f);fit(next,11,14);
