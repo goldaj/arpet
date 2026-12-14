@@ -12,7 +12,9 @@ import java.util.Arrays;
 record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
                   PlacePrint.Signature features,double[] depth,Sample[] samples) {
     private static final int MAGIC=0x41505631;
-    record Sample(V p,int label,double quality){}
+    record Sample(V p,int label,double quality,int instance){
+        Sample(V p,int label,double quality){this(p,label,quality,0);}
+    }
     long time(){return camera.time();}
     private boolean heightInside(){return camera.centre().y()>.445&&camera.centre().y()<2.355;}
     boolean reliable(){return heightInside()&&error<=.13;}
@@ -27,7 +29,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         if(f.blurred()||c==null||f.time()!=c.time()||f.width()!=128||f.height()!=192||
                 !GroundFlow.validCrop(f.crop())||Math.abs(c.fx()*f.crop().tanX()-64)>.001||
                 Math.abs(c.fy()*f.crop().tanY()-96)>.001)return null;
-        if(print==null||m!=null)print=PlacePrint.extract(f,m);
+        if(print==null||m!=null||print.size()<46)print=PlacePrint.extract(f,m,true);
         var points=new ArrayList<Sample>();
         var depths=new double[print.size()];var nearest=new double[print.size()];
         Arrays.fill(nearest,18);
@@ -38,7 +40,9 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
             if(label==SceneObjects.SCREEN)continue; // changing imagery is not a landmark
             V predicted=c.centre().plus(c.ray(p.x(),p.y()).times(p.depth()));
             if(predicted.minus(p.world()).norm()>.025)continue;
-            points.add(new Sample(p.world(),label,p.score()));
+            int id=m==null?0:m.groups()[p.y()*m.w()+p.x()]&255;
+            if(id!=0&&m.objects().get(id-1).confidence()<.76){label=0;id=0;}
+            points.add(new Sample(p.world(),label,p.score(),id));
             for(int i=0;i<depths.length;i++){
                 var k=print.points()[i];
                 int x=k.x()-p.x(),y=k.y()-p.y(),d=x*x+y*y;
@@ -104,7 +108,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         try{
             var b=new ByteArrayOutputStream();
             var out=new DataOutputStream(b);
-            out.writeInt(MAGIC);out.writeLong(generation);out.writeLong(time());
+            out.writeInt(MAGIC+1);out.writeLong(generation);out.writeLong(time());
             put(out,camera.centre());put(out,camera.right());put(out,camera.up());put(out,camera.forward());
             for(double d:new double[]{camera.cx(),camera.cy(),camera.fx(),camera.fy(),
                 crop.x(),crop.y(),crop.tanX(),crop.tanY(),error})out.writeFloat((float)d);
@@ -120,14 +124,15 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
                 V d=p.p().minus(camera.centre());
                 out.writeShort((int)Math.round(d.x()*1000));out.writeShort((int)Math.round(d.y()*1000));
                 out.writeShort((int)Math.round(d.z()*1000));out.writeByte(p.label());
-                out.writeByte((int)Math.round(255*Math.min(1,p.quality())));
+                out.writeByte((int)Math.round(255*Math.min(1,p.quality())));out.writeByte(p.instance());
             }
             return b.toByteArray();
         }catch(IOException impossible){throw new AssertionError(impossible);}
     }
     static MetricView decode(byte[] input)throws IOException{
         var in=new DataInputStream(new ByteArrayInputStream(input));
-        if(in.readInt()!=MAGIC)throw new IOException("version");
+        int version=in.readInt();
+        if(version!=MAGIC&&version!=MAGIC+1)throw new IOException("version");
         long token=in.readLong(),t=in.readLong();
         var c=new Camera(t,read(in),read(in),read(in),read(in),in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat());
         var crop=new LiteGeometry.Crop(in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat(),0);
@@ -149,7 +154,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         for(int i=0;i<n;i++){
             var p=c.centre().plus(new V(.001*in.readShort(),.001*in.readShort(),.001*in.readShort()));
             int label=in.readUnsignedByte();if(label>=SceneObjects.CLASSES||SceneObjects.moving(label))throw new IOException("label");
-            pts[i]=new Sample(p,label,in.readUnsignedByte()/255.);
+            pts[i]=new Sample(p,label,in.readUnsignedByte()/255.,version==MAGIC?0:in.readUnsignedByte());
         }
         if(in.available()!=0)throw new IOException("trailing data");
         return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts);

@@ -32,6 +32,29 @@ public final class RoomArchiveTest {
         }
         return new MetricView(generation,camera,CROP,.04,new PlacePrint.Signature(points),depths,samples);
     }
+    private MetricView distinct(int pass,int index){
+        var m=sample(pass,index);var rng=new Random(42+index);
+        var p=m.features().points();
+        for(int i=0;i<p.length;i++)p[i]=new PlacePrint.Feature(p[i].x(),p[i].y(),rng.nextLong(),rng.nextLong());
+        return m;
+    }
+    @Test public void pairAndRecoverPrefix()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            folder.startVisit();folder.select("Essai");
+            folder.offer(distinct(1,0));folder.offer(distinct(1,1));
+            folder.startVisit();folder.select("Essai");
+            folder.offer(distinct(2,0));
+            assertFalse(folder.status().aligned());assertEquals(2,folder.status().zones());
+            folder.offer(distinct(2,1));
+            assertTrue(folder.status().aligned());
+            var zones=folder.maps("Essai");
+            assertEquals(1,zones.size());
+            assertEquals(4,zones.get(0).frames());
+            var restarted=new RoomArchive(sql);
+            restarted.select("Essai");assertEquals(4,restarted.maps("Essai").get(0).frames());
+        }
+    }
     @Test public void migrateDraftRestartAndForget()throws Exception{
         var c=isolated();File db=new File(c.getNoBackupFilesDir(),"visits.db");
         SQLiteDatabase.deleteDatabase(db);
@@ -64,7 +87,7 @@ public final class RoomArchiveTest {
             v.forget("Essai");assertTrue(v.archive.maps("Essai").isEmpty());
         }
         try(var sql=SQLiteDatabase.openOrCreateDatabase(db,null)){
-            for(var table:new String[]{"rooms","angles","spatial_visits","spatial_zones","spatial_frames","spatial_cells"})
+            for(var table:new String[]{"rooms","angles","spatial_visits","spatial_zones","spatial_frames","spatial_cells","spatial_exclusions"})
                 try(var cursor=sql.rawQuery("SELECT count(*) FROM "+table,null)){
                     assertTrue(cursor.moveToFirst());assertEquals(table,0,cursor.getInt(0));
                 }

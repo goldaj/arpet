@@ -31,6 +31,9 @@ final class PlacePrint {
     }
 
     static Signature extract(GroundFlow.Frame f,SceneObjects.Mask mask){
+        return extract(f,mask,false);
+    }
+    static Signature extract(GroundFlow.Frame f,SceneObjects.Mask mask,boolean detail){
         if(f.blurred()||f.width()!=128||f.height()!=192)return EMPTY;
         ArrayList<Corner> candidates=new ArrayList<>(128);
         // Local maxima survive shifts across the old fixed grid boundaries.
@@ -44,7 +47,7 @@ final class PlacePrint {
                 xx+=dx*dx;yy+=dy*dy;xy+=dx*dy;
             }
             int q=(int)(((long)xx*yy-(long)xy*xy)/(1.+xx+yy));
-            if(q>1500)scores[j*w+i]=q;
+            if(q>(detail?530:1500))scores[j*w+i]=q;
         }
         for(int j=11;j<h-11;j++)for(int i=11;i<w-11;i++){
             int l=j*w+i,q=scores[l];
@@ -76,7 +79,7 @@ final class PlacePrint {
                     else b|=1L<<(i-64);
                 }
             }
-            if(energy<128*6*5)continue;
+            if(energy<128*6*(detail?4:5))continue;
             features[n++]=new Feature(c.x,c.y,a,b);
             if(n>=CAP)break;
         }

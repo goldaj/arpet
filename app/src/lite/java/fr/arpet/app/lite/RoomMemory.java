@@ -15,13 +15,14 @@ import java.util.List;
 final class RoomMemory {
     enum Kind { STRUCTURE, FURNITURE, MOVABLE, SURFACE }
     record Dot(V point,int label,Kind kind,double probability,double weight,int directions,
-               int revision,long seen,boolean disputed){}
+               int revision,long seen,boolean disputed,long entity){}
     record Summary(int cells,int stable,int angles,int disputed,int revised,int sectors){}
     record Preview(long time,List<Dot> dots,Summary stats){}
     static final class Cell {
         V p;
         int label,positiveSectors,negativeSectors,directions,revision,changes,positiveStreak,misses;
-        long visit,seen,firstVisit;
+        long visit,seen,firstVisit,entity;
+        int alternative,alternativeCount;
         double yes,no;
         Cell(V p){this.p=p;}
         Kind kind(){
@@ -31,6 +32,9 @@ final class RoomMemory {
             // Anonymous geometry becomes structural only after diverse
             // observations. It can still be disputed, retired and replaced.
             return yes>=6&&Integer.bitCount(directions)>=3&&changes==0?Kind.STRUCTURE:Kind.SURFACE;
+        }
+        boolean unstable(){
+            return misses!=0||alternativeCount>0||kind()==Kind.MOVABLE||changes>0&&positiveStreak<4;
         }
         double probability(){return (1+yes)/(2+yes+no);}
         double strength(){
@@ -53,7 +57,18 @@ final class RoomMemory {
                 if(misses>=2){changes++;revision++;yes*=.36;no*=.36;}
                 misses=0;positiveStreak=0;negativeSectors=0;
             }
-            if(label==0&&s.label()>0)label=s.label();
+            if(s.label()>0){
+                if(label==0||label==s.label()){label=s.label();alternative=alternativeCount=0;}
+                else{
+                    // A single changed label may be an accessory or an
+                    // uncertain boundary. Revise this cell only, not its neighbours.
+                    if(alternative!=s.label()){alternative=s.label();alternativeCount=0;}
+                    if(++alternativeCount>=3){
+                        label=alternative;alternative=alternativeCount=0;
+                        entity=0;changes++;revision++;yes*=.5;
+                    }
+                }
+            }
             double a=1/Math.min(8,1+yes);
             p=p.times(1-a).plus(s.p().times(a));
             yes=Math.min(12,yes+q);no*=.93;
@@ -68,20 +83,22 @@ final class RoomMemory {
             return true;
         }
         byte[] encode(){
-            var b=ByteBuffer.allocate(84);
+            var b=ByteBuffer.allocate(100);
             b.putFloat((float)p.x()).putFloat((float)p.y()).putFloat((float)p.z());
             b.putInt(label).putInt(positiveSectors).putInt(negativeSectors).putInt(directions);
             b.putInt(revision).putInt(changes).putInt(positiveStreak).putInt(misses);
             b.putLong(firstVisit).putLong(visit).putLong(seen).putDouble(yes).putDouble(no);
+            b.putLong(entity).putInt(alternative).putInt(alternativeCount);
             return b.array();
         }
         static Cell read(byte[] bytes){
-            if(bytes.length!=84)throw new IllegalArgumentException("surface");
+            if(bytes.length!=84&&bytes.length!=100)throw new IllegalArgumentException("surface");
             var b=ByteBuffer.wrap(bytes);
             var cell=new Cell(new V(b.getFloat(),b.getFloat(),b.getFloat()));
             cell.label=b.getInt();cell.positiveSectors=b.getInt();cell.negativeSectors=b.getInt();cell.directions=b.getInt();
             cell.revision=b.getInt();cell.changes=b.getInt();cell.positiveStreak=b.getInt();cell.misses=b.getInt();
             cell.firstVisit=b.getLong();cell.visit=b.getLong();cell.seen=b.getLong();cell.yes=b.getDouble();cell.no=b.getDouble();
+            if(b.hasRemaining()){cell.entity=b.getLong();cell.alternative=b.getInt();cell.alternativeCount=b.getInt();}
             if(!Double.isFinite(cell.p.x()+cell.p.y()+cell.p.z())||cell.label<0||cell.label>=SceneObjects.CLASSES||
                 !(cell.yes>=0&&cell.yes<=12&&cell.no>=0&&cell.no<=12))throw new IllegalArgumentException("evidence");
             return cell;
@@ -111,7 +128,10 @@ final class RoomMemory {
         for(var sample:frame.samples()){
             if(SceneObjects.moving(sample.label())||sample.label()==SceneObjects.SCREEN||sample.quality()<.84)continue;
             V p=toRoom.apply(sample.p());long k=key(p);
-            if(hits.putIfAbsent(k,new MetricView.Sample(p,sample.label(),sample.quality()))==null&&cells.containsKey(k))confirmed++;
+            var hit=hits.get(k);
+            if(hit==null&&cells.containsKey(k))confirmed++;
+            if(hit==null||sample.quality()>hit.quality()&&sample.label()==hit.label()||hit.label()==0&&sample.label()!=0)
+                hits.put(k,new MetricView.Sample(p,sample.label(),sample.quality(),sample.instance()));
             double dx=p.x()-eye.x(),dy=p.y()-eye.y(),dz=p.z()-eye.z(),d2=dx*dx+dy*dy+dz*dz;
             double distance=Math.sqrt(d2);
             if(distance<.5||distance>6||cells.isEmpty()||sample.quality()<.89)continue;
@@ -132,6 +152,7 @@ final class RoomMemory {
             var p=e.getValue();var c=cells.computeIfAbsent(e.getKey(),j->new Cell(p.p()));
             if(c.confirm(p,visit,direction(eye,c.p),wallTime))changed.add(e.getKey());
         }
+        RoomParts.assign(this,hits);
         for(long k:through){
             var c=cells.get(k);
             if(c.refute(visit,direction(eye,c.p)))changed.add(k);
@@ -157,7 +178,7 @@ final class RoomMemory {
             double days=Math.max(0,wallTime-c.seen)/86400000.;
             double decay=switch(c.kind()){case STRUCTURE->120;case FURNITURE->25;case MOVABLE->2;case SURFACE->6;};
             weight/=1+days/decay;
-            result.add(new Dot(p,c.label,c.kind(),c.probability(),weight,views,c.revision,c.seen,c.misses>0));
+            result.add(new Dot(p,c.label,c.kind(),c.probability(),weight,views,c.revision,c.seen,c.misses>0,c.entity));
         }
         int sectors2D=Integer.bitCount((sectors&65535)|(sectors>>>16));
         return new Preview(t,Collections.unmodifiableList(result),new Summary(cells.size(),stable,angles,disputed,revised,sectors2D));

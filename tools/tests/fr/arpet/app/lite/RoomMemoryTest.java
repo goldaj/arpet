@@ -41,6 +41,12 @@ public final class RoomMemoryTest {
         check(fit!=null&&fit.measured()>=30&&fit.transform().near(rigid.inverse(),later.camera().centre(),.006,.006),"rigid fit");
         var repeated=landmarks(3,Rigid.ID,true);
         check(RoomRegistration.fit(repeated,repeated)==null,"repeating pattern");
+        var changed=new java.util.HashSet<Long>();
+        for(int i=0;i<original.depth().length;i++)changed.add(RoomMemory.key(original.point(i)));
+        var excluded=new RoomRegistration.Search(later);
+        excluded.consider(4,2,original,Rigid.ID,changed);
+        excluded.consider(4,3,original,Rigid.ID,changed);
+        check(excluded.best()==null,"retired observations cannot localize");
         var restored=new RoomRegistration();
         var match=new RoomRegistration.Match(4,51,fit);
         check(restored.confirm(later,match)==null,"need another exposure");

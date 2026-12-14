@@ -46,7 +46,8 @@ final class RoomRegistration {
     }
     /** Current frame to earlier frame. One-sided depths must also be
      * geometrically consistent with the estimated height of the other lens. */
-    static Fit fit(MetricView current,MetricView old){
+    static Fit fit(MetricView current,MetricView old){return fit(current,old,Rigid.ID,null);}
+    private static Fit fit(MetricView current,MetricView old,Rigid toRoom,java.util.Set<Long> retired){
         if(!current.reliable()||!old.reliable()||!current.features().usable()||!old.features().usable())return null;
         int[] links=MetricView.links(current.features(),old.features());
         Pair[] pairs=new Pair[links.length];int n=0;
@@ -58,6 +59,7 @@ final class RoomRegistration {
             if(a==null)a=plane(current,i,b.y());
             if(b==null)b=plane(old,j,a.y());
             if(a==null||b==null||Math.abs(a.y()-b.y())>.118)continue;
+            if(retired!=null&&retired.contains(RoomMemory.key(toRoom.apply(b))))continue;
             pairs[n++]=new Pair(a,b,measured);
         }
         return solve(pairs,n);
@@ -73,13 +75,14 @@ final class RoomRegistration {
         Pool(MetricView current){
             this.current=current;point=new V[current.features().size()];votes=new int[point.length];
         }
-        void add(MetricView old,Rigid toRoom){
+        void add(MetricView old,Rigid toRoom,java.util.Set<Long> retired){
             if(!old.reliable()||!current.reliable())return;
             int[] links=MetricView.links(current.features(),old.features());
             for(int i=0;i<links.length;i++){
                 if(links[i]<0||votes[i]<0)continue;
                 var p=old.point(links[i]);if(p==null)continue;
                 V q=toRoom.apply(p);
+                if(retired!=null&&retired.contains(RoomMemory.key(q)))continue;
                 if(point[i]==null){point[i]=q;votes[i]=1;continue;}
                 if(q.minus(point[i]).norm()>.14){votes[i]=-1;continue;}
                 point[i]=point[i].times(votes[i]).plus(q).times(1./(1+votes[i]));votes[i]++;
@@ -153,9 +156,12 @@ final class RoomRegistration {
         private final java.util.ArrayList<Match> matches=new java.util.ArrayList<>();
         Search(MetricView frame){this.frame=frame;}
         void consider(long zone,long source,MetricView old,Rigid toRoom){
-            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom);
+            consider(zone,source,old,toRoom,null);
+        }
+        void consider(long zone,long source,MetricView old,Rigid toRoom,java.util.Set<Long> retired){
+            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom,retired);
             sources.putIfAbsent(zone,source);
-            var fit=RoomRegistration.fit(frame,old);
+            var fit=RoomRegistration.fit(frame,old,toRoom,retired);
             if(fit!=null)matches.add(new Match(zone,source,new Fit(toRoom.after(fit.transform()),
                 fit.inliers(),fit.measured(),fit.rms(),fit.span())));
         }
@@ -187,7 +193,22 @@ final class RoomRegistration {
             pending=candidate;lastEye=eye;last=t;return null;
         }
         if(pending.source==candidate.source||eye.minus(lastEye).norm()<.115)return null;
-        pending=candidate;lastEye=eye;last=t;
-        return candidate;
+        // A small patch can have a low distance residual but still
+        // rotate the whole room. Check angular uncertainty at both eyes.
+        var a=pending.fit;var b=candidate.fit;
+        pending=candidate;V previous=lastEye;lastEye=eye;last=t;
+        if(!a.transform.near(b.transform,previous,.135,.082))return null;
+        if(Math.max(a.rms/a.span,b.rms/b.span)>.08&&!a.transform.near(b.transform,eye,.082,.041))return null;
+        // Interpolate around the lens, not an arbitrary room origin.
+        double qa=confidence(a),qb=confidence(b),w=qb/(qa+qb);
+        var u=a.transform;var v=b.transform;
+        double co=u.cos*(1-w)+v.cos*w,si=u.sin*(1-w)+v.sin*w,len=Math.hypot(co,si);
+        co/=len;si/=len;
+        V at=u.apply(eye).times(1-w).plus(v.apply(eye).times(w));
+        var aligned=new Rigid(co,si,at.x()-co*eye.x()+si*eye.z(),at.z()-si*eye.x()-co*eye.z());
+        return new Match(candidate.root,candidate.source,new Fit(aligned,b.inliers,b.measured,b.rms,b.span));
+    }
+    private static double confidence(Fit f){
+        return Math.sqrt(f.inliers+f.measured)*Math.min(1,f.span)/Math.max(.018,f.rms);
     }
 }

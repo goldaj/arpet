@@ -142,7 +142,7 @@ final class RoomViewer extends View {
                     System.currentTimeMillis(),android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
                 summary.setText("Zone "+(index[0]+1)+" / "+zones.size()+"  ·  "+zone.frames()+" vues  ·  "+age);
                 stats.setText(m.stable()+" appuis confirmés sur "+m.cells()+" mesurés  ·  "+m.sectors()+
-                    "/16 directions  ·  "+m.disputed()+" à vérifier\n"+
+                    "/16 directions  ·  "+m.disputed()+" à vérifier"+zone.parts().description()+"\n"+
                     (m.cells()==0?"Pas encore de profondeur exploitable. Décale-toi doucement.":
                     m.sectors()<8?"Il manque des angles. Essaie le côté opposé des meubles.":
                     "Les zones vides restent inconnues. Observe aussi les bords et les pieds."));

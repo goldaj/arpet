@@ -23,13 +23,15 @@ final class RoomArchive {
                  RoomMemory.Preview forecast,LoopClosure.Return correction){
         static final State EMPTY=new State(0,0,0,0,0,0,false,null,null);
     }
-    record Zone(long id,int frames,RoomMemory.Preview map){}
+    record Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts){}
     private record Index(long id,long zone,long visit,long token,long stamp,long[] sketch){}
     private record Reference(MetricView frame,Rigid transform){}
     private final SQLiteDatabase db;
     private final ArrayList<Index> keys=new ArrayList<>();
     private final LinkedHashMap<Long,Reference> cache=new LinkedHashMap<>(24,.75f,true);
+    private final HashMap<Long,java.util.HashSet<Long>> excluded=new HashMap<>();
     private final HashMap<String,Long> visits=new HashMap<>();
+    private final VisitContinuity continuity=new VisitContinuity();
     private final RoomRegistration registration=new RoomRegistration();
     private final ArrayList<byte[]> draft=new ArrayList<>();
     private final ArrayList<MetricView> recent=new ArrayList<>();
@@ -49,10 +51,11 @@ final class RoomArchive {
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_frames(id INTEGER PRIMARY KEY,name TEXT NOT NULL,zone INTEGER,visit INTEGER,"+
             "epoch INTEGER,stamp INTEGER,sketch BLOB,data BLOB NOT NULL,co REAL,si REAL,x REAL,z REAL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS spatial_owner ON spatial_frames(name,zone)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS spatial_exclusions(name TEXT NOT NULL,zone INTEGER,k INTEGER,PRIMARY KEY(zone,k))");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_cells(name TEXT NOT NULL,zone INTEGER,k INTEGER,data BLOB NOT NULL,PRIMARY KEY(zone,k))");
     }
     static void forget(SQLiteDatabase db,String where,String[] args){
-        for(String table:new String[]{"spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
+        for(String table:new String[]{"spatial_exclusions","spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
             db.delete(table,where,args);
     }
     void forgotten(String removed){
@@ -62,10 +65,10 @@ final class RoomArchive {
     }
     void breakTrack(){
         zone=last=matched=0;epoch=-1;transform=ID;memory=null;crop=null;
-        registration.clear();recent.clear();state=State.EMPTY;
+        continuity.reset(null);registration.clear();recent.clear();state=State.EMPTY;
     }
     void interrupt(){
-        breakTrack();name="";keys.clear();draft.clear();cache.clear();frames=zones=0;visit=0;
+        breakTrack();name="";excluded.clear();keys.clear();draft.clear();cache.clear();frames=zones=0;visit=0;
     }
     void startVisit(){interrupt();visits.clear();}
     private long create(String table){
@@ -76,7 +79,10 @@ final class RoomArchive {
     }
     void select(String room)throws IOException{
         if(name.equals(room))return;
-        breakTrack();keys.clear();cache.clear();name=room;
+        breakTrack();keys.clear();cache.clear();excluded.clear();name=room;
+        try(var c=db.rawQuery("SELECT zone,k FROM spatial_exclusions WHERE name=?",new String[]{name})){
+            while(c.moveToNext())excluded.computeIfAbsent(c.getLong(0),j->new java.util.HashSet<>()).add(c.getLong(1));
+        }
         visit=visits.computeIfAbsent(room,ignored->create("spatial_visits"));
         try(var c=db.rawQuery("SELECT COUNT(*) FROM spatial_zones WHERE name=?",new String[]{name})){
             c.moveToFirst();zones=c.getInt(0);
@@ -147,7 +153,7 @@ final class RoomArchive {
         for(var key:top){
             if(key==null)break;
             var old=read(key.id);
-            search.consider(key.zone,key.id,old.frame,old.transform);
+            search.consider(key.zone,key.id,old.frame,old.transform,excluded.get(key.zone));
         }
         return search.best();
     }
@@ -156,11 +162,58 @@ final class RoomArchive {
             Math.abs(next.x()-crop.x())<.0001&&Math.abs(next.y()-crop.y())<.0001&&
             Math.abs(next.tanX()-crop.tanX())<.0001&&Math.abs(next.tanY()-crop.tanY())<.0001;
     }
+    private void saveCells(java.util.Set<Long> updates){
+        if(!updates.isEmpty())try(var w=db.compileStatement("INSERT OR REPLACE INTO spatial_cells VALUES(?,?,?,?)")){
+            var skips=excluded.computeIfAbsent(zone,j->new java.util.HashSet<>());
+            w.bindString(1,name);w.bindLong(2,zone);
+            for(long k:updates){
+                var cell=memory.cells.get(k);
+                w.bindLong(3,k);w.bindBlob(4,cell.encode());w.execute();
+                // Remove contradicted landmarks from the old-view search,
+                // including the very first search after a process restart.
+                if(cell.unstable()){
+                    if(skips.add(k))db.execSQL("INSERT OR IGNORE INTO spatial_exclusions VALUES (?,?,?)",new Object[]{name,zone,k});
+                }else if(skips.remove(k))db.execSQL("DELETE FROM spatial_exclusions WHERE zone=? AND k=?",new Object[]{zone,k});
+            }
+        }
+    }
+    /** Retroactively attach an uninterrupted prefix when a second pair
+     * proves its alignment. Rebuild only derived cells. A conflict aborts
+     * the link before any persistent state changes. Raw exposures survive. */
+    private int attach(long target,Rigid align,long now)throws IOException{
+        var next=load(target);
+        var dirty=new java.util.HashSet<Long>();
+        int count=0;
+        try(var c=db.rawQuery("SELECT visit,epoch,data FROM spatial_frames WHERE name=? AND zone=? ORDER BY id",
+                new String[]{name,Long.toString(zone)})){
+            while(c.moveToNext()){
+                if(c.getLong(0)!=visit||c.getLong(1)!=epoch)return 0;
+                var old=MetricView.decode(c.getBlob(2));
+                if(old.reliable()&&!next.add(old,align,visit,now))return 0;
+                dirty.addAll(next.changed);count++;
+            }
+        }
+        if(count==0)return 0;
+        db.execSQL("UPDATE spatial_frames SET zone=?,co=?,si=?,x=?,z=? WHERE zone=? AND name=?",
+            new Object[]{target,align.cos(),align.sin(),align.dx(),align.dz(),zone,name});
+        for(String table:new String[]{"spatial_cells","spatial_exclusions"})
+            db.delete(table,"name=? AND zone=?",new String[]{name,Long.toString(zone)});
+        db.delete("spatial_zones","name=? AND id=?",new String[]{name,Long.toString(zone)});
+        for(int i=keys.size()-1;i>=0;i--){
+            var old=keys.get(i);if(old.zone!=zone)continue;
+            keys.set(i,new Index(old.id,target,old.visit,old.token,old.stamp,old.sketch));cache.remove(old.id);
+        }
+        excluded.remove(zone);zone=target;zones--;memory=next;saveCells(dirty);
+        return count;
+    }
     private void record(MetricView frame)throws IOException{
         var eye=frame.camera().centre();long t=frame.time();
         if(epoch!=frame.generation()||last<=0||t<=last||t-last>2_000*MS||!compatible(frame.crop())){
             epoch=frame.generation();zone=matched=0;memory=null;transform=ID;registration.clear();crop=frame.crop();
         }
+        if(zone==0)continuity.reset(null);
+        boolean continuous=continuity.advance(frame);
+        int linked=0;
         last=t;
         long[] bits=frame.features().usable()?PlaceBook.sketch(frame.features()):null;
         var match=registration.confirm(frame,find(frame,bits));
@@ -170,7 +223,10 @@ final class RoomArchive {
             if(match.root()!=zone){
                 // First link to a previous coordinate system changes only
                 // the archive transform. No camera motion is inferred.
-                memory=load(match.root());zone=match.root();transform=alignment;matched=t;
+                if(zone!=0&&matched==0&&continuous&&fit.inliers()>=8&&fit.rms()<.052)
+                    linked=attach(match.root(),alignment,System.currentTimeMillis());
+                if(linked==0)memory=load(match.root());
+                zone=match.root();transform=alignment;matched=t;
             }else if(transform.near(alignment,eye,.32,.085)){
                 Vectors shift=shift(transform,alignment,eye);
                 delta=new LoopClosure.Return(t,shift.offset,shift.angle,fit.inliers(),fit.measured(),fit.rms());
@@ -180,24 +236,18 @@ final class RoomArchive {
                 zone=matched=0;memory=null;registration.clear();match=null;
             }
         }
-        if(zone==0){zone=create("spatial_zones");zones++;memory=new RoomMemory();transform=ID;}
-        long wall=System.currentTimeMillis();
-        boolean aligned=matched>0&&t-matched<=2200*MS&&frame.reliable();
-        if(matched>0&&t-matched>2200*MS){
-            // Preserve a separate fragment if the old alignment can no
-            // longer be checked. Never corrupt an established room.
+        if(zone==0||matched>0&&!continuous&&match==null){
             zone=create("spatial_zones");zones++;matched=0;memory=new RoomMemory();transform=ID;
+            continuity.reset(frame);
         }
+        long wall=System.currentTimeMillis();
+        if(match!=null)continuity.reset(frame);
+        boolean aligned=matched>0&&frame.reliable();
         if(!memory.add(frame,transform,visit,wall)&&frame.reliable()){
             zone=create("spatial_zones");zones++;memory=new RoomMemory();transform=ID;matched=0;
-            aligned=false;delta=null;registration.clear();memory.add(frame,transform,visit,wall);
+            aligned=false;delta=null;match=null;registration.clear();continuity.reset(frame);memory.add(frame,transform,visit,wall);
         }
-        if(!memory.changed.isEmpty())try(var w=db.compileStatement("INSERT OR REPLACE INTO spatial_cells VALUES(?,?,?,?)")){
-            w.bindString(1,name);w.bindLong(2,zone);
-            for(long k:memory.changed){
-                w.bindLong(3,k);w.bindBlob(4,memory.cells.get(k).encode());w.execute();
-            }
-        }
+        saveCells(memory.changed);
         try(var stmt=db.compileStatement("INSERT INTO spatial_frames(name,zone,visit,epoch,stamp,sketch,data,co,si,x,z) VALUES(?,?,?,?,?,?,?,?,?,?,?)")){
             stmt.bindString(1,name);stmt.bindLong(2,zone);stmt.bindLong(3,visit);
             stmt.bindLong(4,epoch);stmt.bindLong(5,t);
@@ -214,7 +264,7 @@ final class RoomArchive {
         var fit=match==null?null:match.fit();
         state=new State(t,epoch,frames,zones,fit==null?0:fit.inliers(),fit==null?0:fit.rms(),aligned,preview,delta);
         if(SessionLog.enabled())SessionLog.event("lite.room3d","captureNs",t,"epoch",epoch,
-            "shots",frames,"zones",zones,"rays",frame.samples().length,"located",frame.localized(),
+            "shots",frames,"zones",zones,"joined",linked,"driftRisk",continuity.risk(),"rays",frame.samples().length,"located",frame.localized(),
             "uncertaintyM",frame.error(),"reliable",frame.reliable(),"aligned",aligned,"inliers",state.matches(),
             "rmsM",fit==null?null:fit.rms(),"cells",memory.cells.size(),"changed",memory.changed.size(),
             "predictions",preview==null?0:preview.dots().size(),"loopM",delta==null?null:delta.offset().length());
@@ -232,7 +282,8 @@ final class RoomArchive {
                 try(var cells=db.rawQuery("SELECT k,data FROM spatial_cells WHERE zone=? AND name=?",new String[]{Long.toString(id),room})){
                     while(cells.moveToNext())m.cells.put(cells.getLong(0),RoomMemory.Cell.read(cells.getBlob(1)));
                 }
-                out.add(new Zone(id,c.getInt(1),m.preview(0,ID,null,0,System.currentTimeMillis())));
+                var map=m.preview(0,ID,null,0,System.currentTimeMillis());
+                out.add(new Zone(id,c.getInt(1),map,RoomParts.summarize(map.dots())));
             }
         }
         return Collections.unmodifiableList(out);
