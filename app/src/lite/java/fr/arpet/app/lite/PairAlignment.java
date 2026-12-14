@@ -65,7 +65,62 @@ final class PairAlignment {
     }
     int fits,samples;
     double longest,turn;
-    void reset(){fits=samples=0;longest=turn=0;}
+    // The ground can be out of view. A rigid scene still constrains the
+    // transverse error of an epipolar line, irrespective of the surface.
+    // The along-line displacement remains free, never set to a floor depth.
+    private final java.util.LinkedHashMap<View,PlacePrint.Signature> prints=new java.util.LinkedHashMap<>();
+    private PlacePrint.Signature signature(View view){
+        var s=prints.get(view);
+        if(s==null){
+            s=PlacePrint.extract(view.image(),view.mask(),true);
+            if(prints.size()>=10)prints.remove(prints.keySet().iterator().next());
+            prints.put(view,s);
+        }
+        return s;
+    }
+    void clear(){prints.clear();reset();}
+    int lineFits,linePairs;
+    View refine(View now,View other,boolean extra){
+        var ground=refine(now,other);
+        if(!extra||ground!=other)return ground;
+        var c=now.camera();var old=other.camera();
+        var diff=c.centre().minus(old.centre());double base=diff.norm();
+        if(base<.09||base>.50||c.forward().dot(old.forward())<.90)return other;
+        var a=signature(now);var b=signature(other);
+        if(!a.usable()||!b.usable())return other;
+        int n=0,raised=0;
+        var pair=MetricView.links(a,b);
+        double tx=diff.dot(old.right()),ty=diff.dot(old.up()),tz=diff.dot(old.forward());
+        for(int i=0;i<pair.length&&n<CAP;i++){
+            int j=pair[i];if(j<0)continue;
+            var here=a.points()[i];var there=b.points()[j];
+            if(here.distance(there)>30||!clear(now,here.x(),here.y())||!clear(other,there.x(),there.y()))continue;
+            var ray=c.ray(here.x(),here.y());
+            double x=ray.dot(old.right()),y=ray.dot(old.up()),z=ray.dot(old.forward());
+            double u=(there.x()-old.cx())/old.fx(),v=(there.y()-old.cy())/old.fy();
+            double sx=old.fx()*(tx*z-tz*x),sy=old.fy()*(ty*z-tz*y),len=Math.hypot(sx,sy);
+            double du=u*z-x,dv=v*z-y,den=du*du+dv*dv;
+            if(z<.42||len<6||den<.0004)continue;
+            double m=((tx-tz*u)*du+(ty-tz*v)*dv)/den;
+            if(!(m>.34&&m<4.6)||c.centre().y()+ray.y()*m<-.16)continue;
+            double dx=tx+x*m,dy=ty+y*m,d=tz+z*m;
+            if(d<.3||d>5)continue;
+            double nx=-sy/len*old.fx()/d,ny=sx/len*old.fy()/d;
+            double error=nx*(dx-u*d)+ny*(dy-v*d);
+            if(Math.abs(error)>4.8)continue;
+            if(c.centre().y()+ray.y()*m>.20+.04*m)raised++;
+            double g=nx*u+ny*v;
+            row(2*n,1,nx,ny,-g,-nx*d-g*dx,-ny*d-g*dy,ny*dx-nx*dy,error);
+            java.util.Arrays.fill(rows[2*n+1],0);
+            col[n]=here.x();row[n]=here.y();n++;
+        }
+        linePairs+=n;
+        if(n<9||raised<6||raised*2<n)return other;
+        var corrected=correct(now,other,base,n,true);
+        if(corrected!=other)lineFits++;
+        return corrected;
+    }
+    void reset(){fits=samples=linePairs=lineFits=0;longest=turn=0;}
     View refine(View now,View other){
         var f=now.image();var k=other.image();
         var c=now.camera();var old=other.camera();
@@ -93,7 +148,10 @@ final class PairAlignment {
             if(++n==CAP)break outer;
         }
         samples+=n;
-        if(n<7)return other;
+        return n<7?other:correct(now,other,base,n,false);
+    }
+    private View correct(View now,View other,double base,int n,boolean line){
+        var f=now.image();var k=other.image();var old=other.camera();
         if(!solve(n))return other;
         double dx=solution[0],dy=solution[1],dz=solution[2],p=solution[3],q=solution[4],r=solution[5];
         double norm=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -108,6 +166,7 @@ final class PairAlignment {
             bottom=Math.min(bottom,row[t]);top=Math.max(top,row[t]);good++;
         }
         if(good<6||good<.59*n||right-left<36||top-bottom<24||before-after<.18*n||after>.69*before)return other;
+        if(line&&(good<8||right-left<44||top-bottom<40||after>.6*before||before-after<.36*n))return other;
         fits++;longest=Math.max(longest,norm);turn=Math.max(turn,Math.sqrt(p*p+q*q+r*r));
         V lens=old.centre().plus(old.right().times(dx)).plus(old.up().times(dy)).plus(old.forward().times(dz));
         V rightAxis=old.right().plus(old.forward().times(p)).plus(old.up().times(r)).unit();

@@ -9,7 +9,7 @@ public final class BaseContourTest {
     private static final int W=128,H=192,SIZE=W*H;
     private static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);}
     private record Scene(View view,boolean[] front,float[] depth){}
-    private enum Target { PANEL,SLOT,PERSON,RUG,STRIPES,TILES,FLOAT,THIN }
+    private enum Target { PANEL,SLOT,PERSON,RUG,STRIPES,TILES,FLOAT,THIN,LOW,FLAT }
 
     private static Scene view(int i,double height,Target t,boolean light,boolean jitter,boolean turn){
         double x=turn?0:.104*(i-4),z=turn?0:.025*(i-4);
@@ -34,19 +34,22 @@ public final class BaseContourTest {
             boolean panel=Math.abs(face.x())<.29&&face.y()>=0&&face.y()<=.64;
             boolean body=switch(t){
                 case PANEL,PERSON -> panel;
+                case LOW -> panel&&face.y()<.39;
                 case SLOT -> panel&&(face.y()<.21||face.y()>.32||Math.abs(face.x())>.125);
                 case FLOAT -> panel&&face.y()>.25;
                 case THIN -> panel&&face.y()<.055;
                 default -> false;
             };
             boolean fill=switch(t){
-                case RUG -> rug;
+                case RUG,FLAT -> rug;
                 case STRIPES -> rug&&Math.cos(30*floor.x())>0;
                 case TILES -> floor.z()<-.65&&floor.z()>-2.4
                     &&Math.sin(17*floor.x())*Math.cos(18*floor.z())>0;
                 default -> body;
             };
             grey[k]=(byte)((fill==light?196:42)+(jitter?i%3*3+(k*97+i*23)%11-5:0));
+            if(t==Target.LOW||t==Target.FLAT)
+                grey[k]=(byte)((fill==light?123:59)+(jitter?i%3*3+(k*97+i*23)%11-5:0));
             if(t==Target.PERSON&&body){
                 kinds[k]=(byte)SceneObjects.PERSON;confidence[k]=(byte)255;
             }else front[k]=body;
@@ -113,6 +116,7 @@ public final class BaseContourTest {
             }
             check(bad==0&&rotation==0,"gap, floor, moving mask or pure rotation: "+t);
             if(t==Target.PANEL||t==Target.SLOT)check(good>total/10,"missing vertical surface: "+t);
+            if(t==Target.LOW)check(good>total/12,"low contrast panel");
             if(t==Target.THIN)check(good==0,"ignored ground margin");
             System.out.printf("%s confirmed=%d/%d spill=%d turn=%d%n",t,good,total,bad,rotation);
         }

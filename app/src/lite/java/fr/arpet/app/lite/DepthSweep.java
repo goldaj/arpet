@@ -47,7 +47,7 @@ final class DepthSweep {
     private final double[] patch=new double[WIDTH*WIDTH];
     private final double[] offX=new double[WIDTH*WIDTH],offY=new double[WIDTH*WIDTH];
 
-    void clear(){keys.clear();history.clear();support=null;upright.clear();base.begin();phase=0;}
+    void clear(){keys.clear();history.clear();alignment.clear();support=null;upright.clear();base.begin();phase=0;}
     UprightSweep.Review uprights(){return upright.latest();}
     BaseContour.Review contacts(){return base.latest();}
     int restored(){return history.restored();}
@@ -158,9 +158,9 @@ final class DepthSweep {
         }
         if(key==null)return new Result(Collections.emptyList(),0,0,0,-1,history.merge(now,null),null,review(now));
         if(available>0){
-            key=alignment.refine(now,key);
+            key=alignment.refine(now,key,stride<=2);
             // Avoid adding work for distant witnesses under load.
-            for(int j=0;j<Math.min(available,stride>2?2:6);j++)checks[j]=alignment.refine(now,checks[j]);
+            for(int j=0;j<Math.min(available,stride>2?2:6);j++)checks[j]=alignment.refine(now,checks[j],stride<=2&&j<3);
         }
         int capacity=((f.width()+5)/6)*((f.height()+5)/6);
         if(witness.length<capacity)witness=new int[capacity];

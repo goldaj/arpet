@@ -439,6 +439,7 @@ final class ScenePerception {
             "slow",q.strained,"stereoStride",timing.stride(),
             "baselineM",measured?stereo.baseline():0,"tested",measured?stereo.tested():0,
             "keyNs",measured?stereo.keyTime():-1,
+            "epipolarFits",measured?sweep.alignment.lineFits:0,"epipolarPairs",measured?sweep.alignment.linePairs:0,
             "refinedPairs",measured?sweep.alignment.fits:0,"pairGroundMatches",measured?sweep.alignment.samples:0,
             "maxPairCorrectionM",measured?sweep.alignment.longest:0,"maxPairAngleRad",measured?sweep.alignment.turn:0,
             "planeComparedPx",matte==null?0:matte.verifiedPixels(),"topPixels",matte==null?0:matte.topPixels(),

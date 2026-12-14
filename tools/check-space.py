@@ -54,6 +54,8 @@ def assess(rows, start, end):
     seen = set()
     render = None
     semantics = Counter()
+    room = Counter()
+    models = {}
     for when, event, d in rows:
         if event == 'pet.draw':
             render = d
@@ -71,6 +73,27 @@ def assess(rows, start, end):
             metrics['projections'] += 1
             metrics['projections_vides'] += int(not d.get('pixels'))
             metrics['pixels_carte'] += d.get('atlasPixels', 0)
+        if event == 'lite.room3d':
+            # Snapshot counters may span several clips or reset on a room change.
+            room['mesures'] += 1
+            room['sans_rayon'] += int(not d.get('rays'))
+            room['sans_localisation_ni_rayon'] += int(not d.get('located') and not d.get('rays'))
+            room['rayons_multivues'] += d.get('multiRays', 0)
+            room['raccords'] += int(bool(d.get('inliers')))
+            room['recalées'] += int(bool(d.get('aligned')))
+            room['avec_prévisions'] += int(bool(d.get('predictions')))
+            room['avec_ancienne_visite'] += int(bool(d.get('oldCells')))
+            room['avec_retour_interne'] += int(bool(d.get('returningCells')))
+            room['vues_rattachées'] += d.get('joined', 0)
+            if d.get('shots'):
+                room['dernières_vues_cumulées'] = d['shots']
+                room['dernières_zones_cumulées'] = d.get('zones', 0)
+            if d.get('zoneReason') in {'epoch', 'lens', 'gap', 'conflict', 'jump', 'uncertain', 'start'}:
+                room['rupture_' + d['zoneReason']] += 1
+        if event == 'lite.learning' and d.get('task') in {'TRACK', 'DETECT', 'PLACE', 'ROUTE'}:
+            models[d['task']] = {k: d[k] for k in ('sessions', 'examples', 'positive', 'adjusted', 'influence',
+                'onlineBrier', 'baseBrier', 'rateBrier', 'sessionOutcomes', 'sessionWalks',
+                'sessionCompleted', 'sessionBaseBrier', 'sessionUsedBrier') if k in d}
         if event != 'lite.spatial':
             continue
         if 'topPixels' in d:
@@ -86,12 +109,29 @@ def assess(rows, start, end):
             continue
         seen.add(d['captureNs'])
         metrics['mesures'] += 1
+        metrics['sans_point_confirmé'] += int(not d.get('checked'))
+        metrics['paires_épipolaires'] += d.get('epipolarFits', 0)
+        metrics['pauses_revérifiées'] += int(bool(d.get('pauseTested')))
         metrics['plateaux'] += int(bool(d.get('shelves')))
         if render and intersects(render, d.get('shelfData') or [], footprints=d.get('shelfTiles') or []):
             metrics['intersections'] += 1
             if render.get('coverEstimate') == 0:
                 metrics['intersections_à_zéro'] += 1
-    return dict(metrics, sources_objets=dict(semantics))
+    return dict(metrics, sources_objets=dict(semantics), carte=dict(room), derniers_modèles=models)
+
+
+def recordings(path):
+    markers = {}
+    for _, kind, data in events(path, {'video.start', 'video.stop', 'lite.learningClip'}):
+        if kind == 'video.start':
+            markers = {}
+        elif kind == 'video.stop':
+            if data.get('startMs', -1) >= 0:
+                yield data, markers
+            markers = {}
+        elif data.get('boundary') == 'end' and data.get('task') in {'TRACK', 'DETECT', 'PLACE', 'ROUTE'}:
+            markers[data['task']] = {k: data[k] for k in ('sessions', 'valid', 'total', 'outcomes', 'adjusted',
+                'walks', 'completed', 'baseBrier', 'usedBrier', 'influence') if k in data}
 
 
 def main():
@@ -101,18 +141,21 @@ def main():
     parser.add_argument('--start', type=float, default=0)
     parser.add_argument('--end', type=float)
     a = parser.parse_args()
-    clips = [d for _, _, d in events(a.journal, {'video.stop'}) if d.get('startMs', -1) >= 0]
+    clips = list(recordings(a.journal))
     index = a.video if a.video is not None else len(clips)
     if not 1 <= index <= len(clips):
         parser.error('prise introuvable')
-    clip = clips[index - 1]
+    clip, markers = clips[index - 1]
     origin = clip['startMs']
     end = clip['stopMs'] if a.end is None else min(clip['stopMs'], origin+1000*a.end)
     start = origin+1000*a.start
     if not origin <= start < end:
         parser.error('intervalle hors de la prise')
-    print(json.dumps(assess(events(a.journal, {'lite.spatial', 'pet.draw', 'lite.occlusion'}),
-                            start, end), ensure_ascii=False))
+    chosen = {'lite.spatial', 'pet.draw', 'lite.occlusion', 'lite.room3d', 'lite.learning'}
+    result = assess(events(a.journal, chosen), start, end)
+    if start == origin and end == clip['stopMs'] and markers:
+        result['modèles_de_la_prise'] = markers
+    print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == '__main__':

@@ -119,7 +119,8 @@ public final class ReliefReplay {
             learner.begin();atlas.learning=new SpatialLearning(learner);
         }
         var prior=SurfaceAtlas.Model.EMPTY;
-        int skip=Integer.getInteger("arpet.skip",1),number=0,aux=0,total=0;
+        int skip=Integer.getInteger("arpet.skip",1),number=0,aux=0,total=0,realigned=0;
+        double noise=Integer.getInteger("arpet.noiseMM",0)*.001;
         var extra=new java.util.ArrayDeque<DepthSweep.View>();
         String save=System.getProperty("arpet.samples");
         try(var samples=save==null?null:new java.io.DataOutputStream(new java.io.BufferedOutputStream(Files.newOutputStream(Path.of(save))));
@@ -128,6 +129,11 @@ public final class ReliefReplay {
             for(var item:origin){
                 var frame=item.view().image();
                 var camera=item.camera();
+                if(noise>0){
+                    var shift=new SceneTriangulation.V(noise*Math.sin(1.7*number),noise*Math.sin(2.5*number),noise*Math.cos(.68*number));
+                    camera=new SceneTriangulation.Camera(camera.time(),camera.centre().plus(shift),
+                        camera.right(),camera.up(),camera.forward(),camera.cx(),camera.cy(),camera.fx(),camera.fy());
+                }
                 SceneObjects.Mask mask=null;
                 if(in!=null){
                     if(in.readLong()!=camera.time()||in.readInt()!=Arrays.hashCode(frame.grey()))throw new IOException("Images différentes");
@@ -145,6 +151,7 @@ public final class ReliefReplay {
                     continue;
                 }
                 var result=sweep.measure(view,stride,new ArrayList<>(extra));
+                realigned+=sweep.alignment.fits;
                 aux+=sweep.extraSamples();total+=result.checked();
                 report.contacts(sweep.contacts());
                 if(atlas.learning!=null)atlas.learning.observe(view,result,prior);
@@ -166,6 +173,7 @@ public final class ReliefReplay {
             if(in!=null&&in.read()!=-1)throw new IOException("Fin de masques attendue");
         }
         report.report();
+        System.out.printf("Paires recalées %d · profondeur vérifiée %d%n",realigned,total);
         if(skip>1)System.out.printf("Appuis %d dont auxiliaires %d%n",total,aux);
         if(online!=null){
             Files.write(Path.of(online),learner.encode());

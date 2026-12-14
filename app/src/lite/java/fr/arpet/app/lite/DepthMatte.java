@@ -82,7 +82,10 @@ final class DepthMatte {
             if(stereo.field()!=null)for(int i=0;i<fresh.length;i++)if(stereo.field()[i]!=0)fresh[i]=0;
             if(mask!=null)mask.clearMoving(fresh);
         }
-        if(model!=null&&stereo.checked()>=3)atlasPixels+=DepthLinks.join(view,depth);
+        if(model!=null&&stereo.checked()>=3){
+            atlasPixels+=DepthLinks.join(view,depth);
+            atlasPixels+=SurfaceInterior.join(view,depth);
+        }
         for(byte d:depth)if(d!=0)mesh++;
         if(mask!=null)for(var object:objects){
             if(!object.usable()||object.top()!=null)continue;
