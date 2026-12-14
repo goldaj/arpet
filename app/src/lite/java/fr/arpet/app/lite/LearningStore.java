@@ -27,7 +27,8 @@ final class LearningStore {
     });
     private volatile long saved=-1;
     volatile boolean fault;
-    private LearningStore(Context c){
+    private boolean counted;
+    LearningStore(Context c){
         file=new AtomicFile(new File(c.getNoBackupFilesDir(),"learning.v1"));
         prefs=c.getSharedPreferences("scene",0);
         model.enable(prefs.getBoolean("learning",true));
@@ -50,14 +51,21 @@ final class LearningStore {
         }
         catch(IOException|RuntimeException failure){error("read");}
     }
-    void enable(boolean on){
+    synchronized void startSession(){
+        counted=model.enabled();
+        if(counted){model.begin();checkpoint(false);}
+    }
+    boolean persisted(){return !fault&&saved==model.revision();}
+    synchronized void enable(boolean on){
         model.enable(on);prefs.edit().putBoolean("learning",on).apply();
-        if(on)model.begin();
+        if(on&&!counted){model.begin();counted=true;}
         checkpoint(true);
     }
     void forget(){
         model.reset();
-        writer.execute(()->{file.delete();save();});
+        // Replace atomically. Deleting first could replay the bundled
+        // seed if the process died before the new file was committed.
+        checkpoint(true);
         log();
     }
     private void error(String kind){fault=true;SessionLog.event("lite.learningError","reason",kind);}
@@ -69,12 +77,14 @@ final class LearningStore {
         });
     }
     private void save(){
-        long version=model.revision();
-        byte[] bytes=model.encode();
+        long version;byte[] bytes;
+        synchronized(model){version=model.revision();bytes=model.encode();}
         FileOutputStream out=null;
         try{
             out=file.startWrite();out.write(bytes);file.finishWrite(out);
             saved=version;fault=false;
+            if(SessionLog.enabled())SessionLog.event("lite.learningSaved","revision",version,
+                "sessions",model.sessions(),"bytes",bytes.length,"current",persisted());
         }catch(IOException|RuntimeException invalid){
             if(out!=null)file.failWrite(out);
             error("write");
@@ -87,11 +97,12 @@ final class LearningStore {
             SessionLog.event("lite.learning","task",kind.name(),"enabled",model.enabled(),
                 "sessions",model.sessions(),"examples",s.examples(),"positive",s.yes(),
                 "baseBrier",s.baseline(),"rateBrier",s.blind(),"onlineBrier",s.candidate(),"influence",s.influence(),
-                "adjusted",s.applied(),"persisted",saved==model.revision(),"fault",fault);
+                "adjusted",s.applied(),"persisted",persisted(),"fault",fault);
         }
     }
     String report(){
-        StringBuilder text=new StringBuilder("Sur cet appareil · ").append(model.sessions()).append(" sessions Lite\n");
+        long visits=model.sessions();
+        StringBuilder text=new StringBuilder("Apprentissage sur ").append(visits).append(visits>1?" sessions Lite":" session Lite").append("\n");
         String[] names={"Suivi de la caméra","Fiabilité du relief","Appui au sol","Choix du trajet"};
         for(var task:SessionLearning.Task.values()){
             var s=model.score(task);

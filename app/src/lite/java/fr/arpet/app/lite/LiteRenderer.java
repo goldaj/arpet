@@ -128,7 +128,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void active(boolean value){
         active=value;
         assist.active(value);
-        if(value&&!learningBegan){learningBegan=true;experience.model.begin();}
+        if(value&&!learningBegan){learningBegan=true;experience.startSession();}
         spatial.perception.active(value);
         if(!value){experience.log();experience.checkpoint(true);}
         if(!value)luma.disable();

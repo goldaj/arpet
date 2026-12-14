@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import zipfile
+import zlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +67,20 @@ def check(args):
                        p in ("assets/astronaut.jpg", "assets/chelsea.jpg", "assets/camera.jpg", "assets/chair.jpg",
                              "assets/astronaut.png", "assets/chelsea.png", "assets/camera.png")
                        for p in archive.namelist()), "Données de test présentes dans le paquet principal")
+        visits = "assets/visit.bin" in archive.namelist()
+        models = "assets/initial.learn" in archive.namelist()
+        verify(args.previous or not (visits or models), "Données privées dans le paquet standard")
+        if args.learning:
+            verify(models and archive.read("assets/initial.learn") == args.learning.read_bytes(),
+                   "Agrégat d’apprentissage absent ou différent")
+        if models:
+            seed = archive.read("assets/initial.learn")
+            verify(len(seed) == 560 and seed[:4] == b"APL1" and
+                   zlib.crc32(seed[:-4]) == int.from_bytes(seed[-4:], 'big'),
+                   "Agrégat d’apprentissage invalide")
+        if args.visit:
+            verify(visits and archive.read("assets/visit.bin") == args.visit.read_bytes(),
+                   "Récupération chiffrée absente ou différente")
         verify(any("arcore_sdk" in p for p in archive.namelist()), "Bibliothèque ARCore absente")
         verify("assets/scene.tflite" in archive.namelist() and
                hashlib.sha256(archive.read("assets/scene.tflite")).hexdigest() ==
@@ -102,6 +117,8 @@ if __name__ == "__main__":
     p.add_argument("--tools", type=Path, default=Path(os.environ.get("ANDROID_HOME", "."))/"build-tools"/"35.0.0")
     p.add_argument("--previous", type=Path)
     p.add_argument("--pose-config", type=Path)
+    p.add_argument("--learning", type=Path)
+    p.add_argument("--visit", type=Path)
     try:
         check(p.parse_args())
     except (OSError, zipfile.BadZipFile, subprocess.SubprocessError, UnicodeError):

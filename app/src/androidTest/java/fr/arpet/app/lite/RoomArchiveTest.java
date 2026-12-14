@@ -16,8 +16,42 @@ public final class RoomArchiveTest {
     private static final LiteGeometry.Crop CROP=new LiteGeometry.Crop(1,1,.4,.6,0);
     private Context isolated(){
         return new ContextWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext()){
+            @Override public android.content.SharedPreferences getSharedPreferences(String name,int mode){
+                return super.getSharedPreferences("qa-archive-"+name,mode);
+            }
             @Override public File getNoBackupFilesDir(){return getDir("qa-archive",Context.MODE_PRIVATE);}
         };
+    }
+    @Test public void resumeLearningOutsideThePreviousRoom()throws Exception{
+        var c=isolated();
+        var file=new File(c.getNoBackupFilesDir(),"learning.v1");
+        var data=new android.util.AtomicFile(file);data.delete();
+        try{
+            var first=new LearningStore(c);
+            first.startSession();
+            for(var k:SessionLearning.Task.values()){
+                var q=first.model.predict(k,.55,0,1,0,0,0,0,0,0);
+                assertTrue(first.model.observe(q,true));
+            }
+            first.enable(false);first.enable(true);first.checkpoint(true);
+            expectSaved(first,data);
+            var next=new LearningStore(c);next.startSession();
+            assertEquals(2,next.model.sessions());
+            for(var k:SessionLearning.Task.values())assertEquals(1,next.model.score(k).examples());
+            next.forget();
+            expectSaved(next,data);
+            var cleared=new LearningStore(c);
+            assertEquals(0,cleared.model.sessions());
+            for(var k:SessionLearning.Task.values())assertEquals(0,cleared.model.score(k).examples());
+        }finally{data.delete();}
+    }
+    private static void expectSaved(LearningStore store,android.util.AtomicFile file)throws Exception{
+        byte[] expected=store.model.encode();
+        for(int i=0;i<200;i++){
+            if(store.persisted()&&file.getBaseFile().isFile()&&java.util.Arrays.equals(expected,file.readFully()))return;
+            Thread.sleep(10);
+        }
+        fail("État non sauvegardé");
     }
     private MetricView sample(long generation,int index){
         var camera=new Camera((1200+index*400)*MS,new V((index%5)*.24,1.4,0),
