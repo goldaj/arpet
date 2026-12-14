@@ -46,6 +46,10 @@ final class HeightAgreement {
         if(quiet)allowed=Math.min(allowed,.048+Math.max(0,dir*expected));
         double excess=Math.max(0,Math.abs(raw)-allowed);
         double weight=quiet?.94:Math.min(.97,(count==0?.24:.50)+.53*risk);
+        // In the normal range a continuous, supported optical trajectory
+        // outranks the accumulated velocity. Limit soft braking to real
+        // contradictions or a growing risk near a calibration limit.
+        if(!quiet)weight*=risk;
         double correction=-dir*Math.min(.055,excess*dt*weight);
         double adjusted=measured+correction;
         double mean=(adjusted-height)/dt;

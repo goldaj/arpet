@@ -29,6 +29,12 @@ public final class HeightAgreementTest {
         check(trace(1.18,false)<.01,"genuine bend");
         check(trace(-.45,false)<.01,"legitimate lift above calibration");
         check(trace(0,true)<.12,"unsupported jumps");
+        var normal=new HeightAgreement();var motion=new VerticalMotion();
+        normal.reset(1.48);normal.reference(T,1.48);
+        for(int i=0;i<=12;i++)motion.sample(T+i*10*MS,9.80665+.2*Math.sin(i*.5));
+        check(normal.estimate(motion,T+100*MS,1.44).correction()==0,"no clipping of a normal descent");
+        normal.reference(T,2.25);
+        check(normal.estimate(motion,T+100*MS,2.32).correction()<-.01,"brake unsupported height drift");
         var scale=new HeightAgreement();var imu=new VerticalMotion();
         scale.reset(1.65);scale.reference(T,2.24);
         for(int i=0;i<=20;i++)imu.sample(T+i*10*MS,9.80665);
