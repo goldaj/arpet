@@ -84,6 +84,14 @@ android {
                 throw new GradleException('Répertoire de récupération invalide')
             release.assets.srcDir source
         }
+        if (providers.gradleProperty('privateUpdate').orNull == 'true' &&
+                providers.gradleProperty('learningDirectory').isPresent()) {
+            def source = file(providers.gradleProperty('learningDirectory').get())
+            if (!source.isDirectory() || source.list().toList() != ['initial.learn'] ||
+                    new File(source,'initial.learn').length() != 560)
+                throw new GradleException('État des modèles invalide')
+            release.assets.srcDir source
+        }
         main {
             java.srcDirs += ['src/ar/java', 'src/simulation/java', 'src/lite/java']
             assets.srcDir sceneAssets

@@ -107,6 +107,37 @@ final class FreeFraming {
         return new Aim(null,delta>0?Reason.DOWN:Reason.UP,step);
     }
 
+    /** Prefer a nearby, visible, measured landing to an obstructed ray.
+     * Only for automatic Libre framing. Never alters a user's fixed tap. */
+    static Aim refine(Aim first,PlacementView image,Vec2 owner,double maximum,
+                      PetTouch.Area area,int width,int height,RoomMap map){
+        if(first.point()==null||image==null||owner==null||map==null)return first;
+        Vec2 p=first.point(),delta=p.minus(owner);
+        boolean available=map.canOccupy(p);
+        if(available&&map.terrain.model().cloud().isEmpty())return first;
+        double best=available?map.landing(p)+.085:-1;
+        Vec2 chosen=p;
+        if(best>.94)return first;
+        if(area!=null&&(area.width()!=width||width<=0||height<=0))area=null;
+        double top=area==null?.16:Math.max(.02,area.top()/(double)height+.012);
+        double bottom=area==null?.78:Math.min(.98,area.bottom()/(double)height-.012);
+        double radius=delta.length();
+        for(int i=-2;i<=2;i++){
+            double yaw=i*.105,cos=Math.cos(yaw),sin=Math.sin(yaw);
+            var axis=new Vec2(delta.x()*cos-delta.z()*sin,delta.x()*sin+delta.z()*cos).unit();
+            for(int j=-1;j<=1;j++){
+                if(i==0&&j==0)continue;
+                double r=radius+.21*j;
+                if(r<PetTuning.PREFERRED_MIN||r>maximum)continue;
+                Vec2 q=owner.plus(axis.times(r));
+                if(!fits(image,q,top,bottom,area,height)||!map.canOccupy(q))continue;
+                double score=map.landing(q)-.24*q.distance(p);
+                if(score>best){best=score;chosen=q;}
+            }
+        }
+        return chosen==p?first:new Aim(chosen,Reason.LOWER,0);
+    }
+
     /** A framing suggestion only. Never change the setting or place Moka
      * in a different ring without the user's choice. */
     static double suggest(PlacementView image,Vec2 owner,long now,int stream,double current,

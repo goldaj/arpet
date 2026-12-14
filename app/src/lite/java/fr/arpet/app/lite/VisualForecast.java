@@ -4,16 +4,22 @@ import java.util.Arrays;
 
 /** Probability of the next analysis being rejected. Only schedules work.
  * The four forecasts are scored against the FOLLOWING observed outcome.
- * Session calibration and adaptation are never serialized. */
+ * Short-term votes reset on loss. Only the residual model learns across sessions. */
 final class VisualForecast {
     private static final long MS=1_000_000L;
     private double history=.5,slow=.5,bias,probability=.5;
     private long last;
+    SessionLearning learning;
+    private SessionLearning.Trial pending;
+    private boolean trainable=true;
     private final double[] costs=new double[4],p=new double[4];
     double risk(){return probability;}
     double raw(){return p[0];}
-    void reset(){last=0;history=slow=probability=.5;bias=0;Arrays.fill(costs,0);Arrays.fill(p,0);}
-    void observe(VisualWorker.Measurement m,boolean accepted){
+    void reset(){pending=null;last=0;history=slow=probability=.5;bias=0;Arrays.fill(costs,0);Arrays.fill(p,0);}
+    void observe(VisualWorker.Measurement m,boolean accepted){observe(m,accepted,true);}
+    void observe(VisualWorker.Measurement m,boolean accepted,boolean eligible){
+        trainable=eligible;
+        if(!eligible)pending=null;
         var a=m.anchor();
         var f=m.relative()!=null?m.relative():a==null?null:a.fit();
         var flow=m.result();
@@ -27,6 +33,7 @@ final class VisualForecast {
         long dt=time-last;
         double lost=accepted?0:1;
         if(last>0&&dt>=35*MS&&dt<=380*MS){
+            if(learning!=null&&pending!=null&&trainable)learning.observe(pending,!accepted);
             bias=Math.max(-3,Math.min(3,.998*bias+.18*(lost-p[1])));
             for(int i=0;i<costs.length;i++){
                 double delta=p[i]-lost;
@@ -50,6 +57,10 @@ final class VisualForecast {
             sum+=p[i]*w;votes+=w;
         }
         probability=sum/votes;
+        pending=trainable&&learning!=null&&learning.enabled()?learning.predict(SessionLearning.Task.TRACK,probability,
+            lost,history-.5,weak,move,gap,cap(flowError,.06),relative?1:0,cap(features,50)):null;
+        if(pending!=null)probability=Math.max(0,Math.min(1,probability+pending.used()-pending.base()));
+        trainable=true;
     }
     private static double cap(double x,double limit){return Double.isFinite(x)?Math.max(0,Math.min(1,x/limit)):0;}
     private static double sigmoid(double x){return 1/(1+Math.exp(-Math.max(-24,Math.min(24,x))));}

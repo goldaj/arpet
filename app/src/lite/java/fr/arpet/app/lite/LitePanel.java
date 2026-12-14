@@ -128,6 +128,18 @@ final class LitePanel implements LiteInteraction.Listener {
         panel.addView(manage,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
         manage.setOnClickListener(v->PlaceDialog.manage(context,renderer.spatial.perception,this::learn));
         Ui.gap(panel,10);
+        var learning=renderer.experience;
+        SceneSettings.toggle(panel,"Apprendre entre les sessions",learning.model.enabled(),false,learning::enable);
+        panel.addView(Ui.label(context,"Suivi, relief, placement et trajets. Les réglages appris restent sur ce téléphone et servent dans toutes les pièces.",13,0xFFE0EAE5));
+        Button progress=Ui.button(context,"Voir l’apprentissage de Moka",Ui.LIGHT,0x24FFFFFF,14);
+        panel.addView(progress,new LinearLayout.LayoutParams(-1,Ui.dp(context,48)));
+        progress.setOnClickListener(v->new android.app.AlertDialog.Builder(context)
+            .setTitle("Apprentissage de Moka").setMessage(learning.report())
+            .setPositiveButton("Fermer",null).setNeutralButton("Réinitialiser…",(dialog,which)->
+                new android.app.AlertDialog.Builder(context).setTitle("Effacer les progrès appris ?")
+                    .setMessage("Les quatre modèles locaux repartiront de leur état initial. Tes lieux et tes enregistrements resteront disponibles.")
+                    .setPositiveButton("Effacer",(d,i)->learning.forget()).setNegativeButton("Annuler",null).show()).show());
+        Ui.gap(panel,12);
         if(SceneSettings.remote()){
             prefs.assistControl(panel,false,enabled->gl.accept(()->renderer.assist.enable(enabled)));
             panel.addView(Ui.label(context,"Via Tailscale, mesures de mouvement uniquement. Le suivi local continue hors ligne.",12,0xFFD8E8DE));

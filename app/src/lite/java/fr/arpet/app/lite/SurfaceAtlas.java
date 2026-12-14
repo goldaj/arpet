@@ -81,6 +81,7 @@ final class SurfaceAtlas {
     }
     private final HashMap<Long,Cell> cells=new HashMap<>();
     private int retired,conflicts;
+    SpatialLearning learning;
     private long time=-1;
     void clear(){cells.clear();retired=conflicts=0;time=-1;}
     private static long key(V v){
@@ -101,7 +102,7 @@ final class SurfaceAtlas {
         time=c.time();
         ArrayList<V> positive=new ArrayList<>();
         for(var p:stereo.points()){
-            if(p.score()<.81||SceneObjects.moving(p.label())||!p.checked()&&p.score()<.93)continue;
+            if(learning!=null?!learning.usable(stereo,p):p.score()<.81||SceneObjects.moving(p.label())||!p.checked()&&p.score()<.93)continue;
             Cell sample=observe(p.world(),c,p.label(),p.checked());
             if(sample!=null&&frame!=null&&p.checked()&&sample.sampled!=c.time()){
                 sample.tone=frame.at(p.x(),p.y());sample.sampled=c.time();

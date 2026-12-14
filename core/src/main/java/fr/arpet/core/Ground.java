@@ -23,6 +23,8 @@ public interface Ground {
         default double familiarity(Vec2 at) { return 0; }
         /** Recent exposure breaks ties among valid destinations only. */
         default double coverage(Vec2 at) { return 0; }
+        /** Tie-break admissible paths only. Never grants passage. */
+        default double preference(Vec2 from, Vec2 to) { return 0; }
     }
 
     /** Ground tracking/support, independently of any obstacle estimate. */

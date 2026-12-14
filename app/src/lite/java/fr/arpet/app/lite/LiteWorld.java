@@ -30,6 +30,7 @@ final class LiteWorld {
     }
     boolean movementEnabled(){return pet.movementEnabled();}
     boolean blocked(){return pet.blocked();}
+    Vec2 waypoint(){return pet.waypoint();}
     boolean placed(){return pet.hasPosition();}
     PetController.Snapshot snapshot(){return pet.snapshot();}
     fr.arpet.core.Attention attention(){return pet.attention();}

@@ -37,6 +37,7 @@ final class ScenePerception {
     private final StereoBudget budget=new StereoBudget();
     private final HeldSurface still=new HeldSurface();
     private final SurfaceAtlas atlas=new SurfaceAtlas();
+    private final SpatialLearning learning;
     private final MaskWorker detector;
     private boolean loaded;
     private volatile Ticket flight;
@@ -73,6 +74,8 @@ final class ScenePerception {
     ScenePerception(Context context,MaskWorker.Factory factory){
         detector=new MaskWorker(factory);
         var app=context.getApplicationContext();shelf=new PlaceShelf(app);
+        learning=new SpatialLearning(LearningStore.get(app).model);
+        atlas.learning=learning;
         var prefs=app.getSharedPreferences("scene",0);
         enabled=prefs.getBoolean("localObjects",true);
         places=prefs.getBoolean("usePlaces",true);
@@ -128,7 +131,7 @@ final class ScenePerception {
         detector.release();loaded=false;resetWorker();inferCost=geometryCost=0;disabled=false;
     }
     private void resetWorker(){
-        flight=null;semantic=null;familiar=null;atlas.clear();sweep.clear();budget.reset();
+        flight=null;semantic=null;familiar=null;learning.clear();atlas.clear();sweep.clear();budget.reset();
         model=SurfaceAtlas.Model.EMPTY;nextInfer=0;failed=0;
     }
 
@@ -336,7 +339,11 @@ final class ScenePerception {
         var stereo=measured?sweep.measure(view,stride):
             new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         long solved=SystemClock.elapsedRealtimeNanos();
-        if(measured)model=atlas.update(raw.camera(),stereo,q.lines,raw.image());
+        if(generation!=q.token)return;
+        if(measured){
+            learning.observe(view,stereo,model);
+            model=atlas.update(raw.camera(),stereo,q.lines,raw.image());
+        }
         else if(held&&!model.cloud().isEmpty()&&t-model.time()>675*MS)
             model=atlas.hold(raw.camera());
         else if(!held&&t-model.time()>1_800*MS){model=SurfaceAtlas.Model.EMPTY;atlas.clear();sweep.clear();}

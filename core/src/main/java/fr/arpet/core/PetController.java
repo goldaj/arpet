@@ -162,6 +162,7 @@ public final class PetController {
 
     public boolean called() { return called; }
     public boolean blocked() { return blocked; }
+    public Vec2 waypoint() { return detour == null ? destination : detour; }
     public boolean hasPosition() { return position != null; }
     public Vec2 position() { return position; }
 
@@ -476,7 +477,7 @@ public final class PetController {
                 double novelty=previousStop==null?0:Math.min(.8,candidate.distance(previousStop));
                 double room=Math.min(.35,Math.max(0,map.room(position,candidate)));
                 double score=.40*novelty+.8*room+.24*map.familiarity(candidate)-.006*i;
-                score+=.39*map.coverage(candidate);
+                score+=.39*map.coverage(candidate)+map.preference(position,candidate);
                 score-=.85*Math.max(0,d-range.anticipate());
                 if(discovery!=null&&(lastDiscovery==null||lastDiscovery.distance(discovery)>.40)){
                     score+=1.25*Math.max(0,1-Math.abs(.62-candidate.distance(discovery)));
@@ -603,6 +604,7 @@ public final class PetController {
                     if (reverse && !ground.supportsSegment(p, goal)) continue;
                     double penalty = reverse ? .30 : 0;
                     double cost = p.distance(goal) + .25 * offset / 90 + penalty;
+                    if (ground instanceof Ground.Navigation nav) cost -= .4 * nav.preference(position,p);
                     if (cost < score) { score = cost; best = p; side = sign; }
                 }
             }

@@ -195,7 +195,7 @@ final class TrackingLoop {
             altitude.reference(time,atCapture.height());
             cause="téléphone immobile";
             capture=-1;atCapture=null;
-            forecast.observe(m,accepted);
+            forecast.observe(m,accepted,false);
             return m;
         }
         if(retryGeneration>=0){
@@ -381,7 +381,7 @@ final class TrackingLoop {
         memorySize=memory.size();
         if(m.anchor()==null||!m.anchor().seed())stats.observation(time,now,accepted);
         capture=-1;atCapture=null;
-        forecast.observe(selected,accepted);
+        forecast.observe(selected,accepted,selected.anchor()==null||!selected.anchor().seed());
         return selected;
     }
 

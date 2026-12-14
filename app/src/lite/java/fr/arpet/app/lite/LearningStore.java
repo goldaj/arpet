@@ -1,0 +1,105 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.util.AtomicFile;
+import fr.arpet.app.SessionLog;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** One instance for the foreground application. Persist the aggregate on a
+ * single low-priority thread, never the training examples in RAM. */
+final class LearningStore {
+    private static LearningStore instance;
+    static synchronized LearningStore get(Context c){
+        if(instance==null)instance=new LearningStore(c.getApplicationContext());
+        return instance;
+    }
+    final SessionLearning model=new SessionLearning();
+    private final AtomicFile file;
+    private final android.content.SharedPreferences prefs;
+    private final AtomicBoolean pending=new AtomicBoolean();
+    private final java.util.concurrent.ExecutorService writer=Executors.newSingleThreadExecutor(r->{
+        var thread=new Thread(()->{android.os.Process.setThreadPriority(10);r.run();},"ARPet-apprentissage");
+        thread.setDaemon(true);return thread;
+    });
+    private volatile long saved=-1;
+    volatile boolean fault;
+    private LearningStore(Context c){
+        file=new AtomicFile(new File(c.getNoBackupFilesDir(),"learning.v1"));
+        prefs=c.getSharedPreferences("scene",0);
+        model.enable(prefs.getBoolean("learning",true));
+        try(var in=file.openRead()){
+            if(in.available()>1024)throw new IOException();
+            byte[] data=new byte[in.available()];
+            new java.io.DataInputStream(in).readFully(data);
+            if(!model.restore(data))error("invalid");
+            else saved=model.revision();
+        }catch(java.io.FileNotFoundException empty){
+            // The private upgrade may contain an aggregate of the earlier
+            // launches. Reset persists an empty state and never repeats this.
+            try(var source=c.getAssets().open("initial.learn")){
+                if(source.available()>1024)throw new IOException();
+                byte[] data=new byte[source.available()];
+                new java.io.DataInputStream(source).readFully(data);
+                if(!model.restore(data))error("seed");
+            }catch(java.io.FileNotFoundException noSeed){/* public builds */}
+            catch(IOException|RuntimeException invalid){error("seed");}
+        }
+        catch(IOException|RuntimeException failure){error("read");}
+    }
+    void enable(boolean on){
+        model.enable(on);prefs.edit().putBoolean("learning",on).apply();
+        if(on)model.begin();
+        checkpoint(true);
+    }
+    void forget(){
+        model.reset();
+        writer.execute(()->{file.delete();save();});
+        log();
+    }
+    private void error(String kind){fault=true;SessionLog.event("lite.learningError","reason",kind);}
+    void checkpoint(boolean force){
+        if(!force&&!pending.compareAndSet(false,true))return;
+        writer.execute(()->{
+            try{if(saved!=model.revision())save();}
+            finally{if(!force)pending.set(false);}
+        });
+    }
+    private void save(){
+        long version=model.revision();
+        byte[] bytes=model.encode();
+        FileOutputStream out=null;
+        try{
+            out=file.startWrite();out.write(bytes);file.finishWrite(out);
+            saved=version;fault=false;
+        }catch(IOException|RuntimeException invalid){
+            if(out!=null)file.failWrite(out);
+            error("write");
+        }
+    }
+    void log(){
+        if(!SessionLog.enabled())return;
+        for(var kind:SessionLearning.Task.values()){
+            var s=model.score(kind);
+            SessionLog.event("lite.learning","task",kind.name(),"enabled",model.enabled(),
+                "sessions",model.sessions(),"examples",s.examples(),"positive",s.yes(),
+                "baseBrier",s.baseline(),"rateBrier",s.blind(),"onlineBrier",s.candidate(),"influence",s.influence(),
+                "adjusted",s.applied(),"persisted",saved==model.revision(),"fault",fault);
+        }
+    }
+    String report(){
+        StringBuilder text=new StringBuilder("Sur cet appareil · ").append(model.sessions()).append(" sessions Lite\n");
+        String[] names={"Suivi de la caméra","Fiabilité du relief","Appui au sol","Choix du trajet"};
+        for(var task:SessionLearning.Task.values()){
+            var s=model.score(task);
+            text.append("\n").append(names[task.ordinal()]).append(" · ").append(s.examples())
+                .append(s.examples()>1?" résultats":" résultat");
+            text.append(!model.enabled()?" · en pause":s.influence()>0?" · actif":" · en observation");
+        }
+        if(fault)text.append("\n\nStockage indisponible. Les progrès risquent d’être perdus.");
+        return text.append("\n\nUn résultat est compté quand une observation suivante permet la comparaison. Moka utilise un modèle quand il prédit mieux que le calcul de départ. Effacer l’apprentissage conserve tes lieux.").toString();
+    }
+}

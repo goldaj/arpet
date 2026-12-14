@@ -112,6 +112,13 @@ public final class ReliefReplay {
         var sweep=new DepthSweep();
         var atlas=new SurfaceAtlas();
         var report=new Quality();
+        var online=System.getProperty("arpet.learning");
+        var learner=new SessionLearning();
+        if(online!=null){
+            if(Files.exists(Path.of(online))&&!learner.restore(Files.readAllBytes(Path.of(online))))throw new IOException("État invalide");
+            learner.begin();atlas.learning=new SpatialLearning(learner);
+        }
+        var prior=SurfaceAtlas.Model.EMPTY;
         try(var in=args.length==1?null:new DataInputStream(new BufferedInputStream(Files.newInputStream(Path.of(args[1]))))){
             if(in!=null&&(in.readInt()!=0x41504d31||in.readInt()!=origin.size()))throw new IOException("Format APM1 attendu");
             for(var item:origin){
@@ -128,7 +135,8 @@ public final class ReliefReplay {
                 var view=new DepthSweep.View(frame,camera,mask);
                 var result=sweep.measure(view,stride);
                 report.contacts(sweep.contacts());
-                var model=atlas.update(camera,result,List.of(),frame);
+                if(atlas.learning!=null)atlas.learning.observe(view,result,prior);
+                var model=atlas.update(camera,result,List.of(),frame);prior=model;
                 var ranges=ObjectRanges.solve(view,result,model);
                 var matte=DepthMatte.build(view,result,ranges,model);
                 report.costs.add((System.nanoTime()-start)*1e-6);
@@ -137,5 +145,12 @@ public final class ReliefReplay {
             if(in!=null&&in.read()!=-1)throw new IOException("Fin de masques attendue");
         }
         report.report();
+        if(online!=null){
+            Files.write(Path.of(online),learner.encode());
+            for(var k:SessionLearning.Task.values())if(k!=SessionLearning.Task.TRACK){
+                var s=learner.score(k);
+                System.out.printf("modèle %s %d/%d %.4f / %.4f → %.4f actifs %d%n",k,s.yes(),s.examples(),s.baseline(),s.blind(),s.candidate(),s.applied());
+            }
+        }
     }
 }

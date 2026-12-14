@@ -21,6 +21,39 @@ final class RoomMap implements Ground.Navigation {
     final RoomTerrain terrain=new RoomTerrain();
     private final SupportedView stand=new SupportedView();
     int epoch;
+    SessionLearning learning;
+    private record Journey(long started,Vec2 origin,Vec2 goal,SessionLearning.Trial prediction){}
+    private Journey journey;
+    void travel(long time,Vec2 position,Vec2 waypoint,boolean walking,boolean blocked){
+        if(learning==null||!learning.enabled()||position==null||terrain.model().time()<=0){
+            journey=null;return;
+        }
+        if(journey!=null){
+            long dt=time-journey.started();
+            var goal=journey.goal();
+            double progress=journey.origin().distance(goal)-position.distance(goal);
+            if(dt<0||dt>1_800*MS||position.distance(journey.origin())>.85)journey=null;
+            else if(dt>=160*MS&&terrain.model().time()>journey.started()&&
+                    !supportsSegment(position,goal)){
+                // A new physical measurement obstructs the intended segment.
+                learning.observe(journey.prediction(),false);journey=null;
+            }else if(dt>=200*MS&&progress>.16&&!blocked&&supportsSegment(journey.origin(),position)){
+                learning.observe(journey.prediction(),true);journey=null;
+            }else if(!walking||blocked||waypoint==null)journey=null;
+        }
+        if(journey!=null||!walking||blocked||waypoint==null||position.distance(waypoint)<.25)return;
+        var goal=position.plus(waypoint.minus(position).unit().times(Math.min(.60,position.distance(waypoint))));
+        if(supportsSegment(position,goal))
+            journey=new Journey(time,position,goal,SpatialLearning.floor(learning,terrain.model(),position,goal));
+    }
+    double landing(Vec2 p){
+        var t=SpatialLearning.floor(learning,terrain.model(),null,p);
+        return t==null?.5:t.used();
+    }
+    @Override public double preference(Vec2 from,Vec2 to){
+        var t=SpatialLearning.floor(learning,terrain.model(),from,to);
+        return .70*SpatialLearning.adjustment(t);
+    }
     private final ArrayList<Post> posts=new ArrayList<>(CAPACITY);
     private long last=-1,seen=-1;
     private int added,contradicted,expired,checks;
@@ -47,7 +80,7 @@ final class RoomMap implements Ground.Navigation {
     int exitSteps(){return exitSteps;}
     int exitWaits(){return exitWaits;}
     void clear(){
-        epoch++;
+        epoch++;journey=null;
         posts.clear();last=seen=-1;
         flank.clear();seenFloor.clear();terrain.clear();stand.clear();
         added=contradicted=expired=checks=0;

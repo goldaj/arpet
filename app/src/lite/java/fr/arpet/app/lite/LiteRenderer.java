@@ -34,6 +34,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     private Waiting latest,previous;
     private final SceneLighting lighting=new SceneLighting();
     final SpatialDisplay spatial;
+    final LearningStore experience;
+    private long learningReport;
+    private boolean learningBegan;
     private final CoatBudget budget=new CoatBudget();
     void autoCoat(boolean value){budget.automatic(value);}
     private final Consumer<SurfaceTexture> surfaceReady;
@@ -105,6 +108,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
 
     LiteRenderer(android.content.Context context,LitePoseSource poseSource,ExposureHistory exposures,CameraLuma luma,Consumer<SurfaceTexture> surfaceReady,Consumer<String> message){
+        experience=LearningStore.get(context);
+        tracking.forecast.learning=experience.model;
+        tracking.room.learning=experience.model;
         spatial=new SpatialDisplay(context,tracking);
         if(poseSource instanceof StepPoseSource steps)steps.motion(tracking.vertical,tracking.fusion.motion,tracking.rest);
         this.luma=luma;this.exposures=exposures;this.poseSource=poseSource;this.surfaceReady=surfaceReady;this.message=message;
@@ -122,7 +128,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     void active(boolean value){
         active=value;
         assist.active(value);
+        if(value&&!learningBegan){learningBegan=true;experience.model.begin();}
         spatial.perception.active(value);
+        if(!value){experience.log();experience.checkpoint(true);}
         if(!value)luma.disable();
         if(value){tracking.direct.start();tracking.worker.start();tracking.scene.start();}
         else{displayed=null;lastFreeView=null;tracking.direct.stop();tracking.worker.stop();tracking.scene.stop();}
@@ -211,8 +219,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
     }
 
     private FreeFraming.Aim frameFree(PlacementView image,Vec2 owner,long now){
-        return FreeFraming.choose(image,owner,now,stream,world.initialRange(),world.framedRange(),
+        var aim=FreeFraming.choose(image,owner,now,stream,world.initialRange(),world.framedRange(),
             playArea,width,height);
+        return FreeFraming.refine(aim,image,owner,world.framedRange(),playArea,width,height,tracking.room);
     }
 
     private String placementMessage(FreeFraming.Aim aim,PlacementView image,Vec2 owner,long now,boolean manual){
@@ -375,11 +384,12 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
             notifyUser("Image trop ancienne · attends le retour de la caméra",1800);
             return;
         }
-        if(image.place(world,target,tracking.obstacles,now,stream)){
+        if(image.place(world,target,tracking.room,now,stream)){
             stopPaper("placement");
             captureAnchor(image.camera(),"placement volontaire");
+            double support=tracking.room.landing(fixedAnchor);
             notifyUser(visualEnabled&&(tracking.fusion.fresh(now)||supportedFrame||rapidFrame)?
-                "Emplacement fixé":"Emplacement estimé · capteurs",1200);
+                support<.42?"Emplacement fixé · appui incertain":"Emplacement fixé":"Emplacement estimé · capteurs",1200);
         }else notifyUser("Point inaccessible · vise une zone dégagée du sol",2000);
     }
     private void captureAnchor(Vec2 camera,String reason){
@@ -701,6 +711,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 SessionLog.event("lite.supported","captureNs",time,"held",still,"noiseMs2",tracking.rest.noise());
             }
             var measurement=tracking.poll(now);
+            if(now-learningReport>5_000*MS){
+                learningReport=now;experience.log();experience.checkpoint(false);
+            }
             if(measurement!=null){
                 if(tracking.contact.recovered||tracking.revisited||tracking.protectedReturn){lastRevisit=now;revisits++;lastReport=0;}
                 if(tracking.bridging)lastLift=now;
@@ -771,7 +784,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 status("Centre la feuille A4 entière au sol");return;
             }
             if(needsCentre){
-                if(displayed==null||!displayed.place(world,FixedPlacement.CENTRE,tracking.obstacles,now,stream)){
+                if(displayed==null||!displayed.place(world,FixedPlacement.CENTRE,tracking.room,now,stream)){
                     drawGuides(world.snapshot(),lens,hit,now,visualEnabled);
                     status("Vise ou touche une zone dégagée du sol");return;
                 }
@@ -797,6 +810,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 world.encounter.update(world.snapshot().position(),owner,localCamera.horizontal(),localCamera.height(),heightMetres,view,crop,time);
             }
             PetController.Snapshot s=world.step(dt,owner,null,true,world.movementEnabled()?tracking.room:tracking.obstacles);
+            tracking.room.travel(time,s.position(),world.waypoint(),world.movementEnabled()&&s.moving(),world.blocked());
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
             lighting.focus(view,crop,point,0);
