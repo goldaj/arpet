@@ -28,38 +28,44 @@ final class SurfaceAtlas {
         }
     }
     record Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
-                 int waiting,int retired,int conflicts){
+                 int waiting,int retired,int conflicts,RoomVolumes.Layout layout){
+        Model(long time,List<Surfel> cloud,List<Vec2> floor,List<Block> blocks,List<Patch> shelves,
+              int waiting,int retired,int conflicts){
+            this(time,cloud,floor,blocks,shelves,waiting,retired,conflicts,RoomVolumes.build(cloud,floor,blocks,shelves));
+        }
         static final Model EMPTY=new Model(0,Collections.emptyList(),Collections.emptyList(),
             Collections.emptyList(),Collections.emptyList(),0,0,0);
-        double support(Vec2 p){
-            double quality=0;
-            for(var f:floor){
-                double d2=sq(f.x()-p.x())+sq(f.z()-p.z());
-                if(d2<.065)quality+=.55*(1-d2/.065);
-                if(quality>=1)return 1;
-            }
-            return quality;
-        }
+        double support(Vec2 p){return RoomVolumes.support(floor,p);}
         // A visible horizontal slab and clear ground underneath it are
         // separate observations. Never invite the pet onto a bounding box.
         boolean shelter(Patch p){
             if(p.label()!=SceneObjects.TABLE||p.height()<.765||p.height()>1.35
                     ||p.span()<.57||p.depth()<.46||support(p.centre())<.59)return false;
-            for(var b:blocks)if(b.at().distance(p.centre())<.32+b.width())return false;
+            for(var b:layout.occupied())if(b.at().distance(p.centre())<.32+b.width())return false;
+            int near=0;
+            for(var s:cloud)if(Math.abs(s.point().y()-p.height())<.055&&
+                sq(s.point().x()-p.centre().x())+sq(s.point().z()-p.centre().z())<.078)near++;
+            if(near<3)return false;
             return true;
         }
         private static double sq(double x){return x*x;}
     }
     private static final class Cell {
         V p,view,clearView;
-        long seen,cleared,labelTime=-1;
+        long seen=-1,cleared,labelTime=-1;
         int hits,label,votes,tone=-1;
         long sampled=-1;
         boolean verified;
         Cell(V p){this.p=p;}
         boolean active(){return hits>=2&&verified;}
         void observe(V point,Camera c,int type,boolean checked){
-            if(seen==c.time())return;
+            if(seen==c.time()){
+                // The first sample of this voxel may be a two-view match.
+                // Keep stronger evidence without inventing a second visit.
+                verified|=checked;
+                if(checked&&SceneObjects.fixed(type))vote(type,c.time());
+                return;
+            }
             double weight=1./Math.min(5,hits+1);
             p=p.times(1-weight).plus(point.times(weight));
             if(view==null||view.minus(c.centre()).norm()>=.055){
@@ -238,7 +244,18 @@ final class SurfaceAtlas {
         int n=cloud.size();
         boolean[] used=new boolean[n];
         int[] queue=new int[n];
-        for(int i=0;i<n;i++){
+        // Start near the dominant heights, not at an arbitrary point
+        // from the hash map. A noisy rim then cannot consume the middle
+        // of a shelf as an incomplete component.
+        int[] heights=new int[150];
+        for(var s:cloud)if(!s.floor&&s.point.y()>=.18&&s.point.y()<=1.45){
+            int bin=(int)Math.round(100*s.point.y());
+            for(int d=-4;d<=4;d++)heights[bin+d]+=(5-Math.abs(d))*Math.min(s.hits,4);
+        }
+        var order=new ArrayList<Integer>(n);
+        for(int i=0;i<n;i++)if(!cloud.get(i).floor&&cloud.get(i).point.y()>=.18&&cloud.get(i).point.y()<=1.45)order.add(i);
+        order.sort(Comparator.comparingInt(i->-heights[(int)Math.round(100*cloud.get(i).point.y())]));
+        for(int i:order){
             var seed=cloud.get(i);double y=seed.point.y();
             if(used[i]||seed.floor||y<.18||y>1.45)continue;
             queue[0]=i;used[i]=true;
@@ -250,7 +267,9 @@ final class SurfaceAtlas {
                     var b=cloud.get(k);
                     if(Math.abs(b.point.y()-y)>.045||Math.abs(b.point.y()-a.point.y())>.04)continue;
                     double dx=a.point.x()-b.point.x(),dz=a.point.z()-b.point.z();
-                    if(dx*dx+dz*dz<.235*.235){queue[length++]=k;used[k]=true;}
+                    double reach=a.hits>=3&&b.hits>=3&&Math.abs(a.point.y()-b.point.y())<.024?.30:.235;
+                    if(a.label>0&&b.label>0&&a.label!=b.label)continue;
+                    if(dx*dx+dz*dz<reach*reach){queue[length++]=k;used[k]=true;}
                 }
             }
             if(length<7)continue;

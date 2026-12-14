@@ -86,5 +86,17 @@ public final class DepthSweepTest {
         }
         stereo.clear();
         check(stereo.measure(view(9,0)).points().isEmpty(),"stale views");
+        stereo.clear();
+        var mid=view(2,0);
+        var extra=stereo.measure(view(4,0),2,Arrays.asList(view(1,0),mid,mid));
+        check(stereo.extraEyes()==2&&stereo.extraSamples()>0&&extra.checked()>0,"intermediate confirmation");
+        stereo.clear();
+        var f=mid.image();
+        var other=new GroundFlow.Frame(f.width(),f.height(),f.grey(),f.view(),new LiteGeometry.Crop(1,1,.36,.72,90),
+            f.heightMetres(),f.time(),f.steps(),0);
+        var invalid=Arrays.asList(view(6,0),view(-7,0),view(1,3),new DepthSweep.View(other,mid.camera(),null),
+            view(2,0,0,0,.05,.48));
+        check(stereo.measure(view(4,0),1,invalid).points().isEmpty()&&stereo.extraEyes()==0,
+            "future, stale, blur, crop or pure rotation");
     }
 }

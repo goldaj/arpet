@@ -115,7 +115,16 @@ final class LiteMapView extends View {
             c.drawRect(-x,-z,x,z,paint);
             c.restoreToCount(local);
         }
-        for(var b:m.blocks())block(c,s,b);
+        for(var f:m.layout().faces()){
+            pen(f.wall()?0xFFFCB088:0xFFA3C1FF,1.65f);
+            c.drawLine(s.x(f.a()),s.z(f.a()),s.x(f.b()),s.z(f.b()),paint);
+        }
+        for(var gate:m.layout().openings()){
+            pen(gate.floor()?0xFF6EEBB8:0xFF92A3AB,1.2f);paint.setPathEffect(dash);
+            c.drawLine(s.x(gate.a()),s.z(gate.a()),s.x(gate.b()),s.z(gate.b()),paint);
+            paint.setPathEffect(null);
+        }
+        for(var b:m.layout().occupied())block(c,s,b);
         for(var b:s.immediate())block(c,s,b);
         if(s.roam()>0&&s.centre()!=null){
             pen(0xE8B4EBD1,1.25f);paint.setPathEffect(dash);

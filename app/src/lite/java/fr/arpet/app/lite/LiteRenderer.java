@@ -999,7 +999,7 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
         String text=guideMode.edges&&visualEnabled?"\n"+guides.report():"";
         if(guideMode.map)text+="\nCarte · "+tracking.room.confirmed()+" repères · "+
             (tracking.room.pending()+tracking.obstacles.pending())+" à vérifier"+
-            "\nVolumes · "+tracking.room.terrain.model().blocks().size()+" blocs · "+
+            "\nVolumes · "+tracking.room.terrain.model().layout().occupied().size()+" appuis bloqués · "+
             tracking.room.terrain.immediate().size()+" immédiats"+spatial.report();
         return text;
     }

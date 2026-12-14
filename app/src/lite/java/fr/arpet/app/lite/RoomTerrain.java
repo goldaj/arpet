@@ -61,8 +61,9 @@ final class RoomTerrain {
     }
     double familiarity(Vec2 at){return model.support(at)*(1+.25*familiar);}
     double room(Vec2 from,Vec2 to){
+        for(var g:model.layout().openings())if(g.uncertain(from,to,model.floor()))return -.001;
         double gap=Double.POSITIVE_INFINITY;
-        for(var b:model.blocks())gap=Math.min(gap,distance(from,to,b));
+        for(var b:model.layout().occupied())gap=Math.min(gap,distance(from,to,b));
         for(var b:barriers)gap=Math.min(gap,distance(from,to,b));
         return gap;
     }
@@ -70,7 +71,8 @@ final class RoomTerrain {
         return ObstacleMemory.distance(from,to,obstacle.at())-BODY-obstacle.width();
     }
     boolean outward(Vec2 from,Vec2 to){
-        for(var b:model.blocks())if(!clear(from,to,b))return false;
+        for(var g:model.layout().openings())if(g.uncertain(from,to,model.floor()))return false;
+        for(var b:model.layout().occupied())if(!clear(from,to,b))return false;
         for(var b:barriers)if(!clear(from,to,b))return false;
         return true;
     }
@@ -82,13 +84,13 @@ final class RoomTerrain {
     }
     Vec2 away(Vec2 from){
         Vec2 sum=new Vec2(0,0);
-        for(var b:model.blocks())if(from.distance(b.at())<BODY+b.width())sum=sum.plus(from.minus(b.at()).unit());
+        for(var b:model.layout().occupied())if(from.distance(b.at())<BODY+b.width())sum=sum.plus(from.minus(b.at()).unit());
         for(var b:barriers)if(from.distance(b.at())<BODY+b.width())sum=sum.plus(from.minus(b.at()).unit());
         return sum;
     }
     double exitLength(Vec2 from,Vec2 dir){
         double d=0;
-        for(var b:model.blocks())d=Math.max(d,reach(from,dir,b));
+        for(var b:model.layout().occupied())d=Math.max(d,reach(from,dir,b));
         for(var b:barriers)d=Math.max(d,reach(from,dir,b));
         return d;
     }
@@ -103,15 +105,22 @@ final class RoomTerrain {
     Vec2 interest(Vec2 from,Vec2 previous){
         Vec2 found=null;double best=2.8;
         for(var p:model.shelves()){
-            if(p.label()==0)continue;
+            if(p.label()==0&&p.points()<10)continue;
             double score=cost(from,previous,p.centre());
             if(score<best){best=score;found=p.centre();}
         }
-        for(var r:objects)if(r.usable()&&!r.mobile()&&r.at()!=null&&r.shape().label()!=SceneObjects.SCREEN){
+        // A visible passage or an unlabelled measured tabletop may pique
+        // curiosity. The normal route checks still have final authority.
+        for(var gate:model.layout().openings())if(gate.floor()){
+            var p=gate.a().plus(gate.b()).times(.5);
+            double score=cost(from,previous,p)+.16;
+            if(score<best){best=score;found=p;}
+        }
+        for(var r:objects)if(r.usable()&&!r.mobile()&&r.at()!=null&&r.source()!=ObjectRanges.Source.BOUND&&r.shape().label()!=SceneObjects.SCREEN){
             double score=cost(from,previous,r.at());
             if(score<best){best=score;found=r.at();}
         }
-        for(var b:model.blocks()){
+        for(var b:model.layout().occupied()){
             double score=cost(from,previous,b.at())+(b.label()==0?.55:0);
             if(score<best){best=score;found=b.at();}
         }
@@ -125,7 +134,7 @@ final class RoomTerrain {
             return new Refuge(p.centre(),Shelter.UNDER_TABLE);
         // Curl up against a known seat. Stand off the actual measured flank,
         // never the centre of a screen-space rectangle.
-        for(var b:model.blocks())if(seat(b)){
+        for(var b:model.layout().occupied())if(seat(b)){
             Vec2 dir=from.minus(b.at()).unit();
             Vec2 spot=b.at().plus(dir.times(BODY+b.width()+.09));
             if(model.support(spot)>.48&&reachable.test(spot))return new Refuge(spot,Shelter.BY_SEAT);
@@ -136,7 +145,7 @@ final class RoomTerrain {
         if(spot.kind()==Shelter.UNDER_TABLE){
             for(var p:model.shelves())if(p.includes(spot.at(),.16)&&model.shelter(p))return true;
         }else{
-            for(var b:model.blocks())if(seat(b)&&b.at().distance(spot.at())<.68&&model.support(spot.at())>.39)return true;
+            for(var b:model.layout().occupied())if(seat(b)&&b.at().distance(spot.at())<.68&&model.support(spot.at())>.39)return true;
         }
         return false;
     }

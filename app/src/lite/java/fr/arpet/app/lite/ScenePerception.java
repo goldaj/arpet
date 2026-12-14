@@ -34,6 +34,19 @@ final class ScenePerception {
         t.setDaemon(true);return t;
     });
     private final DepthSweep sweep=new DepthSweep();
+    private final java.util.ArrayDeque<DepthSweep.View> intermediate=new java.util.ArrayDeque<>();
+    private synchronized void keep(DepthSweep.View view){
+        if(view==null||view.image().blurred())return;
+        if(!intermediate.isEmpty()){
+            var old=intermediate.peekLast().camera();
+            if(view.camera().time()<=old.time()||view.camera().centre().minus(old.centre()).norm()<.05)return;
+        }
+        if(intermediate.size()>=6)intermediate.removeFirst();
+        intermediate.addLast(view);
+    }
+    private synchronized List<DepthSweep.View> witnesses(){
+        return new java.util.ArrayList<>(intermediate);
+    }
     private final StereoBudget budget=new StereoBudget();
     private final HeldSurface still=new HeldSurface();
     private final SurfaceAtlas atlas=new SurfaceAtlas();
@@ -93,7 +106,7 @@ final class ScenePerception {
         shelf.close();worker.shutdown();still.close();
     }
     synchronized void reset(){
-        generation++;lastMeasured=next=lastPreview=nextInfer=0;pending=null;ready=null;dropped=0;
+        generation++;intermediate.clear();lastMeasured=next=lastPreview=nextInfer=0;pending=null;ready=null;dropped=0;
         still.clear();
     }
     synchronized void visionStopped(){
@@ -161,7 +174,13 @@ final class ScenePerception {
         if(measured){
             if(time<=lastMeasured)return;
             lastMeasured=time;
-            if(now<next){dropped++;return;}
+            if(now<next){
+                // Save the measured lens only. No stereo, classifier, place
+                // write or new mask is scheduled at this intermediate time.
+                var auxiliary=SceneTriangulation.Camera.from(frame,pose);
+                if(auxiliary!=null)keep(new DepthSweep.View(frame,auxiliary,null));
+                dropped++;return;
+            }
         }else{
             // A busy detector must never postpone the continuity check.
             if(held)still.offer(frame,pose);
@@ -178,7 +197,7 @@ final class ScenePerception {
         if(camera==null)return;
         var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,held,generation);
         if(busy){
-            if(pending!=null)dropped++;
+            if(pending!=null){if(pending.measured)keep(pending.raw);dropped++;}
             pending=q;return;
         }
         submit(q);
@@ -341,7 +360,7 @@ final class ScenePerception {
         boolean firstPair=sweep.lacksThirdView();
         int stride=measured?budget.choose(strained,before-t,inferCost,
             flight!=null&&inferCost==0,firstPair):0;
-        var stereo=measured?sweep.measure(view,stride):
+        var stereo=measured?sweep.measure(view,stride,witnesses()):
             new DepthSweep.Result(Collections.emptyList(),0,0,0,-1);
         long solved=SystemClock.elapsedRealtimeNanos();
         if(generation!=q.token)return;
@@ -426,6 +445,10 @@ final class ScenePerception {
             "points",measured?stereo.points().size():0,"checked",measured?stereo.checked():0,
             "retained",model.cloud().size(),"waiting",model.waiting(),"retired",model.retired(),
             "contradictions",model.conflicts(),"floor",model.floor().size(),"blocks",model.blocks().size(),
+            "faces",model.layout().faces().size(),"corners",model.layout().corners(),"gaps",model.layout().openings().size(),
+            "extraEyes",measured?sweep.extraEyes():0,"extraSamples",measured?sweep.extraSamples():0,
+            "legs",model.layout().legs(),"lowTops",model.layout().low(),"highTops",model.layout().high(),
+            "clearanceUnknown",model.layout().unsupported(),"navigationBodies",model.layout().occupied().size(),
             "shelves",model.shelves().size(),"shelfData",patches(model),
             "atlasPixels",layer!=null?layer.matte.atlasPixels():mesh==null?0:mesh.atlasPixels(),
             "objectData",layer==null?null:objects(layer),"matte",layer==null?null:layer.matte.covered(),

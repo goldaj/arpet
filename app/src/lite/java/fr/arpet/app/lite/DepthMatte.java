@@ -107,6 +107,7 @@ final class DepthMatte {
                 write(depth,k,far);
             }
         }
+        atlasPixels+=PlaneMatte.add(view,stereo,model,depth);
         int count=0;
         for(byte v:depth)if(v!=0)count++;
         return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels);

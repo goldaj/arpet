@@ -35,6 +35,20 @@ public final class AtlasMatteTest {
             "changed area must not be hidden");
         check(AtlasMatte.add(view,samples,table(now,List.of(cell(b,now-1,116),cell(c,now-2_000_000_000L,116))),new byte[n])==0,
             "retired evidence");
+        var tableView=DepthSweepTest.view(4,1);
+        var pins=new java.util.ArrayList<DepthSweep.Point>();
+        for(int ey=102;ey<123;ey+=3)for(int ex=46;ex<=82;ex+=6)
+            if(tableView.mask().label(ex,ey)==SceneObjects.TABLE)pins.add(point(tableView,ex,ey));
+        var level=new DepthSweep.Result(pins,pins.size(),pins.size(),.24,now-300_000_000L);
+        byte[] rim=new byte[n];
+        int centre=w*110+65;
+        check(PlaneMatte.add(tableView,level,live,rim)>12&&rim[centre]!=0,"tabletop with own depth");
+        check((rim[centre]&255)*DepthMatte.STEP>point(tableView,65,110).depth(),"depth conservative");
+        check(rim[centre+w*31]==0,"no infinite slab");
+        Arrays.fill(rim,(byte)0);tableView.mask().groups()[centre]=0;
+        PlaneMatte.add(tableView,level,live,rim);
+        check(rim[centre]==0,"hole in instance");
+        check(PlaneMatte.add(tableView,samples,live,rim)==0,"single point");
         var matte=new DepthMatte(w,h);
         check(matte.project(field,view.camera(),view.image())!=null,"depth upload");
         var later=DepthSweepTest.view(8,1,0,0,0,.50);

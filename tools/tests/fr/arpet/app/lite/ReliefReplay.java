@@ -119,7 +119,11 @@ public final class ReliefReplay {
             learner.begin();atlas.learning=new SpatialLearning(learner);
         }
         var prior=SurfaceAtlas.Model.EMPTY;
-        try(var in=args.length==1?null:new DataInputStream(new BufferedInputStream(Files.newInputStream(Path.of(args[1]))))){
+        int skip=Integer.getInteger("arpet.skip",1),number=0,aux=0,total=0;
+        var extra=new java.util.ArrayDeque<DepthSweep.View>();
+        String save=System.getProperty("arpet.samples");
+        try(var samples=save==null?null:new java.io.DataOutputStream(new java.io.BufferedOutputStream(Files.newOutputStream(Path.of(save))));
+            var in=args.length==1?null:new DataInputStream(new BufferedInputStream(Files.newInputStream(Path.of(args[1]))))){
             if(in!=null&&(in.readInt()!=0x41504d31||in.readInt()!=origin.size()))throw new IOException("Format APM1 attendu");
             for(var item:origin){
                 var frame=item.view().image();
@@ -133,7 +137,15 @@ public final class ReliefReplay {
                 }
                 long start=System.nanoTime();
                 var view=new DepthSweep.View(frame,camera,mask);
-                var result=sweep.measure(view,stride);
+                if(number++%skip!=0){
+                    if(Boolean.getBoolean("arpet.witness")){
+                        if(extra.size()>=6)extra.removeFirst();
+                        extra.addLast(new DepthSweep.View(view.image(),view.camera(),null));
+                    }
+                    continue;
+                }
+                var result=sweep.measure(view,stride,new ArrayList<>(extra));
+                aux+=sweep.extraSamples();total+=result.checked();
                 report.contacts(sweep.contacts());
                 if(atlas.learning!=null)atlas.learning.observe(view,result,prior);
                 var model=atlas.update(camera,result,List.of(),frame);prior=model;
@@ -141,10 +153,19 @@ public final class ReliefReplay {
                 var matte=DepthMatte.build(view,result,ranges,model);
                 report.costs.add((System.nanoTime()-start)*1e-6);
                 report.evaluate(item,result,model,matte,ranges);
+                if(samples!=null){
+                    samples.writeLong(camera.time());
+                    samples.writeInt(result.checked());
+                    for(var p:result.points())if(p.checked()){
+                        samples.writeByte(p.x());samples.writeByte(p.y());samples.writeFloat((float)p.depth());
+                    }
+                    samples.write(matte.distances());
+                }
             }
             if(in!=null&&in.read()!=-1)throw new IOException("Fin de masques attendue");
         }
         report.report();
+        if(skip>1)System.out.printf("Appuis %d dont auxiliaires %d%n",total,aux);
         if(online!=null){
             Files.write(Path.of(online),learner.encode());
             for(var k:SessionLearning.Task.values())if(k!=SessionLearning.Task.TRACK){

@@ -46,8 +46,8 @@ final class SpatialLearning {
         if(model==null||!model.enabled()||map==null||map.time()<=0)return null;
         double gap=.88,near=0,under=0;
         var a=from==null?to:from;
-        for(var b:map.blocks()){
-            if(b.bottom()>.56||b.top()<.075)continue;
+        for(var b:map.layout().occupied()){
+            if(!RoomVolumes.body(b))continue;
             double d=ObstacleMemory.distance(a,to,b.at())-b.width()-.24;
             gap=Math.min(gap,d);
             if(d<.38)near+=.2;

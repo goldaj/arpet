@@ -167,6 +167,19 @@ final class SpatialDisplay {
                     }
             }
         }
+        for(var face:map.layout().faces()){
+            int tint=face.reachesBody()?0xEDFFA45D:0xDEBFBFFF;
+            float ax=(float)face.a().x(),az=(float)face.a().z(),bx=(float)face.b().x(),bz=(float)face.b().z();
+            float lo=(float)face.low(),hi=(float)face.high();
+            g.world("surface.face",tint,vp,ax,lo,az,bx,lo,bz);
+            g.world("surface.face",tint,vp,ax,hi,az,bx,hi,bz);
+            g.world("surface.face",tint,vp,ax,lo,az,ax,hi,az);
+            g.world("surface.face",tint,vp,bx,lo,bz,bx,hi,bz);
+        }
+        for(var gate:map.layout().openings())if(gate.floor()){
+            g.world("surface.passage",0xED61F3AC,vp,(float)gate.a().x(),.02f,(float)gate.a().z(),
+                (float)gate.b().x(),.02f,(float)gate.b().z());
+        }
         int cap=Math.max(1,(map.cloud().size()+149)/150);
         for(int i=0;i<map.cloud().size();i+=cap){
             var cell=map.cloud().get(i);

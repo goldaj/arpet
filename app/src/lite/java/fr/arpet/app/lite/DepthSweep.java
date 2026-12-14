@@ -27,7 +27,9 @@ final class DepthSweep {
     private final UprightSweep upright=new UprightSweep();
     private final BaseContour base=new BaseContour();
     private final ReliefFill fill=new ReliefFill();
-    private int phase;
+    private int phase,extraEyes,extraSamples;
+    int extraEyes(){return extraEyes;}
+    int extraSamples(){return extraSamples;}
     private int[] witness=new int[0];
     private final ArrayList<View> keys=new ArrayList<>(7);
     private static final double LOW=1/5.,HIGH=1/.32;
@@ -56,7 +58,9 @@ final class DepthSweep {
         return false;
     }
     Result measure(View now){return measure(now,1);}
-    Result measure(View now,int stride){
+    Result measure(View now,int stride){return measure(now,stride,Collections.emptyList());}
+    Result measure(View now,int stride,List<View> witnesses){
+        extraEyes=extraSamples=0;
         upright.begin();
         base.begin();
         if(stride!=1&&stride!=2&&stride!=4&&stride!=8)throw new IllegalArgumentException("stereo stride");
@@ -77,7 +81,19 @@ final class DepthSweep {
             double cost=Math.abs(distance-.225)+.83*(1-cos)+age*2.7e-11;
             if(cost<best){key=v;span=distance;best=cost;}
         }
-        var checks=new View[keys.size()];
+        // Use skipped, measured exposures only when the normal batch has
+        // no useful pair or third ray. They never enter the long-lived keys.
+        boolean extraKey=false;
+        if(key==null||best>.095)for(var candidate:witnesses){
+            var eye=candidate.camera;
+            long age=c.time()-eye.time();
+            if(age<50_000_000L||age>1450_000_000L||candidate.image.blurred()||!f.crop().equals(candidate.image.crop()))continue;
+            double distance=c.centre().minus(eye.centre()).norm(),cos=c.forward().dot(eye.forward());
+            if(distance<.09||distance>.5||cos<.885)continue;
+            double cost=.019+Math.abs(distance-.21)+.97*(1-cos)+age*3.1e-11;
+            if(cost<best){key=candidate;span=distance;best=cost;extraKey=true;}
+        }
+        var checks=new View[keys.size()+3];
         int available=0;
         if(key!=null){
             for(var k:keys)if(k!=key&&c.forward().dot(k.camera.forward())>.86){
@@ -86,6 +102,22 @@ final class DepthSweep {
                 checks[available++]=k;
             }
         }
+        int original=available;
+        if(key!=null&&available<5){
+            for(int i=witnesses.size()-1;i>=0&&available<Math.min(5,original+3);i--){
+                var k=witnesses.get(i);var eye=k.camera;
+                long age=c.time()-eye.time();
+                if(k==key||age<50_000_000L||age>1450_000_000L||k.image.blurred()||!f.crop().equals(k.image.crop())||
+                    c.forward().dot(eye.forward())<.90)continue;
+                double d=c.centre().minus(eye.centre()).norm();
+                if(d<.071||d>.50||eye.centre().minus(key.camera.centre()).norm()<.071)continue;
+                boolean distinct=true;
+                for(int j=0;j<available;j++)if(eye.time()==checks[j].camera.time()||
+                    eye.centre().minus(checks[j].camera.centre()).norm()<.045){distinct=false;break;}
+                if(distinct)checks[available++]=k;
+            }
+        }
+        extraEyes=available-original+(extraKey?1:0);
         if(keys.isEmpty()||different(keys.get(keys.size()-1).camera,c)){
             if(keys.size()>=7)keys.remove(0);
             keys.add(now);
@@ -152,6 +184,13 @@ final class DepthSweep {
                 if(verified){
                     var check=checks[index];
                     double decision=triple(c,ray,key,check,inv,step,power,type);
+                    if(decision<=0&&available>original&&index<original&&stride<=2&&match>=.928&&match-rival>.165){
+                        int nextEye=another(p,c,other,f.width(),f.height(),checks,original,available);
+                        if(nextEye>=0){
+                            check=checks[nextEye];index=nextEye;
+                            decision=triple(c,ray,key,check,inv,step,power,type);
+                        }
+                    }
                     if(decision<=0)continue;
                     depth=1/decision;
                     p=c.centre().plus(ray.times(depth));
@@ -162,6 +201,7 @@ final class DepthSweep {
                         int kind=classAt(key,p);
                         if(SceneObjects.fixed(kind)&&classAt(check,p)==kind)type=kind;
                     }
+                    if(index>=original||extraKey)extraSamples++;
                     witness[cloud.size()]=index;
                     checked++;
                 }
@@ -182,11 +222,14 @@ final class DepthSweep {
     // witness per hypothesis, before reading any of its intensities. It
     // must see the point at a different angle from both original rays.
     private int bestThird(V point,Camera origin,Camera first,int w,int h,View[] checks,int n){
-        if(n==0)return -1;
+        return another(point,origin,first,w,h,checks,0,n);
+    }
+    private int another(V point,Camera origin,Camera first,int w,int h,View[] checks,int start,int n){
+        if(n==start)return -1;
         int best=-1;
         double score=-1;
         V a=point.minus(origin.centre()).unit(),b=point.minus(first.centre()).unit();
-        for(int i=0;i<n;i++){
+        for(int i=start;i<n;i++){
             var eye=checks[i].camera;
             V ray=point.minus(eye.centre());
             double z=ray.dot(eye.forward());
