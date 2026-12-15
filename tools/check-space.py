@@ -73,10 +73,25 @@ def assess(rows, start, end):
             metrics['projections'] += 1
             metrics['projections_vides'] += int(not d.get('pixels'))
             metrics['pixels_carte'] += d.get('atlasPixels', 0)
+            metrics['pixels_agrandis'] += d.get('magnifiedPixels', 0)
+        if event == 'lite.roomBridge':
+            room['intermédiaires'] += 1
+            room['intermédiaires_retenues'] += int(bool(d.get('kept')))
+            # Their geometric results are counted once by room3d.
+        if event == 'lite.roomPlan':
+            room['plans_ouverts'] += 1
+            for key in ('points', 'faces', 'edges3d', 'holes', 'weak', 'targets'):
+                room['dernier_plan_' + key] = d.get(key, 0)
+        if event == 'lite.roomDisplay':
+            for key in ('shots', 'eligible', 'compared', 'overlaid', 'recovered', 'uniqueCells', 'stableCells'):
+                room['dernier_aperçu_' + key] = d.get(key, 0)
         if event == 'lite.room3d':
             # Snapshot counters may span several clips or reset on a room change.
             room['mesures'] += 1
             room['sans_rayon'] += int(not d.get('rays'))
+            room['rayons'] += d.get('rays', 0)
+            room['observations_arêtes'] += d.get('edges3d', 0)
+            room['sept_repères_ou_plus'] += int(d.get('located', 0) >= 7)
             room['sans_localisation_ni_rayon'] += int(not d.get('located') and not d.get('rays'))
             room['rayons_multivues'] += d.get('multiRays', 0)
             room['raccords'] += int(bool(d.get('inliers')))
@@ -110,6 +125,11 @@ def assess(rows, start, end):
         seen.add(d['captureNs'])
         metrics['mesures'] += 1
         metrics['sans_point_confirmé'] += int(not d.get('checked'))
+        metrics['sans_paire_testée'] += int(not d.get('tested'))
+        metrics['points_sans_confirmation'] += int(bool(d.get('points')) and not d.get('checked'))
+        for key in ('detailTrials', 'detailPoints', 'laterTrials', 'laterPoints', 'floorVeto', 'bandPixels'):
+            if key in d:
+                metrics[key] += d[key]
         metrics['paires_épipolaires'] += d.get('epipolarFits', 0)
         metrics['pauses_revérifiées'] += int(bool(d.get('pauseTested')))
         metrics['plateaux'] += int(bool(d.get('shelves')))
@@ -151,7 +171,8 @@ def main():
     start = origin+1000*a.start
     if not origin <= start < end:
         parser.error('intervalle hors de la prise')
-    chosen = {'lite.spatial', 'pet.draw', 'lite.occlusion', 'lite.room3d', 'lite.learning'}
+    chosen = {'lite.spatial', 'pet.draw', 'lite.occlusion', 'lite.room3d', 'lite.roomBridge',
+              'lite.roomPlan', 'lite.roomDisplay', 'lite.learning'}
     result = assess(events(a.journal, chosen), start, end)
     if start == origin and end == clip['stopMs'] and markers:
         result['modèles_de_la_prise'] = markers

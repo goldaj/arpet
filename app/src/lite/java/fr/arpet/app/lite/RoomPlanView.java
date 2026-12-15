@@ -1,0 +1,300 @@
+package fr.arpet.app.lite;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import java.util.Arrays;
+import java.util.function.Consumer;
+import fr.arpet.app.lite.SceneTriangulation.V;
+import static fr.arpet.app.Ui.*;
+
+/** A local orthographic viewport. The mesh and the missing surface overlay
+ * are presentation data. Gestures change only this inspection camera. */
+final class RoomPlanView extends View {
+    enum Layer { RELIEF, POINTS, COVERAGE }
+    private static final int SKY=0xFF8DDDE6,CORAL=0xFFFF9985;
+    private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path=new Path();
+    private final GestureDetector taps;
+    private final RoomOrbit orbit=new RoomOrbit();
+    private final float d;
+    private final Consumer<String> detail;
+    private RoomRelief.Model model;
+    private Layer mode=Layer.RELIEF;
+    private float[] x,y,depth;
+    private long[] order;
+    private boolean[] connected;
+    private float lastX,lastY;
+    private double span;
+    private int fingers;
+    private RoomRelief.Tile selected;
+    private int target=-1;
+
+    RoomPlanView(Context c,Consumer<String> detail){
+        super(c);this.detail=detail;d=getResources().getDisplayMetrics().density;
+        setBackground(round(c,0xFF112E2D,18));setClipToOutline(true);setClickable(true);
+        taps=new GestureDetector(c,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onDoubleTap(MotionEvent e){
+                orbit.move(e.getX(),e.getY(),getWidth()*.5,getHeight()*.5,1.9);invalidate();return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e){
+                select(e.getX(),e.getY());return performClick();
+            }
+        });
+    }
+    void show(RoomRelief.Model m){
+        model=m;target=-1;selected=null;
+        if(m!=null){
+            int n=m.points().size();
+            x=new float[n];y=new float[n];depth=new float[n];order=new long[n+m.faces().size()+m.edges().size()];
+            connected=new boolean[n];
+            for(var f:m.faces())connected[f.a()]=connected[f.b()]=connected[f.c()]=true;
+            orbit.reset(m,false);
+        }
+        invalidate();
+    }
+    void mode(Layer layer){mode=layer;target=-1;selected=null;invalidate();}
+    void reset(boolean overhead){
+        if(model==null)return;
+        orbit.reset(model,overhead);selected=null;target=-1;invalidate();
+    }
+    void zoom(double ratio){
+        double u=getWidth()*.5,v=getHeight()*.5;
+        orbit.move(u,v,u,v,ratio);invalidate();
+    }
+    void next(){
+        if(model==null||model.targets().isEmpty())return;
+        target=(target+1)%model.targets().size();
+        choose(model.targets().get(target),true);
+    }
+    private void choose(RoomRelief.Tile t,boolean focus){
+        selected=t;if(focus)orbit.focus(t.point());
+        int index=model.targets().indexOf(t);
+        if(index>=0)target=index;
+        String where=index>=0?"Repère "+(index+1)+" · ":"";
+        detail.accept(where+switch(t.need()){
+            case CHANGE->"Changement possible. Revois l’ancien emplacement sous deux angles.";
+            case HOLE->"Zone sans mesure. Vérifie s’il y a un passage ou une surface.";
+            case ANGLE->"Un seul angle. Décale-toi sur le côté en gardant ce point visible.";
+            case DENSITY->"Peu de relief confirmé. Approche lentement et conserve du sol dans le cadre.";
+            case OK->t.firm()+" points consolidés. Revois aussi les faces cachées.";
+        });
+        invalidate();
+    }
+    private void select(float px,float py){
+        if(model==null)return;
+        if(mode==Layer.COVERAGE){
+            RoomRelief.Tile best=null;float score=d*28;
+            for(var tile:model.tiles()){
+                var p=tile.point();float r=(float)Math.hypot(px-orbit.u(p),py-orbit.v(p));
+                if(r<score){score=r;best=tile;}
+            }
+            if(best!=null)choose(best,false);
+        }else{
+            int n=-1;double best=22*d;
+            for(int i=0;i<model.points().size();i++){
+                var p=model.points().get(i).point();
+                double r=Math.hypot(px-orbit.u(p),py-orbit.v(p));
+                if(r<best){n=i;best=r;}
+            }
+            RoomEdge selectedEdge=null;double where=0;
+            if(mode==Layer.RELIEF)for(var edge:model.edges()){
+                var a=edge.a();var b=edge.b();
+                double u=orbit.u(a),v=orbit.v(a),dx=orbit.u(b)-u,dy=orbit.v(b)-v;
+                double t=Math.min(1,Math.max(0,((px-u)*dx+(py-v)*dy)/Math.max(.001,dx*dx+dy*dy)));
+                double score=Math.hypot(u+dx*t-px,v+dy*t-py);
+                if(score<best&&score<12*d){selectedEdge=edge;where=t;best=score;}
+            }
+            if(selectedEdge!=null){
+                var delta=selectedEdge.b().minus(selectedEdge.a());
+                var p=selectedEdge.a().plus(delta.times(where));
+                detail.accept("Arête mesurée · longueur "+Math.round(delta.norm()*100)+" cm · point à "+
+                    Math.round(p.y()*100)+" cm du sol");
+                selected=new RoomRelief.Tile(p,RoomRelief.Need.OK,0,0,0);invalidate();
+            }else if(n>=0){
+                var dot=model.points().get(n);
+                var p=dot.point();
+                String state=dot.reconstructed()?"Reconstitué sur deux vues":dot.disputed()?"Position contredite":dot.weight()>0?"Point consolidé":"Point à confirmer";
+                String age=dot.seen()>0?" · "+android.text.format.DateUtils.getRelativeTimeSpanString(
+                    dot.seen(),System.currentTimeMillis(),android.text.format.DateUtils.MINUTE_IN_MILLIS):"";
+                detail.accept(state+" · "+Math.round(p.y()*100)+" cm du sol · "+dot.directions()+
+                    (dot.directions()>1?" angles":" angle")+age);
+                selected=new RoomRelief.Tile(p,RoomRelief.Need.OK,1,1,0);invalidate();
+            }
+        }
+    }
+    @Override public boolean performClick(){super.performClick();return true;}
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){orbit.size(w,h);}
+    @Override public boolean onTouchEvent(MotionEvent event){
+        taps.onTouchEvent(event);
+        int action=event.getActionMasked();
+        boolean finish=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL;
+        if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(!finish);
+        if(finish||action==MotionEvent.ACTION_POINTER_UP){fingers=0;span=0;return true;}
+        float px=event.getX(),py=event.getY();
+        int n=event.getPointerCount();double distance=0;
+        if(n==2){
+            distance=Math.hypot(px-event.getX(1),py-event.getY(1));
+            px=(px+event.getX(1))*.5f;py=(py+event.getY(1))*.5f;
+        }
+        if(action==MotionEvent.ACTION_MOVE&&n==fingers){
+            if(n==1)orbit.turn((px-lastX)*.011/d,(py-lastY)*.0085/d);
+            if(n==2)orbit.move(lastX,lastY,px,py,span>=12*d&&distance>=12*d?distance/span:1);
+            invalidate();
+        }
+        fingers=n;span=distance;lastX=px;lastY=py;return true;
+    }
+    private void grid(Canvas canvas){
+        var c=model.centre();
+        double step=orbit.unit()*.5<20*d?1:orbit.unit()*.5>100*d?.25:.5;
+        int n=(int)Math.min(54,Math.ceil(model.radius()/step)+1);
+        double cx=Math.rint(c.x()/step)*step,cz=Math.rint(c.z()/step)*step,r=n*step;
+        brush.setStrokeWidth(.65f*d);
+        for(int i=-n;i<=n;i++){
+            double a=cx+i*step,b=cz+i*step;
+            brush.setColor(Math.abs(a-Math.rint(a))<.001?0x352AC2AF:0x182AC2AF);
+            line(canvas,a,cz-r,a,cz+r);
+            brush.setColor(Math.abs(b-Math.rint(b))<.001?0x352AC2AF:0x182AC2AF);
+            line(canvas,cx-r,b,cx+r,b);
+        }
+    }
+    private void line(Canvas canvas,double a,double b,double c,double e){
+        canvas.drawLine(orbit.x(a,b),orbit.y(a,0,b),orbit.x(c,e),orbit.y(c,0,e),brush);
+    }
+    private static int mark(RoomRelief.Need n){
+        return switch(n){case CHANGE->CORAL;case HOLE->LIGHT;case OK->GREEN;default->AMBER;};
+    }
+    private void pin(Canvas canvas,RoomRelief.Tile tile,int index){
+        V p=tile.point();float u=orbit.u(p),v=orbit.v(p);
+        if(u<0||u>getWidth()||v<0||v>getHeight())return;
+        int color=mark(tile.need());
+        brush.setColor(color);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(1.7f*d);
+        if(index>0){
+            float labelY=v>46*d?v-24*d:v+24*d;
+            canvas.drawLine(u,v,u,labelY,brush);brush.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(u,labelY,10*d,brush);brush.setColor(INK);
+            brush.setTextAlign(Paint.Align.CENTER);brush.setTextSize(12*d);canvas.drawText(""+index,u,labelY+4*d,brush);
+        }else{
+            canvas.drawCircle(u,v,10*d,brush);brush.setStyle(Paint.Style.FILL);
+        }
+    }
+    private void tiles(Canvas canvas){
+        double r=RoomRelief.STEP*.43;
+        for(var t:model.tiles()){
+            var p=t.point();float u=orbit.u(p),v=orbit.v(p);
+            if(u<-r*orbit.unit()||u>getWidth()+r*orbit.unit()||v<-r*orbit.unit()||v>getHeight()+r*orbit.unit())continue;
+            int color=mark(t.need());brush.setColor(color);
+            double a=p.x()-r,b=p.x()+r,c=p.z()-r,e=p.z()+r,h=p.y();
+            path.rewind();path.moveTo(orbit.x(a,c),orbit.y(a,h,c));path.lineTo(orbit.x(b,c),orbit.y(b,h,c));
+            path.lineTo(orbit.x(b,e),orbit.y(b,h,e));path.lineTo(orbit.x(a,e),orbit.y(a,h,e));path.close();
+            if(t.need()==RoomRelief.Need.HOLE){
+                brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(1.3f*d);
+                canvas.drawPath(path,brush);brush.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(u,v,1.8f*d,brush);
+            }else{
+                brush.setAlpha(t.need()==RoomRelief.Need.OK?54:81);canvas.drawPath(path,brush);
+                brush.setColor(color);
+                if(t.need()==RoomRelief.Need.CHANGE)cross(canvas,u,v,5*d);
+                else canvas.drawCircle(u,v,2.4f*d,brush);
+            }
+        }
+        int i=0;
+        for(var t:model.targets()){
+            i++;
+            if(t!=selected)pin(canvas,t,i);
+        }
+    }
+    private void cross(Canvas c,float u,float v,float r){
+        brush.setStrokeWidth(1.6f*d);c.drawLine(u-r,v-r,u+r,v+r,brush);c.drawLine(u-r,v+r,u+r,v-r,brush);
+    }
+    private void triangle(Canvas c,RoomRelief.Face f){
+        int a=f.a(),b=f.b(),q=f.c();
+        path.rewind();path.moveTo(x[a],y[a]);path.lineTo(x[b],y[b]);path.lineTo(x[q],y[q]);path.close();
+        brush.setColor(f.ground()?0xFF76D8BA:f.vertical()?SKY:AMBER);
+        brush.setAlpha((int)((f.firm()?187:64)+f.light()*(f.firm()?64:44)));
+        c.drawPath(path,brush);
+        brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(.55f*d);brush.setAlpha(f.firm()?120:60);
+        c.drawPath(path,brush);brush.setStyle(Paint.Style.FILL);
+    }
+    private void underside(Canvas c){
+        // A faint plan projection reads as depth without constructing
+        // a hull. Only draw beneath supported horizontal patches.
+        brush.setColor(0x39000000);path.rewind();
+        for(var f:model.faces())if(!f.ground()&&!f.vertical()&&f.firm()){
+            V p=model.points().get(f.a()).point(),q=model.points().get(f.b()).point(),r=model.points().get(f.c()).point();
+            path.moveTo(orbit.u(p),orbit.y(p.x(),.012,p.z()));
+            path.lineTo(orbit.u(q),orbit.y(q.x(),.012,q.z()));
+            path.lineTo(orbit.u(r),orbit.y(r.x(),.012,r.z()));path.close();
+        }
+        c.drawPath(path,brush);
+    }
+    private void scene(Canvas c){
+        int n=model.points().size(),used=0;
+        float size=(float)Math.max(1.6*d,Math.min(6*d,.04*orbit.unit()));
+        for(int i=0;i<n;i++){
+            var p=model.points().get(i).point();
+            x[i]=orbit.u(p);y[i]=orbit.v(p);depth[i]=orbit.depth(p);
+            if(x[i]<-size||y[i]<-size||x[i]>size+getWidth()||y[i]>size+getHeight())continue;
+            order[used++]=((long)Math.round(10000*depth[i])<<32)|i;
+        }
+        if(mode!=Layer.POINTS)for(int i=0;i<model.faces().size();i++){
+            var f=model.faces().get(i);
+            float z=(depth[f.a()]+depth[f.b()]+depth[f.c()])/3;
+            order[used++]=((long)Math.round(10000*z-.5f)<<32)|(i+n);
+        }
+        int wires=n+model.faces().size();
+        if(mode==Layer.RELIEF)for(int i=0;i<model.edges().size();i++){
+            var e=model.edges().get(i);
+            float z=.5f*(orbit.depth(e.a())+orbit.depth(e.b()));
+            order[used++]=((long)Math.round(10000*z+1)<<32)|(i+wires);
+        }
+        Arrays.sort(order,0,used);
+        if(mode==Layer.RELIEF)underside(c);
+        for(int j=0;j<used;j++){
+            int i=(int)order[j];
+            if(i>=wires){
+                var e=model.edges().get(i-wires);
+                brush.setColor(0xE2F8FCFF);brush.setStrokeWidth(1.7f*d);
+                c.drawLine(orbit.u(e.a()),orbit.v(e.a()),orbit.u(e.b()),orbit.v(e.b()),brush);continue;
+            }
+            if(i>=n){triangle(c,model.faces().get(i-n));continue;}
+            var dot=model.points().get(i);
+            if(dot.disputed()){brush.setColor(CORAL);cross(c,x[i],y[i],size);continue;}
+            boolean fixed=dot.weight()>0;
+            brush.setColor(fixed?Math.abs(dot.point().y())<.074?GREEN:AMBER:0xFFACBFBE);
+            boolean mesh=connected[i]&&mode!=Layer.POINTS;
+            brush.setAlpha(mesh?(fixed?160:99):fixed?255:mode==Layer.RELIEF?143:208);
+            c.drawCircle(x[i],y[i],size*(fixed?1:.64f)*(mesh?.39f:mode==Layer.POINTS?1:.78f),brush);
+        }
+    }
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);if(model==null)return;
+        grid(c);scene(c);
+        if(mode==Layer.COVERAGE)tiles(c);
+        if(selected!=null){
+            pin(c,selected,0);
+            if(mode==Layer.COVERAGE&&target>=0&&selected==model.targets().get(target))pin(c,selected,target+1);
+        }
+        double step=1;
+        if(orbit.unit()>getWidth()*.30){
+            step=.5;
+            if(step*orbit.unit()>getWidth()*.30)step=.25;
+            if(step*orbit.unit()>getWidth()*.30)step=.1;
+            if(step*orbit.unit()>getWidth()*.30)step=.05;
+            if(step*orbit.unit()>getWidth()*.30)step=.02;
+        }else while(step*orbit.unit()<33*d&&step<32)step*=2;
+        float width=(float)(step*orbit.unit());
+        float a=16*d,b=getHeight()-16*d;
+        brush.setColor(GLASS);c.drawRoundRect(6*d,b-26*d,a+Math.max(width,40*d)+10*d,b+9*d,7*d,7*d,brush);
+        brush.setColor(LIGHT);brush.setStrokeWidth(1.5f*d);brush.setTextSize(12*d);brush.setTextAlign(Paint.Align.LEFT);
+        c.drawLine(a,b,a+width,b,brush);c.drawLine(a,b-3*d,a,b+3*d,brush);c.drawLine(a+width,b-3*d,a+width,b+3*d,brush);
+        c.drawText(step>=1?(int)step+" m":Math.round(step*100)+" cm",a,b-7*d,brush);
+        brush.setTextAlign(Paint.Align.RIGHT);
+        c.drawText((orbit.top()?"Dessus":"3D")+"  × "+Float.toString(Math.round(orbit.magnification()*10)/10f).replace('.',','),getWidth()-14*d,22*d,brush);
+    }
+}

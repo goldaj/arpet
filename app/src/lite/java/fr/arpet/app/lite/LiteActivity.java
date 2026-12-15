@@ -41,6 +41,7 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
     private LinearLayout visitBar;
     private Button currentPlace,changePlace;
     private String quickPlace="";
+    private boolean readingPlan;
     private final Runnable updatePlace=new Runnable(){
         @Override public void run(){
             if(!foreground||destroyed)return;
@@ -58,7 +59,10 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
                 if(quickPlace.isEmpty()&&info.length==1)quickPlace=info[0].name();
                 boolean assigned=!state.selected().isEmpty();
                 String label=aligned?"Recalé":proven&&state.recognized().equals(state.selected())?"Reconnu":"Choisi";
-                String text=assigned?label+" · "+state.selected()+" · "+state.views()+" vues":
+                boolean fresh=archive.stamp()>0&&now>=archive.stamp()&&now-archive.stamp()<=2300_000_000L;
+                boolean relief=fresh&&archive.lastDepth()>0&&now-archive.lastDepth()<=3200_000_000L;
+                String cue=readingPlan?"Lecture…":!fresh?"Cadre le sol":!relief?"Décale-toi":"Plan 3D";
+                String text=assigned?label+" · "+state.selected()+" · "+cue:
                     quickPlace.isEmpty()?"Lieu · Choisir":(proven?"Reconnu · ":"Choisir · ")+quickPlace;
                 if(!text.contentEquals(currentPlace.getText()))currentPlace.setText(text);
                 String change=assigned?"Changer":quickPlace.isEmpty()?"+ Nouveau":"Autre lieu";
@@ -308,7 +312,16 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
         Ui.tint(currentPlace,Ui.INK,Ui.GREEN,15);Ui.fit(currentPlace,10,14);
         currentPlace.setOnClickListener(v->{
             var memory=renderer.spatial.perception;
-            if(memory.visit().selected().isEmpty()&&!quickPlace.isEmpty())memory.remember(quickPlace);
+            var name=memory.visit().selected();
+            if(!name.isEmpty()){
+                if(readingPlan)return;
+                readingPlan=true;
+                memory.maps(name,zones->{
+                    readingPlan=false;
+                    if(!destroyed&&foreground&&zones!=null&&memory.visit().selected().equals(name))
+                        RoomViewer.open(this,name,zones);
+                });
+            }else if(!quickPlace.isEmpty())memory.remember(quickPlace);
             else pickPlace(false,()->{});
         });
         changePlace.setOnClickListener(v->pickPlace(false,()->{}));

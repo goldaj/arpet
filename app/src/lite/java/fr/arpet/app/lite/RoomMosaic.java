@@ -42,35 +42,52 @@ final class RoomMosaic {
         return total==0?0:(double)common/total;
     }
     private static final int CANDIDATES=180;
-    int compared;
+    int eligible,compared;
+    // At least seven double-sided inliers are necessary. Discard frames
+    // incapable of such a fit before spending the comparison budget.
+    // Thin the temporal sequence only after this check. Never truncate
+    // the archive or the reconstruction of individual zones.
+    static List<Key> sample(List<Key> keys){
+        int n=keys.size(),limit=896;
+        if(n<=limit)return keys;
+        var out=new ArrayList<Key>(limit);
+        for(int i=0;i<limit;i++)out.add(keys.get((int)((i+.5)*n/limit)));
+        return out;
+    }
     // The limit concerns the optional display pass only. Original
     // measurements continue to accumulate for the entire visit.
     Map<Pair,Rigid> align(List<Key> keys,Reader reader,Map<Long,? extends Set<Long>> retired)throws IOException{
         var shortlist=new java.util.PriorityQueue<Trial>(java.util.Comparator.comparingDouble(Trial::score));
-        for(int i=0;i<keys.size();i++){
-            var a=keys.get(i);
-            Key best=null;double high=0;
-            for(int j=0;j<keys.size();j++){
-                var b=keys.get(j);
+        eligible=keys.size();
+        var sample=sample(keys);
+        // Keep undirected pairs only once. A second choice per frame
+        // prevents one ambiguous thumbnail monopolising the search.
+        for(int i=0;i<sample.size();i++){
+            var a=sample.get(i);
+            Trial best=null,second=null;
+            for(int j=i+1;j<sample.size();j++){
+                var b=sample.get(j);
                 if(a.zone==b.zone)continue;
                 double score=similarity(a.sketch,b.sketch);
-                if(score>high){best=b;high=score;}
+                if(score==0||second!=null&&score<=second.score||
+                    shortlist.size()>=CANDIDATES&&score<=shortlist.peek().score)continue;
+                var trial=a.zone<b.zone?new Trial(a,b,score):new Trial(b,a,score);
+                if(best==null||score>best.score){second=best;best=trial;}
+                else second=trial;
             }
-            if(best==null||shortlist.size()>=CANDIDATES&&high<=shortlist.peek().score)continue;
-            if(shortlist.size()>=CANDIDATES)shortlist.remove();
-            shortlist.add(a.zone<best.zone?new Trial(a,best,high):new Trial(best,a,high));
+            if(best!=null)shortlist.add(best);
+            if(second!=null)shortlist.add(second);
+            while(shortlist.size()>CANDIDATES)shortlist.remove();
         }
         var proofs=new HashMap<Pair,Proof>();
         var loaded=new HashMap<Long,Exposure>();
-        var used=new java.util.HashSet<Pair>();
         compared=0;
         for(var trial:shortlist){
-            if(!used.add(new Pair(trial.a.id,trial.b.id)))continue;
             var pair=new Pair(trial.a.zone,trial.b.zone);
             if(!loaded.containsKey(trial.a.id))loaded.put(trial.a.id,reader.read(trial.a.id));
             if(!loaded.containsKey(trial.b.id))loaded.put(trial.b.id,reader.read(trial.b.id));
             var a=loaded.get(trial.a.id);var b=loaded.get(trial.b.id);
-            if(a==null||b==null||a.frame.localized()<3||b.frame.localized()<3)continue;
+            if(a==null||b==null||a.frame.localized()<7||b.frame.localized()<7)continue;
             compared++;
             var links=MetricView.links(a.frame.features(),b.frame.features());
             var left=retired.get(pair.from);var right=retired.get(pair.to);

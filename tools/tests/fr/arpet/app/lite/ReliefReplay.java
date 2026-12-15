@@ -119,7 +119,7 @@ public final class ReliefReplay {
             learner.begin();atlas.learning=new SpatialLearning(learner);
         }
         var prior=SurfaceAtlas.Model.EMPTY;
-        int skip=Integer.getInteger("arpet.skip",1),number=0,aux=0,total=0,realigned=0;
+        int skip=Integer.getInteger("arpet.skip",1),number=0,aux=0,total=0,realigned=0,detail=0,tried=0,later=0,vetoed=0;
         double noise=Integer.getInteger("arpet.noiseMM",0)*.001;
         var extra=new java.util.ArrayDeque<DepthSweep.View>();
         String save=System.getProperty("arpet.samples");
@@ -158,6 +158,8 @@ public final class ReliefReplay {
                 var model=atlas.update(camera,result,List.of(),frame);prior=model;
                 var ranges=ObjectRanges.solve(view,result,model);
                 var matte=DepthMatte.build(view,result,ranges,model);
+                detail+=sweep.detailPoints;later+=sweep.laterPoints;tried+=sweep.laterTrials;
+                if(result.challenge()!=null)vetoed+=result.challenge().vetoed;
                 sweep.snapshot(matte);
                 report.costs.add((System.nanoTime()-start)*1e-6);
                 report.evaluate(item,result,model,matte,ranges);
@@ -174,6 +176,7 @@ public final class ReliefReplay {
         }
         report.report();
         System.out.printf("Paires recalées %d · profondeur vérifiée %d%n",realigned,total);
+        System.out.printf("Détails %d · différés %d/%d · sol préservé %d%n",detail,later,tried,vetoed);
         if(skip>1)System.out.printf("Appuis %d dont auxiliaires %d%n",total,aux);
         if(online!=null){
             Files.write(Path.of(online),learner.encode());

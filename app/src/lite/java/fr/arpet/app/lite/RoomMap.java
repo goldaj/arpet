@@ -25,6 +25,37 @@ final class RoomMap implements Ground.Navigation {
     RoomMemory.Preview forecast;
     private record Journey(long started,Vec2 origin,Vec2 goal,SessionLearning.Trial prediction){}
     private Journey journey;
+    private record Finished(Journey route,Vec2 end,long stopped,boolean blocked){}
+    private final java.util.ArrayDeque<Finished> awaiting=new java.util.ArrayDeque<>();
+    int trips,delayed,expiredTrips;
+    private long reviewed;
+    int waitingTrips(){return awaiting.size();}
+    void cancelTravel(){journey=null;awaiting.clear();reviewed=0;}
+    // Geometry can arrive after a short walk has ended. Freeze the actual
+    // segment at the stop and give it a brief chance to be observed.
+    // Later positions, old samples and predictions are never evidence.
+    private void review(long time){
+        if(awaiting.isEmpty())return;
+        var model=terrain.model();
+        boolean fresh=model.time()>reviewed&&model.time()<=time;
+        if(fresh)reviewed=model.time();
+        for(int i=awaiting.size();i>0;i--){
+            var completed=awaiting.removeFirst();
+            var route=completed.route();
+            long age=time-completed.stopped();
+            if(age<0||age>1700*MS||time-route.started()>3100*MS){expiredTrips++;continue;}
+            if(fresh&&model.time()>route.started()){
+                Vec2 a=completed.blocked()?completed.end():route.origin();
+                Vec2 b=completed.blocked()?route.goal():completed.end();
+                int proof=evidence(model.cloud(),route.started(),a,b);
+                if(proof<0&&!supportsSegment(a,b)||proof>0&&!completed.blocked()&&supportsSegment(a,b)){
+                    if(learning.walk(route.prediction(),proof>0))delayed++;
+                    continue;
+                }
+            }
+            awaiting.addLast(completed);
+        }
+    }
     // Only a new checked sample can answer a journey. A new model time,
     // a remembered obstacle, or advancing the simulation is insufficient.
     static int evidence(List<SurfaceAtlas.Surfel> cloud,long since,Vec2 a,Vec2 b){
@@ -40,14 +71,17 @@ final class RoomMap implements Ground.Navigation {
         return floor>=2&&wall==0?1:0;
     }
     void travel(long time,Vec2 position,Vec2 waypoint,boolean walking,boolean blocked){
-        if(learning==null||!learning.enabled()||position==null||terrain.model().time()<=0){
-            journey=null;return;
+        if(learning==null||!learning.enabled()||position==null){
+            cancelTravel();return;
         }
+        review(time);
+        if(terrain.model().time()<=0){journey=null;return;}
         if(journey!=null){
             long dt=time-journey.started();
             var goal=journey.goal();
             double progress=journey.origin().distance(goal)-position.distance(goal);
-            if(dt<0||dt>1_800*MS||position.distance(journey.origin())>.85)journey=null;
+            if(dt<0||dt>1_800*MS||position.distance(journey.origin())>.85||
+                ObstacleMemory.squared(journey.origin(),goal,position.x(),position.z())>.18*.18)journey=null;
             else if(dt>=160*MS&&terrain.model().time()>journey.started()&&
                     !supportsSegment(position,goal)&&evidence(terrain.model().cloud(),journey.started(),position,goal)<0){
                 // A new physical measurement obstructs the intended segment.
@@ -55,12 +89,19 @@ final class RoomMap implements Ground.Navigation {
             }else if(dt>=200*MS&&progress>.16&&!blocked&&terrain.model().time()>journey.started()&&
                     supportsSegment(journey.origin(),position)&&evidence(terrain.model().cloud(),journey.started(),journey.origin(),position)>0){
                 learning.walk(journey.prediction(),true);journey=null;
-            }else if(!walking||blocked||waypoint==null)journey=null;
+            }else if(!walking||blocked||waypoint==null||position.distance(goal)<.08){
+                if(dt>=160*MS&&blocked||dt>=200*MS&&progress>.16&&!blocked&&supportsSegment(journey.origin(),position)){
+                    if(awaiting.size()==4){awaiting.removeFirst();expiredTrips++;}
+                    awaiting.addLast(new Finished(journey,position,time,blocked));
+                }
+                journey=null;
+            }
         }
         if(journey!=null||!walking||blocked||waypoint==null||position.distance(waypoint)<.25)return;
         var goal=position.plus(waypoint.minus(position).unit().times(Math.min(.60,position.distance(waypoint))));
-        if(supportsSegment(position,goal))
-            journey=new Journey(time,position,goal,SpatialLearning.floor(learning,terrain.model(),position,goal));
+        if(supportsSegment(position,goal)){
+            journey=new Journey(time,position,goal,SpatialLearning.floor(learning,terrain.model(),position,goal));trips++;
+        }
     }
     double landing(Vec2 p){
         var t=SpatialLearning.floor(learning,terrain.model(),null,p);
@@ -98,7 +139,7 @@ final class RoomMap implements Ground.Navigation {
     int exitSteps(){return exitSteps;}
     int exitWaits(){return exitWaits;}
     void clear(){
-        epoch++;journey=null;forecast=null;
+        epoch++;cancelTravel();forecast=null;
         posts.clear();last=seen=-1;
         flank.clear();seenFloor.clear();terrain.clear();stand.clear();
         added=contradicted=expired=checks=0;

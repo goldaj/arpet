@@ -621,6 +621,8 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 "fixedAnchor",fixedAnchor,"fixedCamera",fixedCamera,"maxPetStepM",maxPetStep,
                 "reaction",world.together.action(),"playing",world.together.playing(),"called",world.called(),
                 "visiting",world.encounter.watching(),"mapActive",world.movementEnabled()&&visualEnabled,"mapPosts",tracking.room.confirmed(),
+                "tripStarts",tracking.room.trips,"tripPending",tracking.room.waitingTrips(),
+                "tripDelayed",tracking.room.delayed,"tripExpired",tracking.room.expiredTrips,
                 "mapPending",tracking.room.pending(),"mapBlockedChecks",tracking.room.checks(),
                 "mapExits",tracking.room.exits(),"mapExitSteps",tracking.room.exitSteps(),"mapExitWaits",tracking.room.exitWaits(),
                 "flankStarts",tracking.room.flank.starts(),"flankProposals",tracking.room.flank.proposals(),
@@ -814,7 +816,9 @@ final class LiteRenderer implements GLSurfaceView.Renderer {
                 world.encounter.update(world.snapshot().position(),owner,localCamera.horizontal(),localCamera.height(),heightMetres,view,crop,time);
             }
             PetController.Snapshot s=world.step(dt,owner,null,true,world.movementEnabled()?tracking.room:tracking.obstacles);
-            tracking.room.travel(time,s.position(),world.waypoint(),world.movementEnabled()&&s.moving(),world.blocked());
+            if(world.movementEnabled()&&visualEnabled)
+                tracking.room.travel(time,s.position(),world.waypoint(),s.moving(),world.blocked());
+            else tracking.room.cancelTravel();
             tracking.stats.proximity(s.proximityHidden(),dt);
             var point=s.position();
             lighting.focus(view,crop,point,0);

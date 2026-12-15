@@ -19,7 +19,8 @@ final class DepthMatte {
     }
     record Frame(int w,int h,ByteBuffer texture,int pixels,int shifted,int stale,long stamp){}
     private final int w,h;
-    private final byte[] near;
+    private final byte[] near,footprints;
+    int magnified;
     private final byte[] upload;
     private final ByteBuffer texture;
     private final int[] sx=new int[25],sy=new int[25];
@@ -35,7 +36,7 @@ final class DepthMatte {
     DepthMatte(int w,int h){
         this.w=w;this.h=h;
         patches=new PartialSilhouette(w,h);
-        near=new byte[w*h];upload=new byte[w*h*2];texture=ByteBuffer.allocateDirect(upload.length);
+        near=new byte[w*h];footprints=new byte[w*h];upload=new byte[w*h*2];texture=ByteBuffer.allocateDirect(upload.length);
     }
     private static void write(byte[] distances,int at,double bound){
         int n=(int)Math.ceil(bound/STEP);
@@ -82,7 +83,8 @@ final class DepthMatte {
             if(stereo.field()!=null)for(int i=0;i<fresh.length;i++)if(stereo.field()[i]!=0)fresh[i]=0;
             if(mask!=null)mask.clearMoving(fresh);
         }
-        if(model!=null&&stereo.checked()>=3){
+        int added=stereo.band()==null?0:stereo.band().add(view,stereo.points(),depth);
+        if(model!=null&&(stereo.checked()>=3||added>25)){
             atlasPixels+=DepthLinks.join(view,depth);
             atlasPixels+=SurfaceInterior.join(view,depth);
         }
@@ -127,7 +129,11 @@ final class DepthMatte {
                 depth[i]=old[i];mesh++;
             }
         }
-        int count=0;
+        if(stereo.challenge()!=null){
+            mesh-=stereo.challenge().clearFloor(view,depth,moving,fresh);
+            mesh=Math.max(0,mesh-stereo.challenge().clearMeasured(view,stereo.points(),depth,moving,fresh));
+        }
+        int count=0; // final texture occupancy
         for(byte v:depth)if(v!=0)count++;
         return new Layer(view,depth,moving,count,mesh,mobiles,atlasPixels+top,verified,top,fresh);
     }
@@ -143,10 +149,10 @@ final class DepthMatte {
     int removed(){return removed;}
     int offscreen(){return offscreen;}
     Frame project(Layer layer,Layer extra,Camera target,GroundFlow.Frame recent){
-        patches.begin();removed=offscreen=0;rejection="pose";
+        patches.begin();magnified=removed=offscreen=0;rejection="pose";
         if(target==null)return null;
         rejection="empty";
-        Arrays.fill(near,(byte)0);
+        Arrays.fill(near,(byte)0);Arrays.fill(footprints,(byte)0);
         shifted=stale=0;
         long lastSource=accumulate(layer,target,recent);
         // Keep the new stereo surface between predictions of a person.
@@ -158,6 +164,7 @@ final class DepthMatte {
         int count=0;
         for(int i=0;i<near.length;i++){
             int d=near[i]&255;
+            if(d==0&&footprints[i]!=0){d=footprints[i]&255;magnified++;}
             if(d==0&&i>w&&i<near.length-w-1&&i%w!=0&&i%w!=w-1){
                 int a=near[i-w]&255,b=near[i+w]&255,c=near[i+1]&255,e=near[i-1]&255;
                 if(a>0&&b>0&&c>0&&e>0&&Math.abs(a-b)+Math.abs(c-e)<8)
@@ -236,8 +243,35 @@ final class DepthMatte {
             if(id==0&&age>115*MS&&recent!=null&&recent.width()==w&&recent.height()==h&&
                     Math.abs(recent.at(u,v)-layer.view.image().at(x,y))>48){removed++;continue;}
             write(near,p,z-1e-6);
+            // During an approach, a source pixel can project to more
+            // than one target pixel. Single-pixel reprojection leaves
+            // regular transparent slits even within a measured surface.
+            if(id==0&&z<.94*range&&x>0&&x<w-1&&y>0&&y<h-1&&u>0&&u<w-1&&v>0&&v<h-1){
+                double limit=Math.max(.08,1-.5*range/z);
+                int ex=Math.abs(a-u)<limit?0:(a>u?1:-1),ey=Math.abs(b-v)<limit?0:(b>v?w:-w);
+                if((ex!=0||ey!=0)&&interior(layer,i,n)){
+                    if(ex!=0)extend(p+ex,i,layer,recent,z);
+                    if(ey!=0)extend(p+ey,i,layer,recent,z);
+                    if(ex!=0&&ey!=0)extend(p+ex+ey,i,layer,recent,z);
+                }
+            }
         }
         return source.time();
+    }
+    private boolean interior(Layer layer,int i,int value){
+        for(int j=0;j<4;j++){
+            int q=i+(j==0?-1:j==1?1:j==2?-w:w);
+            if(layer.moving[q]!=0||layer.distances[q]==0||Math.abs((layer.distances[q]&255)-value)>3)return false;
+        }
+        return true;
+    }
+    private void extend(int target,int origin,Layer layer,GroundFlow.Frame recent,double z){
+        if(near[target]!=0||recent==null||recent.width()!=w||recent.height()!=h||
+            Math.abs((recent.grey()[target]&255)-(layer.view.image().grey()[origin]&255))>34)return;
+        // Never replace a direct projection with a splat. On collision,
+        // favour the more distant bound so the extension remains cautious.
+        int n=(int)Math.ceil(z/STEP)+1;
+        if(n<=255&&n>(footprints[target]&255))footprints[target]=(byte)n;
     }
 
     // Median of locally unique displacement estimates. Never feed object

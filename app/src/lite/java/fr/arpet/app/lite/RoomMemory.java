@@ -15,7 +15,9 @@ import java.util.List;
 final class RoomMemory {
     enum Kind { STRUCTURE, FURNITURE, MOVABLE, SURFACE }
     record Dot(V point,int label,Kind kind,double probability,double weight,int directions,
-               int revision,long seen,boolean disputed,long entity){}
+               int revision,long seen,boolean disputed,long entity){
+        boolean reconstructed(){return seen==-1;}
+    }
     record Summary(int cells,int stable,int angles,int disputed,int revised,int sectors){}
     record Preview(long time,List<Dot> dots,Summary stats,int thisVisit){
         Preview(long time,List<Dot> dots,Summary stats){this(time,dots,stats,0);}

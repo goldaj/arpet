@@ -51,8 +51,23 @@ final class SpatialDisplay {
         // its original exposure and run every usual reprojection/age check.
         if(semantic!=null&&semantic.view().mask()!=null&&semantic.view().mask().hasMotion())
             previousMesh=null;
-        else if(update.geometry()!=null&&update.geometry().covered()>=10)
-            previousMesh=update.geometry();
+        else {
+            // A measured response can be packaged with semantic labels
+            // instead of a separate mesh. Retain the same static surface
+            // in either case. A late revision replaces its original image,
+            // even if the revised mask becomes empty.
+            var geometry=update.geometry();
+            if(geometry!=null&&geometry.covered()>=10)previousMesh=geometry;
+            if(semantic!=null){
+                var classified=semantic.matte();
+                long t=classified.view().camera().time();
+                if(previousMesh==null||t>=previousMesh.view().camera().time()){
+                    if(classified.mobiles()==0&&classified.covered()>=10&&
+                        (classified.geometry()>0||classified.atlasPixels()>0))previousMesh=classified;
+                    else if(previousMesh!=null&&classified.view().sameImage(previousMesh.view()))previousMesh=null;
+                }
+            }
+        }
         if(semantic!=null&&now-semantic.view().camera().time()<650*MS)
             terrain.objects(semantic.view().camera().time(),semantic.objects());
         terrain.familiar(!perception.visit().selected().isEmpty()||update.place()!=null&&update.place().known()?1:0);
@@ -76,10 +91,11 @@ final class SpatialDisplay {
         if((mesh==null||mesh.covered()<10)&&previousMesh!=null&&time>=previousMesh.view().camera().time()
                 &&time-previousMesh.view().camera().time()<=850*MS)mesh=previousMesh;
         var checked=perception.rechecked();
-        if(checked!=null&&(mesh==null||checked.view().camera().time()>mesh.view().camera().time()))mesh=checked;
+        if(checked!=null&&checked.covered()>=10&&(mesh==null||checked.view().camera().time()>mesh.view().camera().time()))mesh=checked;
         DepthMatte.Layer surface=null;
         if(seg!=null&&time-seg.view().camera().time()<=850*MS&&seg.matte().covered()>0&&crop.equals(seg.view().image().crop())){
-            if(mesh!=null&&mesh.covered()>0&&crop.equals(mesh.view().image().crop()))surface=mesh;
+            if(mesh!=null&&mesh!=seg.matte()&&!mesh.view().sameImage(seg.view())&&
+                mesh.covered()>0&&crop.equals(mesh.view().image().crop()))surface=mesh;
             mesh=seg.matte();
         }
         String absent=!ready?"disabled":epoch!=tracking.room.epoch?"epoch":recent==null?"noView":
@@ -102,13 +118,14 @@ final class SpatialDisplay {
         if(painted==null)renderer.clearDepth();
         else renderer.depth(painted.texture(),W,H,width,height);
         if(SessionLog.enabled())SessionLog.event("lite.occlusion","captureNs",time,"sourceNs",mesh.view().camera().time(),
+            "retainedStatic",previousMesh!=null&&(previousMesh==mesh||previousMesh==surface),
             "secondSourceNs",surface==null?null:surface.view().camera().time(),
             "result",reason,"appearanceDropped",depth.removed(),"outside",depth.offscreen(),
             "atlasPixels",mesh.atlasPixels()+(surface==null?0:surface.atlasPixels()),
             "meshSamples",mesh.geometry()+(surface==null?0:surface.geometry()),"mobile",mesh.mobiles(),"pixels",painted==null?0:painted.pixels(),
             "moving",painted==null?0:painted.shifted(),"rejected",painted==null?mesh.mobiles():painted.stale(),
             "partialCandidates",depth.partialCandidates(),"partialBlocks",depth.partialBlocks(),
-            "partialPixels",depth.partialPixels(),
+            "partialPixels",depth.partialPixels(),"magnifiedPixels",depth.magnified,
             "projectNs",SystemClock.elapsedRealtimeNanos()-start);
     }
     String report(){

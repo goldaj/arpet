@@ -17,6 +17,23 @@ public final class SessionLearningTest {
             new SurfaceAtlas.Surfel(new SceneTriangulation.V(0,0,-.4),0,3,200,true,40,200));
         check(RoomMap.evidence(floor,200,from,goal)==0,"a prediction cannot confirm its own trip");
         check(RoomMap.evidence(floor,160,from,goal)==1,"later ground");
+        var room=new RoomMap(new ObstacleMemory());var walks=new SessionLearning();walks.begin();room.learning=walks;
+        var empty=java.util.List.<fr.arpet.core.Vec2>of();
+        room.terrain.update(new SurfaceAtlas.Model(50,java.util.List.of(),empty,java.util.List.of(),java.util.List.of(),0,0,0));
+        room.travel(160,from,goal,true,false);
+        var end=new fr.arpet.core.Vec2(0,-.34);
+        room.travel(280_000_000L,end,null,false,false);
+        check(room.waitingTrips()==1&&walks.audit(Task.ROUTE).walks()==0,"no proof at the stop");
+        room.terrain.update(new SurfaceAtlas.Model(340_000_000L,floor,empty,java.util.List.of(),java.util.List.of(),0,0,0));
+        room.travel(360_000_000L,end,null,false,false);
+        room.travel(400_000_000L,end,null,false,false);
+        check(room.waitingTrips()==0&&walks.audit(Task.ROUTE).completed()==1&&room.delayed==1,"one later answer");
+        room.travel(500_000_000L,from,goal,true,false);
+        room.travel(820_000_000L,end,null,false,false);
+        room.terrain.update(new SurfaceAtlas.Model(1_000_000_000L,floor,empty,java.util.List.of(),java.util.List.of(),0,0,0));
+        room.travel(1_080_000_000L,end,null,false,false);
+        room.travel(2_900_000_000L,end,null,false,false);
+        check(walks.audit(Task.ROUTE).walks()==1&&room.expiredTrips==1,"stale evidence is not a label");
         var m=new SessionLearning();m.begin();
         for(Task task:Task.values()){
             check(m.score(task).examples()==0,"independent heads");

@@ -132,6 +132,14 @@ public final class DepthMatteTest {
         check(at(rotated,78,80)>10&&at(rotated,42,80)<2.1,"lens movement");
         var old=sample(SceneObjects.CHAIR,0,T+900_000_000L,27,0);
         check(matte.project(cl,old.camera(),old.image())==null,"stale furniture");
+        var lens=chair.camera();
+        var closer=new Camera(T+45_000_000L,lens.centre().plus(lens.forward().times(.32)),lens.right(),
+            lens.up(),lens.forward(),lens.cx(),lens.cy(),lens.fx(),lens.fy());
+        byte[] plate=new byte[W*H];
+        for(int y=74;y<119;y++)for(int x=17;x<45;x++)if(x<29||x>33)plate[y*W+x]=40;
+        var panels=new DepthMatte.Layer(chair,plate,new byte[W*H],1035,1035,0);
+        var enlarged=matte.project(panels,closer,chair.image());
+        check(enlarged!=null&&matte.magnified>45&&at(enlarged,16,96)>100,"approach preserves opening");
         // Adjacent measured points can occlude without any label, but the
         // discontinuity to a distant wall is not itself a solid surface.
         var points=new java.util.ArrayList<DepthSweep.Point>();

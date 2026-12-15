@@ -113,6 +113,21 @@ final class PlaceDialog {
         field.requestFocus();pane.dialog.show();
     }
 
+    private boolean reading;
+    private interface Load {void maps(String name,Consumer<java.util.List<RoomArchive.Zone>> ready);}
+    private void connect(Button button,String name,Load load){
+        button.setOnClickListener(v->{
+            if(reading)return;
+            reading=true;
+            var old=button.getText();button.setText("Lecture des vues…");button.setEnabled(false);
+            load.maps(name,zones->{
+                reading=false;
+                if(!dialog.isShowing()||!button.isAttachedToWindow())return;
+                button.setText(old);button.setEnabled(true);
+                if(zones!=null)RoomViewer.open(context,name,zones);
+            });
+        });
+    }
     static void library(android.app.Activity context){
         var shelf=new PlaceShelf(context.getApplicationContext());
         shelf.schedule(shelf::open);
@@ -121,11 +136,11 @@ final class PlaceDialog {
             var places=shelf.summary();
             var pane=new PlaceDialog(context,"Mes cartes 3D",places.length==0?
                 "Dans Lite, choisis un lieu et observe-le sous différents angles. Tes cartes apparaîtront ici.":
-                "Consulte le relief mémorisé sur ce téléphone sans ouvrir la caméra.");
+                "Ouvre un plan pour le tourner, zoomer et repérer les zones à revoir. La caméra reste éteinte.");
             for(var item:places){
                 gap(pane.body,10);
                 var b=button(context,item.name()+"  ·  "+item.views()+" vues",LIGHT,FOREST,14);
-                b.setOnClickListener(v->shelf.maps(item.name(),zones->RoomViewer.open(context,item.name(),zones)));
+                pane.connect(b,item.name(),shelf::maps);
                 pane.body.addView(b,new LinearLayout.LayoutParams(-1,dp(context,50)));
             }
             gap(pane.body,12);pane.action("Fermer",INK,FAINT,null);
@@ -161,7 +176,7 @@ final class PlaceDialog {
             gap(box,5);
             var map=button(c,"Explorer la carte 3D",FOREST,FAINT,13);
             map.setContentDescription("Carte 3D de "+item.name());
-            map.setOnClickListener(v->memory.maps(item.name(),zones->RoomViewer.open(c,item.name(),zones)));
+            pane.connect(map,item.name(),memory::maps);
             box.addView(map,new LinearLayout.LayoutParams(-1,dp(c,44)));
             pane.body.addView(box,line());
         }

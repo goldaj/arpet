@@ -69,7 +69,7 @@ final class PairAlignment {
     // transverse error of an epipolar line, irrespective of the surface.
     // The along-line displacement remains free, never set to a floor depth.
     private final java.util.LinkedHashMap<View,PlacePrint.Signature> prints=new java.util.LinkedHashMap<>();
-    private PlacePrint.Signature signature(View view){
+    PlacePrint.Signature signature(View view){
         var s=prints.get(view);
         if(s==null){
             s=PlacePrint.extract(view.image(),view.mask(),true);

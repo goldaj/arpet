@@ -35,7 +35,7 @@ final class ScenePerception {
     });
     private final DepthSweep sweep=new DepthSweep();
     private final java.util.ArrayDeque<DepthSweep.View> intermediate=new java.util.ArrayDeque<>();
-    private synchronized void keep(DepthSweep.View view){
+    private synchronized void keep(DepthSweep.View view,List<SceneTracks.Line> lines){
         if(view==null||view.image().blurred())return;
         if(!intermediate.isEmpty()){
             var old=intermediate.peekLast().camera();
@@ -43,6 +43,17 @@ final class ScenePerception {
         }
         if(intermediate.size()>=6)intermediate.removeFirst();
         intermediate.addLast(view);
+        // A selected auxiliary lens has already passed the pose solver.
+        // Match descriptors on the archive worker. Never schedule a
+        // second stereo/semantic pass or accept an IMU-only preview.
+        if(places&&!busy){
+            // A newer auxiliary must never overtake a measured frame
+            // that is still in flight on the geometry worker.
+            var latest=ready;var s=latest==null?null:latest.segmentation();
+            if(s==null||s.view().mask()==null||!s.view().mask().hasMotion()||
+                view.camera().time()-s.view().camera().time()>850*MS)
+                shelf.bridge(generation,view,lines);
+        }
     }
     private synchronized List<DepthSweep.View> witnesses(){
         return new java.util.ArrayList<>(intermediate);
@@ -176,10 +187,9 @@ final class ScenePerception {
             if(time<=lastMeasured)return;
             lastMeasured=time;
             if(now<next){
-                // Save the measured lens only. No stereo, classifier, place
-                // write or new mask is scheduled at this intermediate time.
+                // The stereo and classifier budgets remain unchanged.
                 var auxiliary=SceneTriangulation.Camera.from(frame,pose);
-                if(auxiliary!=null)keep(new DepthSweep.View(frame,auxiliary,null));
+                if(auxiliary!=null)keep(new DepthSweep.View(frame,auxiliary,null),lines);
                 dropped++;return;
             }
         }else{
@@ -198,7 +208,7 @@ final class ScenePerception {
         if(camera==null)return;
         var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,held,generation);
         if(busy){
-            if(pending!=null){if(pending.measured)keep(pending.raw);dropped++;}
+            if(pending!=null){if(pending.measured)keep(pending.raw,pending.lines);dropped++;}
             pending=q;return;
         }
         submit(q);
@@ -404,7 +414,7 @@ final class ScenePerception {
             if(measured){
                 next=resume;
                 still.remember(t,sweep.snapshot(mask==null?mesh:semantic.matte()));
-                if(places)shelf.metric(q.token,view,stereo,deferred?job.output:null);
+                if(places)shelf.metric(q.token,view,stereo,q.lines,deferred?job.output:null);
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
                 loaded,uprights,contacts,span);
@@ -439,6 +449,10 @@ final class ScenePerception {
             "slow",q.strained,"stereoStride",timing.stride(),
             "baselineM",measured?stereo.baseline():0,"tested",measured?stereo.tested():0,
             "keyNs",measured?stereo.keyTime():-1,
+            "detailTrials",measured?sweep.detailTrials:0,"detailPoints",measured?sweep.detailPoints:0,
+            "laterTrials",measured?sweep.laterTrials:0,"laterPoints",measured?sweep.laterPoints:0,
+            "bandPixels",measured&&stereo.band()!=null?stereo.band().pixels:0,
+            "floorVeto",measured&&stereo.challenge()!=null?stereo.challenge().vetoed+stereo.challenge().groundPixels:0,
             "epipolarFits",measured?sweep.alignment.lineFits:0,"epipolarPairs",measured?sweep.alignment.linePairs:0,
             "refinedPairs",measured?sweep.alignment.fits:0,"pairGroundMatches",measured?sweep.alignment.samples:0,
             "maxPairCorrectionM",measured?sweep.alignment.longest:0,"maxPairAngleRad",measured?sweep.alignment.turn:0,

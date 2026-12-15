@@ -16,12 +16,9 @@ public final class RegistrationReplay {
     private record Entry(long[] bits,MetricView frame,int sequence){}
     private static Entry[] shortlist(List<Entry> keys,MetricView q){
         var top=new Entry[CANDIDATES];int[] scores=new int[CANDIDATES];long[] bits=PlaceBook.sketch(q.features());
+        int live=q.localized();
         for(var item:keys){
-            int common=0,total=0;
-            for(int j=0;j<16;j++){
-                common+=Long.bitCount(bits[j]&item.bits[j]);total+=Long.bitCount(bits[j]|item.bits[j]);
-            }
-            int v=4096*common/Math.max(1,total);
+            int v=RoomRegistration.rank(bits,item.bits,live,item.frame.localized());
             if(v<=scores[top.length-1])continue;
             int k=top.length-1;
             while(k>0&&scores[k-1]<v){top[k]=top[k-1];scores[k]=scores[k-1];k--;}

@@ -5,12 +5,22 @@ import fr.arpet.app.lite.SceneTriangulation.V;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Collections;
 
 /** Private measured exposure. The pose, bearings, descriptors and raw
  * observations always originate from the same camera frame. Unlocalized
  * RC8 signatures stay in the separate recognition index. No image bytes. */
 record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
-                  PlacePrint.Signature features,double[] depth,Sample[] samples,int triangulated) {
+                  PlacePrint.Signature features,double[] depth,Sample[] samples,int triangulated,List<RoomEdge> edges) {
+    MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
+               PlacePrint.Signature features,double[] depth,Sample[] samples,int triangulated){
+        this(generation,camera,crop,error,features,depth,samples,triangulated,Collections.emptyList());
+    }
+    MetricView withEdges(List<SceneTracks.Line> lines,DepthSweep.View view){
+        if(lines.isEmpty()||!heightInside()||view.camera().time()!=time())return this;
+        return new MetricView(generation,camera,crop,error,features,depth,samples,triangulated,RoomEdge.measure(lines,view));
+    }
     MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double error,
                PlacePrint.Signature features,double[] depth,Sample[] samples){
         this(generation,camera,crop,error,features,depth,samples,0);
@@ -64,7 +74,8 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
     /** A second oblique exposure can locate extra corners. Check unique
      * matches, reprojection, baseline, parallax and world height. These
      * triangulations may help find a pose, never vote for occupied space. */
-    MetricView withParallax(MetricView old){
+    MetricView withParallax(MetricView old){return withParallax(old,null);}
+    MetricView withParallax(MetricView old,int[] source){
         if(old==null||old.generation!=generation||time()<=old.time()||time()-old.time()>2600_000_000L||
            !crop.equals(old.crop)||!heightInside()||!old.heightInside()||!features.usable()||!old.features.usable())return this;
         V offset=old.camera.centre().minus(camera.centre());
@@ -84,8 +95,10 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
             if(old.depth[j]>0&&Math.abs(old.depth[j]-s)>.055+.05*s)continue;
             V p=camera.centre().plus(u.times(t));
             if(p.y()<-.065||p.y()>3.6||p.minus(old.camera.centre().plus(v.times(s))).norm()>.008+.007*t)continue;
+            if(source!=null)source[i]=j;
             next[i]=t;located++;
         }
+        if(located==0)return this;
         return new MetricView(generation,camera,crop,located>=6?Math.min(.11,error):error,features,next,samples);
     }
     static int[] links(PlacePrint.Signature a,PlacePrint.Signature b){
@@ -112,7 +125,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         try{
             var b=new ByteArrayOutputStream();
             var out=new DataOutputStream(b);
-            out.writeInt(MAGIC+2);out.writeLong(generation);out.writeLong(time());
+            out.writeInt(edges.isEmpty()?MAGIC+2:MAGIC+3);out.writeLong(generation);out.writeLong(time());
             put(out,camera.centre());put(out,camera.right());put(out,camera.up());put(out,camera.forward());
             for(double d:new double[]{camera.cx(),camera.cy(),camera.fx(),camera.fy(),
                 crop.x(),crop.y(),crop.tanX(),crop.tanY(),error})out.writeFloat((float)d);
@@ -131,13 +144,41 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
                 out.writeByte((int)Math.round(255*Math.min(1,p.quality())));out.writeByte(p.instance());
             }
             out.writeByte(triangulated);
+            if(!edges.isEmpty()){
+                out.writeByte(edges.size());
+                for(var e:edges){
+                    out.writeInt(e.track());put(out,e.a());put(out,e.b());out.writeByte(e.quality());
+                }
+            }
             return b.toByteArray();
         }catch(IOException impossible){throw new AssertionError(impossible);}
+    }
+    static boolean hasEdges(byte[] data){
+        return data.length>=4&&java.nio.ByteBuffer.wrap(data).getInt()==MAGIC+3;
+    }
+    // Cheap index for existing v1–v4 archives. Skip the fixed camera
+    // header and the 18 descriptor bytes preceding each 16-bit depth.
+    // Unknown formats never get a bonus. The reader still validates
+    // every selected record in full before any geometric operation.
+    static int support(byte[] input){
+        if(input==null||input.length<112)return 0;
+        var b=java.nio.ByteBuffer.wrap(input);
+        int version=b.getInt(),n=b.getShort(108)&65535;
+        double height=b.getFloat(24),error=b.getFloat(100);
+        if(version<MAGIC||version>MAGIC+3||n>PlacePrint.CAP||input.length<112+20*n||
+           !(height>.445&&height<2.355&&error>=0&&error<=.13))return 0;
+        int valid=0;
+        for(int i=0;i<n;i++){
+            int z=b.getShort(128+20*i)&65535;
+            if(z>5100)return 0;
+            if(z>0)valid++;
+        }
+        return valid;
     }
     static MetricView decode(byte[] input)throws IOException{
         var in=new DataInputStream(new ByteArrayInputStream(input));
         int version=in.readInt();
-        if(version<MAGIC||version>MAGIC+2)throw new IOException("version");
+        if(version<MAGIC||version>MAGIC+3)throw new IOException("version");
         long token=in.readLong(),t=in.readLong();
         var c=new Camera(t,read(in),read(in),read(in),read(in),in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat());
         var crop=new LiteGeometry.Crop(in.readFloat(),in.readFloat(),in.readFloat(),in.readFloat(),0);
@@ -163,8 +204,17 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         }
         int extra=version>=MAGIC+2?in.readUnsignedByte():0;
         if(extra>n||extra>PlacePrint.CAP)throw new IOException("triangulation");
+        var edges=new ArrayList<RoomEdge>();
+        if(version==MAGIC+3){
+            int count=in.readUnsignedByte();
+            if(count>36)throw new IOException("edges");
+            for(int i=0;i<count;i++){
+                var e=new RoomEdge(in.readInt(),read(in),read(in),in.readUnsignedByte());
+                if(e.valid())edges.add(e);
+            }
+        }
         if(in.available()!=0)throw new IOException("trailing data");
-        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts,extra);
+        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts,extra,Collections.unmodifiableList(edges));
     }
     private static void put(DataOutputStream out,V p)throws IOException{
         out.writeFloat((float)p.x());out.writeFloat((float)p.y());out.writeFloat((float)p.z());

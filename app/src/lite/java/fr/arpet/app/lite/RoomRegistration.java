@@ -7,6 +7,16 @@ import fr.arpet.core.Vec2;
  * At least one measured depth per pair, several non-collinear inliers and
  * confirmation on a different pair of exposures are required. No scale fit. */
 final class RoomRegistration {
+    // Preserve visual retrieval even with no depths on the archived side.
+    // Reward useful geometry most when the current view lacks it.
+    static int rank(long[] query,long[] archived,int live,int saved){
+        int common=0,total=0;
+        for(int j=0;j<16;j++){
+            common+=Long.bitCount(query[j]&archived[j]);total+=Long.bitCount(query[j]|archived[j]);
+        }
+        int boost=Math.min(saved,12)*(live<6?72:22);
+        return (4096+boost)*common/Math.max(1,total);
+    }
     record Rigid(double cos,double sin,double dx,double dz){
         static final Rigid ID=new Rigid(1,0,0,0);
         V apply(V p){return new V(cos*p.x()-sin*p.z()+dx,p.y(),sin*p.x()+cos*p.z()+dz);}
@@ -74,17 +84,19 @@ final class RoomRegistration {
         Pool(MetricView current){
             this.current=current;point=new V[current.features().size()];votes=new int[point.length];
         }
-        void add(MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
-            if(!old.reliable()||!current.reliable())return;
+        boolean add(MetricView old,Rigid toRoom,java.util.Set<Long> retired,int[] links){
+            if(!old.reliable()||!current.reliable())return false;
+            boolean used=false;
             for(int i=0;i<links.length;i++){
                 if(links[i]<0||votes[i]<0)continue;
                 var p=old.point(links[i]);if(p==null)continue;
                 V q=toRoom.apply(p);
                 if(retired!=null&&retired.contains(RoomMemory.key(q)))continue;
-                if(point[i]==null){point[i]=q;votes[i]=1;continue;}
+                if(point[i]==null){point[i]=q;votes[i]=1;used=true;continue;}
                 if(q.minus(point[i]).norm()>.14){votes[i]=-1;continue;}
-                point[i]=point[i].times(votes[i]).plus(q).times(1./(1+votes[i]));votes[i]++;
+                point[i]=point[i].times(votes[i]).plus(q).times(1./(1+votes[i]));votes[i]++;used=true;
             }
+            return used;
         }
         Fit fit(){
             Pair[] pairs=new Pair[point.length];int n=0,repeat=0;
@@ -96,8 +108,59 @@ final class RoomRegistration {
                 if(a==null||Math.abs(a.y()-b.y())>.118)continue;
                 pairs[n++]=new Pair(a,b,both);if(votes[i]>1)repeat++;
             }
-            if(repeat<2&&n<9)return null;
-            return solve(pairs,n,current.camera().centre());
+            V eye=current.camera().centre();
+            var direct=repeat<2&&n<9?null:solve(pairs,n,eye);
+            if(direct!=null||n<3)return direct;
+            // A corner at lens height has no useful intersection with its
+            // horizontal plane. Use measured landmarks and the query rays
+            // directly. Keep the unobserved ranges local to this fit.
+            int count=0,repeated=0;
+            for(int i=0;i<votes.length;i++)if(votes[i]>0){count++;if(votes[i]>1)repeated++;}
+            if(count<9||repeated<3)return null;
+            var rays=new V[point.length];
+            for(int i=0;i<votes.length;i++)if(votes[i]>0){
+                var f=current.features().points()[i];rays[i]=current.camera().ray(f.x(),f.y()).unit();
+            }
+            Rigid best=null;int high=0,trials=0;double cost=Double.MAX_VALUE;
+            for(int i=0;i<n&&trials<48;i++)for(int j=i+1;j<n&&trials<48;j++){
+                var guess=seed(pairs[i],pairs[j]);if(guess==null)continue;
+                trials++;
+                var inverse=guess.inverse();
+                int hits=0;double error=0;
+                for(int k=0;k<rays.length;k++){
+                    if(rays[k]==null)continue;
+                    var diff=inverse.apply(point[k]).minus(eye);
+                    double d=diff.dot(rays[k]);
+                    if(d<.32||d>5.5)continue;
+                    double e=diff.dot(diff)-d*d;
+                    if(e>sq(.027+.017*d))continue;
+                    hits++;error+=e;
+                }
+                if(hits>high||hits==high&&error<cost){best=guess;high=hits;cost=error;}
+            }
+            if(best==null||high<9||high*2<count)return null;
+            Fit next=null;
+            for(int pass=0;pass<2;pass++){
+                var inverse=best.inverse();n=0;int witnesses=0;
+                for(int i=0;i<rays.length;i++){
+                    if(rays[i]==null)continue;
+                    V a=current.point(i),b=point[i];
+                    boolean both=a!=null;
+                    if(!both){
+                        var diff=inverse.apply(b).minus(eye);double d=diff.dot(rays[i]);
+                        if(d<.32||d>5.5||diff.dot(diff)-d*d>sq(.027+.017*d))continue;
+                        a=eye.plus(rays[i].times(d));
+                    }
+                    var pair=new Pair(a,b,both);pairs[n++]=pair;
+                    if(votes[i]>1&&error(best,pair)<sq(.062))witnesses++;
+                }
+                if(witnesses<3)return null;
+                next=solve(pairs,n,eye);
+                if(next==null||next.inliers<9||next.span<.47||next.rms>.045||
+                    !best.near(next.transform,eye,.055,.04))return null;
+                best=next.transform;
+            }
+            return next;
         }
     }
 
@@ -165,8 +228,8 @@ final class RoomRegistration {
         void consider(long zone,long source,MetricView old,Rigid toRoom,java.util.Set<Long> retired){
             if(!old.reliable()||!old.features().usable())return;
             int[] links=MetricView.links(frame.features(),old.features());
-            groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom,retired,links);
-            sources.putIfAbsent(zone,source);
+            if(groups.computeIfAbsent(zone,k->new Pool(frame)).add(old,toRoom,retired,links))
+                sources.putIfAbsent(zone,source);
             var fit=RoomRegistration.fit(frame,old,toRoom,retired,links);
             if(fit!=null)matches.add(new Match(zone,source,new Fit(toRoom.after(fit.transform()),
                 fit.inliers(),fit.measured(),fit.rms(),fit.span())));

@@ -21,13 +21,14 @@ final class RoomArchive {
     private static final long MS=1_000_000L;
     private static final Rigid ID=Rigid.ID;
     record State(long stamp,long token,int stored,int zones,int matches,double rms,boolean aligned,
-                 RoomMemory.Preview forecast,LoopClosure.Return correction){
-        static final State EMPTY=new State(0,0,0,0,0,0,false,null,null);
+                 RoomMemory.Preview forecast,LoopClosure.Return correction,long lastDepth){
+        static final State EMPTY=new State(0,0,0,0,0,0,false,null,null,0);
     }
-    record Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts,int sources){
-        Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts){this(id,frames,map,parts,1);}
+    record Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts,int sources,List<RoomEdge> edges){
+        Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts){this(id,frames,map,parts,1,Collections.emptyList());}
+        boolean empty(){return map.dots().isEmpty()&&edges.isEmpty();}
     }
-    private record Index(long id,long zone,long visit,long token,long stamp,long[] sketch){}
+    private record Index(long id,long zone,long visit,long token,long stamp,long[] sketch,int support){}
     private record Reference(MetricView frame,Rigid transform){}
     private final SQLiteDatabase db;
     private final ArrayList<Index> keys=new ArrayList<>();
@@ -42,7 +43,7 @@ final class RoomArchive {
     private final MetricWindow recent=new MetricWindow();
     private RoomMemory memory;
     private String name="";
-    private long zone,visit,epoch=-1,last,matched;
+    private long zone,visit,epoch=-1,last,matched,lastDepth;
     private int frames,zones;
     private long firstPending;
     private java.util.Set<Long> earlier=Collections.emptySet();
@@ -73,7 +74,7 @@ final class RoomArchive {
     void breakTrack(){
         earlier=Collections.emptySet();firstPending=0;
         zone=last=matched=0;epoch=-1;transform=ID;memory=null;crop=null;
-        continuity.reset(null);registration.clear();recent.clear();state=State.EMPTY;
+        continuity.reset(null);registration.clear();recent.clear();state=State.EMPTY;lastDepth=0;
     }
     void interrupt(){
         breakTrack();name="";excluded.clear();keys.clear();draft.clear();cache.clear();frames=zones=0;visit=0;
@@ -95,11 +96,11 @@ final class RoomArchive {
         try(var c=db.rawQuery("SELECT COUNT(*) FROM spatial_zones WHERE name=?",new String[]{name})){
             c.moveToFirst();zones=c.getInt(0);
         }
-        try(var c=db.rawQuery("SELECT id,zone,visit,epoch,stamp,sketch FROM spatial_frames WHERE name=? ORDER BY id",new String[]{name})){
+        try(var c=db.rawQuery("SELECT id,zone,visit,epoch,stamp,sketch,data FROM spatial_frames WHERE name=? ORDER BY id",new String[]{name})){
             frames=c.getCount();
             while(c.moveToNext())if(!c.isNull(5)&&c.getLong(1)!=0){
                 long[] bits=new long[16];ByteBuffer.wrap(c.getBlob(5)).asLongBuffer().get(bits);
-                keys.add(new Index(c.getLong(0),c.getLong(1),c.getLong(2),c.getLong(3),c.getLong(4),bits));
+                keys.add(new Index(c.getLong(0),c.getLong(1),c.getLong(2),c.getLong(3),c.getLong(4),bits,MetricView.support(c.getBlob(6))));
             }
         }
         if(!draft.isEmpty()){
@@ -113,10 +114,20 @@ final class RoomArchive {
             draft.clear();
         }
     }
-    void offer(MetricView frame)throws IOException{
+    void offer(MetricView frame)throws IOException{offer(frame,false);}
+    void offer(MetricView frame,boolean bridge)throws IOException{
         if(frame==null)return;
         frame=recent.add(frame);
         if(frame==null)return;
+        if(bridge){
+            // Preserve all main exposures. Intermediate bearings with no
+            // trustworthy result still help later triangulation, but must
+            // not break continuity or create an empty zone on their own.
+            boolean use=frame.reliable()&&(frame.triangulated()>0||frame.localized()>=6);
+            if(SessionLog.enabled())SessionLog.event("lite.roomBridge","captureNs",frame.time(),
+                "kept",use,"localized",frame.localized(),"rays",frame.triangulated());
+            if(!use)return;
+        }
         if(name.isEmpty()){draft.add(frame.encode());return;}
         db.beginTransaction();
         try{record(frame);db.setTransactionSuccessful();}finally{db.endTransaction();}
@@ -140,14 +151,10 @@ final class RoomArchive {
     private Match find(MetricView frame,long[] bits)throws IOException{
         if(keys.isEmpty()||bits==null||!frame.reliable())return null;
         long start=System.nanoTime();
-        int n=Math.min(24,keys.size());int[] score=new int[n];Index[] top=new Index[n];
+        int n=Math.min(24,keys.size()),live=frame.localized();int[] score=new int[n];Index[] top=new Index[n];
         for(var k:keys){
             if(k.visit==visit&&k.token==frame.generation()&&frame.time()-k.stamp<8_000*MS)continue;
-            int common=0,total=0;
-            for(int j=0;j<16;j++){
-                common+=Long.bitCount(bits[j]&k.sketch[j]);total+=Long.bitCount(bits[j]|k.sketch[j]);
-            }
-            int q=4096*common/Math.max(1,total);
+            int q=RoomRegistration.rank(bits,k.sketch,live,k.support);
             if(q<=score[n-1])continue;
             int j=n-1;
             while(j>0&&score[j-1]<q){top[j]=top[j-1];score[j]=score[j-1];j--;}
@@ -218,7 +225,7 @@ final class RoomArchive {
         db.delete("spatial_zones","name=? AND id=?",new String[]{name,Long.toString(zone)});
         for(int i=keys.size()-1;i>=0;i--){
             var old=keys.get(i);if(old.zone!=zone)continue;
-            keys.set(i,new Index(old.id,target,old.visit,old.token,old.stamp,old.sketch));cache.remove(old.id);
+            keys.set(i,new Index(old.id,target,old.visit,old.token,old.stamp,old.sketch,old.support));cache.remove(old.id);
         }
         earlier=prior;
         excluded.remove(zone);zone=target;zones--;memory=next;saveCells(dirty);
@@ -237,7 +244,7 @@ final class RoomArchive {
         String cause=last<=0?"start":epoch!=frame.generation()?"epoch":t<=last||t-last>2_000*MS?"gap":
             !compatible(frame.crop())?"lens":null;
         if(cause!=null){
-            firstPending=0;earlier=Collections.emptySet();
+            firstPending=lastDepth=0;earlier=Collections.emptySet();
             epoch=frame.generation();zone=matched=0;memory=null;transform=ID;registration.clear();crop=frame.crop();
         }
         if(zone==0&&firstPending==0)continuity.reset(null);
@@ -305,16 +312,17 @@ final class RoomArchive {
             long id=stmt.executeInsert();frames++;
             if(zone==0){
                 if(firstPending==0)firstPending=id;
-            }else if(bits!=null)keys.add(new Index(id,zone,visit,epoch,t,bits));
+            }else if(bits!=null)keys.add(new Index(id,zone,visit,epoch,t,bits,frame.reliable()?frame.localized():0));
         }
         var preview=aligned?memory.preview(t,transform.inverse(),eye,4.8,wall,visit,earlier):null;
         var fit=match==null?null:match.fit();
-        state=new State(t,epoch,frames,zones,fit==null?0:fit.inliers(),fit==null?0:fit.rms(),aligned,preview,delta);
+        if(frame.reliable()&&frame.samples().length>0)lastDepth=t;
+        state=new State(t,epoch,frames,zones,fit==null?0:fit.inliers(),fit==null?0:fit.rms(),aligned,preview,delta,lastDepth);
         if(SessionLog.enabled())SessionLog.event("lite.room3d","captureNs",t,"epoch",epoch,
             "shots",frames,"zones",zones,"shortlist",inspected,"matchPass",match==null?0:registration.pass(),"lookupNs",lookupNs,
             "joined",linked,"zoneReason",cause,"pendingDepth",zone==0,
-            "returningCells",preview==null?0:preview.thisVisit(),
-            "oldCells",preview==null?0:preview.dots().size()-preview.thisVisit(),"driftRisk",continuity.risk(),"rays",frame.samples().length,"multiRays",frame.triangulated(),"located",frame.localized(),
+            "lastDepthNs",lastDepth,"returningCells",preview==null?0:preview.thisVisit(),
+            "oldCells",preview==null?0:preview.dots().size()-preview.thisVisit(),"driftRisk",continuity.risk(),"rays",frame.samples().length,"edges3d",frame.edges().size(),"multiRays",frame.triangulated(),"located",frame.localized(),
             "uncertaintyM",frame.error(),"reliable",frame.reliable(),"aligned",aligned,"inliers",state.matches(),
             "rmsM",fit==null?null:fit.rms(),"cells",memory.cells.size(),"changed",memory.changed.size(),
             "predictions",preview==null?0:preview.dots().size(),"loopM",delta==null?null:delta.offset().length());
@@ -329,23 +337,28 @@ final class RoomArchive {
     // visit, touch its lookup cache, or learn from the displayed overlay.
     private Map<RoomMosaic.Pair,Rigid> links(String room,List<Zone> zones,RoomMosaic pass)throws IOException{
         var sample=new ArrayList<RoomMosaic.Key>();
-        var widths=new HashMap<Long,Integer>();
         var skips=new HashMap<Long,java.util.HashSet<Long>>();
-        int total=0;
-        for(var z:zones)if(z.map.stats().cells()>0){widths.put(z.id,z.frames);total+=z.frames;}
-        if(widths.size()<2)return Collections.emptyMap();
-        int stride=Math.max(1,(total+895)/896);
         try(var c=db.rawQuery("SELECT zone,k FROM spatial_exclusions WHERE name=?",new String[]{room})){
             while(c.moveToNext())skips.computeIfAbsent(c.getLong(0),j->new java.util.HashSet<>()).add(c.getLong(1));
         }
-        try(var c=db.rawQuery("SELECT id,zone,sketch FROM spatial_frames WHERE name=? AND sketch IS NOT NULL ORDER BY id",new String[]{room})){
-            int index=0;
+        var surveys=new HashMap<Long,RoomSurvey>();
+        for(var z:zones)if(z.id!=0)surveys.put(z.id,new RoomSurvey(z.map.dots(),skips.get(z.id)));
+        try(var c=db.rawQuery("SELECT id,zone,sketch,data,co,si,x,z,visit FROM spatial_frames WHERE name=? AND zone<>0 ORDER BY id",new String[]{room})){
             while(c.moveToNext()){
                 long z=c.getLong(1);
-                if(!widths.containsKey(z)||index++%stride!=0)continue;
+                var survey=surveys.get(z);if(survey==null)continue;
+                byte[] data=c.getBlob(3);
+                int support=MetricView.support(data);if(support==0&&!MetricView.hasEdges(data))continue;
+                survey.add(MetricView.decode(data),new Rigid(c.getDouble(4),c.getDouble(5),c.getDouble(6),c.getDouble(7)),c.getLong(8));
+                if(support<7||surveys.size()<2||c.isNull(2))continue;
                 long[] s=new long[16];ByteBuffer.wrap(c.getBlob(2)).asLongBuffer().get(s);
                 sample.add(new RoomMosaic.Key(c.getLong(0),z,s));
             }
+        }
+        for(int i=0;i<zones.size();i++){
+            var z=zones.get(i);var survey=surveys.get(z.id);if(survey==null)continue;
+            var map=survey.draw(z.map);
+            zones.set(i,new Zone(z.id,z.frames,map,z.parts,1,survey.edges()));
         }
         return pass.align(sample,id->{
             try(var c=db.rawQuery("SELECT data,co,si,x,z FROM spatial_frames WHERE id=? AND name=?",new String[]{Long.toString(id),room})){
@@ -356,7 +369,7 @@ final class RoomArchive {
         },skips);
     }
     List<Zone> display(String room){
-        var sources=maps(room);
+        var sources=new ArrayList<>(maps(room));
         var pass=new RoomMosaic();
         long start=System.nanoTime();
         Map<RoomMosaic.Pair,Rigid> links;
@@ -364,12 +377,14 @@ final class RoomArchive {
         catch(IOException invalid){return sources;}
         var output=new ArrayList<Zone>();
         var used=new java.util.HashSet<Long>();
-        int frames=0,empty=0,cells=0,stable=0;
+        int frames=0,empty=0,cells=0,stable=0,recovered=0,wires=0;
         for(var zone:sources){
             frames+=zone.frames;
-            if(zone.map.dots().isEmpty())empty+=zone.frames;
+            if(zone.empty())empty+=zone.frames;
+            wires+=zone.edges.size();
             if(!used.add(zone.id))continue;
             int members=1,count=zone.frames;
+            var edges=new ArrayList<>(zone.edges);
             var merged=new LinkedHashMap<Long,RoomMemory.Dot>();
             for(var d:zone.map.dots())merged.put(RoomMemory.key(d.point()),d);
             for(var other:sources){
@@ -377,6 +392,7 @@ final class RoomArchive {
                 var pose=links.get(new RoomMosaic.Pair(other.id,zone.id));
                 if(pose==null)continue;
                 used.add(other.id);members++;count+=other.frames;
+                for(var edge:other.edges)edges.add(edge.transform(pose));
                 for(var d:other.map.dots()){
                     var p=pose.apply(d.point());long k=RoomMemory.key(p);
                     var prior=merged.get(k);
@@ -396,12 +412,14 @@ final class RoomArchive {
                 // Do not multiply the coverage or confidence of overlapping
                 // measurements. Display sectors of the reference zone.
                 var stats=new RoomMemory.Summary(dots.size(),kept,angles,disputed,revised,zone.map.stats().sectors());
-                output.add(new Zone(zone.id,count,new RoomMemory.Preview(0,dots,stats),RoomParts.summarize(dots),members));
+                output.add(new Zone(zone.id,count,new RoomMemory.Preview(0,dots,stats),RoomParts.summarize(dots),members,Collections.unmodifiableList(edges)));
             }
-            var stats=output.get(output.size()-1).map.stats();cells+=stats.cells();stable+=stats.stable();
+            var shown=output.get(output.size()-1).map;
+            for(var d:shown.dots())if(d.reconstructed())recovered++;
+            var stats=shown.stats();cells+=stats.cells();stable+=stats.stable();
         }
         if(SessionLog.enabled())SessionLog.event("lite.roomDisplay","shots",frames,"zones",sources.size(),
-            "compared",pass.compared,"overlaid",sources.size()-output.size(),"noMapShots",empty,
+            "eligible",pass.eligible,"recovered",recovered,"edges3d",wires,"compared",pass.compared,"overlaid",sources.size()-output.size(),"noMapShots",empty,
             "uniqueCells",cells,"stableCells",stable,"elapsedNs",System.nanoTime()-start);
         return Collections.unmodifiableList(output);
     }

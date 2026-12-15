@@ -23,7 +23,8 @@ final class PlaceShelf {
     private boolean failed,spatialFailure;
     private long acceptAfter;
     private volatile RoomArchive.State geometry=RoomArchive.State.EMPTY;
-    private record Packet(long epoch,DepthSweep.View view,DepthSweep.Result stereo,
+    private static final DepthSweep.Result BRIDGE=new DepthSweep.Result(java.util.Collections.emptyList(),0,0,0,-1);
+    private record Packet(long epoch,DepthSweep.View view,DepthSweep.Result stereo,java.util.List<SceneTracks.Line> lines,
                           CompletableFuture<MaskWorker.Output> mask){}
     private final java.util.ArrayDeque<Packet> pending=new java.util.ArrayDeque<>();
     private GroundFlow.Frame lastPrint;
@@ -168,14 +169,17 @@ final class PlaceShelf {
         note("Carte 3D indisponible · reconnaissance visuelle conservée");
         SessionLog.event("lite.roomError","archive",true);
     }
-    void metric(long token,DepthSweep.View view,DepthSweep.Result stereo,CompletableFuture<MaskWorker.Output> mask){
+    void bridge(long token,DepthSweep.View view,java.util.List<SceneTracks.Line> lines){
+        metric(token,view,BRIDGE,lines,null);
+    }
+    void metric(long token,DepthSweep.View view,DepthSweep.Result stereo,java.util.List<SceneTracks.Line> lines,CompletableFuture<MaskWorker.Output> mask){
         // The archive never uses the depth texture or the other camera
         // images of a stereo sweep. Do not retain them behind disk writes.
-        var points=new DepthSweep.Result(stereo.points(),stereo.tested(),stereo.checked(),stereo.baseline(),stereo.keyTime());
+        var points=stereo==BRIDGE?BRIDGE:new DepthSweep.Result(stereo.points(),stereo.tested(),stereo.checked(),stereo.baseline(),stereo.keyTime());
         schedule(()->{
             if(failed||spatialFailure||view.camera().time()<acceptAfter)return;
             open();if(failed)return;
-            pending.addLast(new Packet(token,view,points,mask));
+            pending.addLast(new Packet(token,view,points,lines,mask));
             drain(false);
             if(mask!=null&&!pending.isEmpty())mask.whenComplete((data,error)->schedule(()->drain(false)));
         });
@@ -195,17 +199,18 @@ final class PlaceShelf {
                 var f=view.image();
                 var shared=lastPrint!=null&&f.time()==lastPrint.time()&&f.grey()==lastPrint.grey()&&
                     f.crop().equals(lastPrint.crop())?lastSignature:null;
-                vault.archive.offer(MetricView.capture(packet.epoch,view,packet.stereo,shared));
+                var frame=MetricView.capture(packet.epoch,view,packet.stereo,shared);
+                if(frame!=null)vault.archive.offer(frame.withEdges(packet.lines,view),packet.stereo==BRIDGE);
                 geometry=vault.archive.status();publish();
             }catch(IOException|RuntimeException invalid){spatialError();}
         }
     }
     void maps(String name,java.util.function.Consumer<java.util.List<RoomArchive.Zone>> ready){
         schedule(()->{
-            if(failed||vault.archive==null||spatialFailure){note("Carte indisponible");return;}
+            if(failed||vault.archive==null||spatialFailure){note("Carte indisponible");ui.post(()->ready.accept(null));return;}
             try{
                 var zones=vault.archive.display(name);ui.post(()->ready.accept(zones));
-            }catch(RuntimeException invalid){note("Carte impossible à ouvrir");}
+            }catch(RuntimeException invalid){note("Carte impossible à ouvrir");ui.post(()->ready.accept(null));}
         });
     }
     void event(String action){
