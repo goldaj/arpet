@@ -80,10 +80,12 @@ def assess(rows, start, end):
             # Their geometric results are counted once by room3d.
         if event == 'lite.roomPlan':
             room['plans_ouverts'] += 1
-            for key in ('points', 'faces', 'edges3d', 'holes', 'weak', 'targets'):
+            for key in ('points', 'faces', 'edges3d', 'holes', 'weak', 'targets', 'captions'):
                 room['dernier_plan_' + key] = d.get(key, 0)
         if event == 'lite.roomDisplay':
-            for key in ('shots', 'eligible', 'compared', 'overlaid', 'recovered', 'uniqueCells', 'stableCells'):
+            for key in ('shots', 'eligible', 'compared', 'overlaid', 'recovered', 'uniqueCells', 'stableCells',
+                        'plans', 'visits', 'commonOrigin', 'legacyHeight', 'visualLinks', 'pooledLinks', 'manualLinks', 'inconsistent', 'unreadable',
+                        'situatedShots', 'noMapShots', 'waitingShots', 'waitingPoints', 'waitingEdges'):
                 room['dernier_aperçu_' + key] = d.get(key, 0)
         if event == 'lite.room3d':
             # Snapshot counters may span several clips or reset on a room change.
@@ -102,7 +104,11 @@ def assess(rows, start, end):
             room['vues_rattachées'] += d.get('joined', 0)
             if d.get('shots'):
                 room['dernières_vues_cumulées'] = d['shots']
-                room['dernières_zones_cumulées'] = d.get('zones', 0)
+                if 'rooms' in d:
+                    room['pièces_actives'] = d['rooms']
+                    room['repères_de_calcul'] = d.get('localFrames', 0)
+                else:
+                    room['dernières_zones_cumulées'] = d.get('zones', 0)
             if d.get('zoneReason') in {'epoch', 'lens', 'gap', 'conflict', 'jump', 'uncertain', 'start'}:
                 room['rupture_' + d['zoneReason']] += 1
         if event == 'lite.learning' and d.get('task') in {'TRACK', 'DETECT', 'PLACE', 'ROUTE'}:

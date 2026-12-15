@@ -114,17 +114,16 @@ final class PlaceDialog {
     }
 
     private boolean reading;
-    private interface Load {void maps(String name,Consumer<java.util.List<RoomArchive.Zone>> ready);}
-    private void connect(Button button,String name,Load load){
+    private void connect(Button button,String name,RoomViewer.Source load){
         button.setOnClickListener(v->{
             if(reading)return;
             reading=true;
-            var old=button.getText();button.setText("Lecture des vues…");button.setEnabled(false);
-            load.maps(name,zones->{
+            var old=button.getText();button.setText("Assemblage du plan…");button.setEnabled(false);
+            load.plan(name,null,room->{
                 reading=false;
                 if(!dialog.isShowing()||!button.isAttachedToWindow())return;
                 button.setText(old);button.setEnabled(true);
-                if(zones!=null)RoomViewer.open(context,name,zones);
+                if(room!=null)RoomViewer.open(context,name,room,load);
             });
         });
     }
@@ -136,11 +135,11 @@ final class PlaceDialog {
             var places=shelf.summary();
             var pane=new PlaceDialog(context,"Mes cartes 3D",places.length==0?
                 "Dans Lite, choisis un lieu et observe-le sous différents angles. Tes cartes apparaîtront ici.":
-                "Ouvre un plan pour le tourner, zoomer et repérer les zones à revoir. La caméra reste éteinte.");
+                "Chaque pièce a un seul plan 3D qui réunit tes visites. Ouvre-le pour l’explorer sans la caméra.");
             for(var item:places){
                 gap(pane.body,10);
                 var b=button(context,item.name()+"  ·  "+item.views()+" vues",LIGHT,FOREST,14);
-                pane.connect(b,item.name(),shelf::maps);
+                pane.connect(b,item.name(),shelf::plan);
                 pane.body.addView(b,new LinearLayout.LayoutParams(-1,dp(context,50)));
             }
             gap(pane.body,12);pane.action("Fermer",INK,FAINT,null);
@@ -174,9 +173,9 @@ final class PlaceDialog {
             share(controls,remove,46,1f);
             box.addView(controls,line());
             gap(box,5);
-            var map=button(c,"Explorer la carte 3D",FOREST,FAINT,13);
+            var map=button(c,"Voir la pièce en 3D",FOREST,FAINT,13);
             map.setContentDescription("Carte 3D de "+item.name());
-            pane.connect(map,item.name(),memory::maps);
+            pane.connect(map,item.name(),memory::plan);
             box.addView(map,new LinearLayout.LayoutParams(-1,dp(c,44)));
             pane.body.addView(box,line());
         }
@@ -192,7 +191,7 @@ final class PlaceDialog {
     private static void forget(Context c,ScenePerception memory,String name){
         var pane=new PlaceDialog(c,name==null?"Oublier tous les lieux ?":"Oublier « "+name+" » ?",
             name==null?"Les noms et tous les repères visuels enregistrés seront effacés de ce téléphone.":
-                "Son nom et ses repères visuels et les cartes 3D seront effacés de ce téléphone.");
+                "Son nom, ses repères et son plan 3D seront effacés de ce téléphone.");
         gap(pane.body,18);
         pane.action("Oublier",LIGHT,REMOVE,()->memory.forget(name));
         pane.action("Annuler",FOREST,Color.TRANSPARENT,null);

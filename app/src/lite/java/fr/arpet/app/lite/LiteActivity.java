@@ -316,10 +316,10 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
             if(!name.isEmpty()){
                 if(readingPlan)return;
                 readingPlan=true;
-                memory.maps(name,zones->{
+                memory.plan(name,null,room->{
                     readingPlan=false;
-                    if(!destroyed&&foreground&&zones!=null&&memory.visit().selected().equals(name))
-                        RoomViewer.open(this,name,zones);
+                    if(!destroyed&&foreground&&room!=null&&memory.visit().selected().equals(name))
+                        RoomViewer.open(this,name,room,memory::plan);
                 });
             }else if(!quickPlace.isEmpty())memory.remember(quickPlace);
             else pickPlace(false,()->{});

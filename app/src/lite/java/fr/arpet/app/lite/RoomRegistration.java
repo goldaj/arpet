@@ -32,7 +32,7 @@ final class RoomRegistration {
     }
     record Fit(Rigid transform,int inliers,int measured,double rms,double span){}
     record Match(long root,long source,Fit fit){}
-    private record Pair(V a,V b,boolean both){}
+    record Pair(V a,V b,boolean both){}
     private static double sq(double x){return x*x;}
     private static V plane(MetricView frame,int i,double y){
         var f=frame.features().points()[i];var c=frame.camera();
@@ -164,7 +164,7 @@ final class RoomRegistration {
         }
     }
 
-    private static Fit solve(Pair[] pairs,int n,V eye){
+    static Fit solve(Pair[] pairs,int n,V eye){
         if(n<6)return null;
         Rigid best=null;int support=0,attempt=0;double cost=1e6;
         final double limit=.108*.108;

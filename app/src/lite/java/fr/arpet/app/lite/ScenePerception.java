@@ -139,7 +139,7 @@ final class ScenePerception {
     RoomArchive.State geometry(){
         var s=shelf.geometry();return places&&s.token()==generation?s:RoomArchive.State.EMPTY;
     }
-    void maps(String name,java.util.function.Consumer<java.util.List<RoomArchive.Zone>> ready){shelf.maps(name,ready);}
+    void plan(String name,RoomAtlas.Edit edit,java.util.function.Consumer<RoomAtlas.Plan> ready){shelf.plan(name,edit,ready);}
     boolean placesEnabled(){return places;}
     synchronized void remember(String name){
         long at=SystemClock.elapsedRealtimeNanos();

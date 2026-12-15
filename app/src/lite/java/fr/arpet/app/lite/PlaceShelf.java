@@ -16,6 +16,10 @@ final class PlaceShelf {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor(r->new Thread(()->{
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();
     },"ARPet-places"));
+    private static final ExecutorService PLANS=Executors.newSingleThreadExecutor(r->new Thread(()->{
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();
+    },"ARPet-plan"));
+    private volatile long planGeneration;
     private final Context app;
     private final PlaceVault vault;
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -103,7 +107,7 @@ final class PlaceShelf {
         if(book!=null&&!failed){vault.archive.interrupt();book.interrupt();frames=usable=0;announced="";publish();}
         reading=null;
     }
-    void close(){schedule(()->{interrupt();vault.close();book=null;});}
+    void close(){planGeneration++;schedule(()->{interrupt();vault.close();book=null;});}
     void learn(String name){learn(name,SystemClock.elapsedRealtimeNanos());}
     void learn(String name,long chosen){
         open();if(failed)return;
@@ -121,7 +125,7 @@ final class PlaceShelf {
         event("select");
     }
     void forget(String name){
-        open();if(failed)return;
+        planGeneration++;open();if(failed)return;
         try{
             drain(true);
             if(name!=null){
@@ -205,12 +209,26 @@ final class PlaceShelf {
             }catch(IOException|RuntimeException invalid){spatialError();}
         }
     }
-    void maps(String name,java.util.function.Consumer<java.util.List<RoomArchive.Zone>> ready){
+    void plan(String name,RoomAtlas.Edit edit,java.util.function.Consumer<RoomAtlas.Plan> ready){
+        long request=planGeneration;
         schedule(()->{
-            if(failed||vault.archive==null||spatialFailure){note("Carte indisponible");ui.post(()->ready.accept(null));return;}
+            if(failed||vault.archive==null||spatialFailure){note("Plan indisponible");ui.post(()->ready.accept(null));return;}
             try{
-                var zones=vault.archive.display(name);ui.post(()->ready.accept(zones));
-            }catch(RuntimeException invalid){note("Carte impossible à ouvrir");ui.post(()->ready.accept(null));}
+                var selected=book.find(name);
+                if(selected==null||request!=planGeneration){ui.post(()->ready.accept(null));return;}
+                long start=System.nanoTime();
+                if(edit!=null&&!vault.archive.edit(selected.name,edit))note("Le plan a changé. Vérifie le nouvel aperçu.");
+                var atlas=vault.archive.snapshot(selected.name);
+                // Alignment and point fusion run on a detached snapshot.
+                // The camera writer can continue archiving observations.
+                PLANS.execute(()->{
+                    if(request!=planGeneration){ui.post(()->ready.accept(null));return;}
+                    try{
+                        var plan=RoomArchive.assemble(atlas,start);
+                        ui.post(()->ready.accept(request==planGeneration?plan:null));
+                    }catch(IOException|RuntimeException invalid){note("Plan impossible à ouvrir");ui.post(()->ready.accept(null));}
+                });
+            }catch(RuntimeException invalid){note("Plan impossible à ouvrir");ui.post(()->ready.accept(null));}
         });
     }
     void event(String action){

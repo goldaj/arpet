@@ -97,6 +97,11 @@ if [[ ${1:-} == --paper ]]; then
   java -cp "$tmp" fr.arpet.app.lite.PaperReplay "$@"
   exit
 fi
+if [[ ${1:-} == --atlas ]]; then
+  shift
+  java -cp "$tmp" fr.arpet.app.lite.RoomAtlasReplay "$@"
+  exit
+fi
 if [[ ${1:-} == --room ]]; then
   shift
   java -cp "$tmp" fr.arpet.app.lite.RoomReplay "$@"

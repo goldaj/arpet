@@ -24,7 +24,7 @@ public final class RoomPlanTest {
         return new RoomMemory.Dot(new V(x,y,z),0,RoomMemory.Kind.SURFACE,.8,weak?0:.5,
             weak?1:3,0,System.currentTimeMillis(),false,0);
     }
-    private static RoomArchive.Zone room(){
+    private static RoomAtlas.Plan room(){
         var dots=new ArrayList<RoomMemory.Dot>();
         for(int x=-10;x<=10;x++)for(int z=-8;z<=8;z++){
             if(x>=-7&&x<=-5&&z>=0&&z<=2)continue;
@@ -33,7 +33,8 @@ public final class RoomPlanTest {
         for(int x=-10;x<=10;x++)for(int h=1;h<=9;h++)if(x<=-6||x>=-1)
             dots.add(sample(.18*x,.18*h,-1.59,x>7));
         for(int z=-8;z<=7;z++)for(int h=1;h<9;h++)dots.add(sample(-1.95,.18*h,z*.18,h>6&&z>1));
-        for(int x=-2;x<=4;x++)for(int z=-3;z<=1;z++)dots.add(sample(.15*x,.55,.15*z,false));
+        for(int x=-2;x<=4;x++)for(int z=-3;z<=1;z++)dots.add(new RoomMemory.Dot(
+            new V(.15*x,.55,.15*z),SceneObjects.TABLE,RoomMemory.Kind.FURNITURE,.83,.5,3,0,System.currentTimeMillis(),false,8));
         for(int x:new int[]{-2,4})for(int z:new int[]{-3,1})for(int y=1;y<4;y++)dots.add(sample(.15*x,.14*y,.15*z,false));
         for(int x=5;x<=9;x++)for(int z=3;z<=7;z++){
             dots.add(sample(.17*x,.43,.14*z,false));dots.add(sample(.17*x,(z-2)*.14+.43,.98,false));
@@ -47,10 +48,11 @@ public final class RoomPlanTest {
             new RoomEdge(3,new V(.60,.55,.15),new V(.60,0,.15),130),
             new RoomEdge(4,new V(-.30,.55,.15),new V(-.30,0,.15),128),
             new RoomEdge(5,new V(-.18,0,-1.59),new V(-.18,1.62,-1.59),160));
-        return new RoomArchive.Zone(1,118,view,RoomParts.summarize(dots),1,edges);
+        return new RoomAtlas.Plan(3,118,118,0,0,0,view,edges,3,2,1,0,null,0,0);
     }
     private static View find(View v,String name){
-        if(v instanceof Button b&&name.contentEquals(b.getText())||v instanceof RoomPlanView&&name.equals("plan"))return v;
+        if(v instanceof Button b&&name.contentEquals(b.getText())||v instanceof RoomPlanView&&name.equals("plan")||
+            v instanceof RoomPlacement&&name.equals("ajustement"))return v;
         if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
             var hit=find(group.getChildAt(i),name);if(hit!=null)return hit;
         }
@@ -68,14 +70,45 @@ public final class RoomPlanTest {
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,stream));
         }finally{bitmap.recycle();}
     }
+    @Test public void manualPreviewRequiresAnExplicitPlacement()throws Exception{
+        var a=InstrumentationRegistry.getInstrumentation();
+        var activity=a.startActivitySync(new Intent(a.getTargetContext(),DashboardActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        var ref=new AtomicReference<Dialog>();
+        var result=new AtomicReference<RoomRegistration.Rigid>();
+        var all=room();
+        var points=new ArrayList<RoomMemory.Dot>();
+        for(var p:all.map().dots())if(p.point().x()>.75&&p.point().z()>.3&&p.point().y()>.3)points.add(p);
+        var extra=new RoomMemory.Preview(0,points,new RoomMemory.Summary(points.size(),0,0,0,0,0));
+        var draft=new RoomAtlas.Draft(extra,List.of(),new RoomAtlas.Reference(2,2,RoomRegistration.Rigid.ID),
+            new RoomAtlas.Reference(1,1,RoomRegistration.Rigid.ID));
+        var plan=new RoomAtlas.Plan(3,118,90,0,points.size(),0,all.map(),all.edges(),2,1,0,0,draft,0,0);
+        try{
+            a.runOnMainSync(()->ref.set(RoomPlacement.open(activity,plan,result::set)));
+            a.waitForIdleSync();
+            View root=ref.get().getWindow().getDecorView();
+            assertFalse(find(root,"Valider").isEnabled());
+            a.runOnMainSync(()->{
+                press(root,"ajustement");assertTrue(find(root,"Valider").isEnabled());
+                press(root,"+5°");press(root,"Recentrer");press(root,"−5°");
+            });
+            a.waitForIdleSync();snapshot(root,"ajustement");
+            assertNull(result.get());
+            a.runOnMainSync(()->press(root,"Valider"));
+            a.waitForIdleSync();assertFalse(ref.get().isShowing());
+            assertEquals(Math.sin(Math.toRadians(-5)),result.get().sin(),1e-8);
+        }finally{
+            a.runOnMainSync(()->{if(ref.get()!=null)ref.get().dismiss();activity.finish();});
+        }
+    }
     @Test public void exploreModel()throws Exception{
         var a=InstrumentationRegistry.getInstrumentation();
         var activity=a.startActivitySync(new Intent(a.getTargetContext(),DashboardActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         var ref=new AtomicReference<Dialog>();
-        var zones=List.of(room());
+        var plan=room();
         try{
-            a.runOnMainSync(()->ref.set(RoomViewer.open(activity,"Pièce témoin",zones)));
+            a.runOnMainSync(()->ref.set(RoomViewer.open(activity,"Pièce témoin",plan)));
             a.waitForIdleSync();
             View root=ref.get().getWindow().getDecorView();
             var view=find(root,"plan");assertNotNull(view);
@@ -85,6 +118,8 @@ public final class RoomPlanTest {
                 if(!loaded[0])Thread.sleep(40);
             }
             assertTrue(loaded[0]);assertTrue(view.getHeight()>130);
+            assertTrue(view.getContentDescription().toString().contains("3 visites"));
+            assertFalse(view.getContentDescription().toString().contains("Zone"));
             snapshot(root,"relief");
             a.runOnMainSync(()->{press(root,"+");press(root,"−");press(root,"Dessus");press(root,"À revoir");});
             a.waitForIdleSync();snapshot(root,"lacunes");

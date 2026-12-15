@@ -15,53 +15,46 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import fr.arpet.app.SessionLog;
 import fr.arpet.app.lite.RoomPlanView.Layer;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import static fr.arpet.app.Ui.*;
 
-/** Foreground-only viewer. Geometry is derived on demand for the selected
- * zone, never on a camera thread and never saved into the source archive. */
+/** One foreground model per selected room. Camera origins stay private. */
 final class RoomViewer {
+    interface Source {void plan(String name,RoomAtlas.Edit edit,java.util.function.Consumer<RoomAtlas.Plan> ready);}
     private final Context c;
+    private final String name;
+    private final Source source;
+    private boolean saving;
     private final Dialog dialog;
-    private final List<RoomArchive.Zone> zones=new ArrayList<>();
+    private final RoomAtlas.Plan room;
     private final RoomPlanView view;
-    private final Button selector,target;
+    private final Button target;
     private final Button[] layers=new Button[3];
     private final TextView summary,detail,legend;
     private final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
-    private Future<?> job;
     private RoomRelief.Model model;
-    private int index,request;
-    private int frames,stable,empty;
     private Layer mode=Layer.RELIEF;
     private final boolean wide;
 
-    static Dialog open(Context c,String name,List<RoomArchive.Zone> archived){
+    static Dialog open(Context c,String name,RoomAtlas.Plan plan){
+        return open(c,name,plan,null);
+    }
+    static Dialog open(Context c,String name,RoomAtlas.Plan plan,Source source){
         if(c instanceof android.app.Activity a&&(a.isFinishing()||a.isDestroyed()))return null;
-        var reader=new RoomViewer(c,name,archived);
+        var reader=new RoomViewer(c,name,plan,source);
         reader.dialog.show();
-        if(!reader.zones.isEmpty())reader.choose(0);
+        if(plan.hasShape())reader.rebuild();
         return reader.dialog;
     }
     private static String count(int n,String one,String many){return n+" "+(n==1?one:many);}
     private static void oneLine(TextView text){
         text.setSingleLine(true);text.setEllipsize(TextUtils.TruncateAt.END);
     }
-    private RoomViewer(Context c,String name,List<RoomArchive.Zone> archived){
-        this.c=c;
-        for(var z:archived){
-            frames+=z.frames();stable+=z.map().stats().stable();
-            if(z.empty())empty+=z.frames();else zones.add(z);
-        }
-        // Prefer useful relief over a long recording with few measured rays.
-        zones.sort(Comparator.comparingLong((RoomArchive.Zone z)->z.map().dots().size()+z.edges().size()+4L*z.map().stats().stable()).reversed());
+    private RoomViewer(Context c,String name,RoomAtlas.Plan plan,Source source){
+        this.c=c;room=plan;this.source=source;this.name=name;
         dialog=new Dialog(c,android.R.style.Theme_Material_Light_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setOnDismissListener(d->{request++;worker.shutdownNow();});
+        dialog.setOnDismissListener(d->worker.shutdownNow());
         var screen=c.getResources().getDisplayMetrics();
         wide=screen.widthPixels>screen.heightPixels&&screen.widthPixels>dp(c,550);
         var page=column(c);page.setFitsSystemWindows(true);page.setBackgroundColor(PAPER);
@@ -83,12 +76,17 @@ final class RoomViewer {
         zoomButton(zoom,"+","Agrandir",1.4);gap(zoom,4);zoomButton(zoom,"−","Réduire",1/1.4);
         var at=new FrameLayout.LayoutParams(dp(c,44),-2,Gravity.BOTTOM|Gravity.END);
         at.setMargins(0,0,dp(c,8),dp(c,9));canvas.addView(zoom,at);
-        selector=button(c,"Choisir une zone",FOREST,FAINT,12);fit(selector,11,15);
-        selector.setOnClickListener(v->{if(zones.size()>1)select();else info();});
-        summary=label(c,"",13,MUTED);oneLine(summary);summary.setGravity(Gravity.CENTER_VERTICAL);
+        summary=label(c,"",13,MUTED);oneLine(summary);fit(summary,10,14);summary.setGravity(Gravity.CENTER_VERTICAL);
         var header=wide?controls:stage;
-        header.addView(selector,new LinearLayout.LayoutParams(-1,dp(c,44)));
-        header.addView(summary,new LinearLayout.LayoutParams(-1,dp(c,26)));
+        if(room.draft()!=null&&source!=null){
+            var facts=row(c);share(facts,summary,44,2.1f);
+            var locate=action(facts,"Situer",1,()->{
+                if(!saving)RoomPlacement.open(c,room,t->update(room.draft().place(t)));
+            });
+            locate.setContentDescription("Situer des mesures en attente sur ce plan");
+            tint(locate,FOREST,0xFFFFDB9D,12);
+            header.addView(facts);gap(header,5);
+        }else header.addView(summary,new LinearLayout.LayoutParams(-1,dp(c,26)));
         if(wide){
             stage.addView(canvas,new LinearLayout.LayoutParams(0,-1,1));
             gap(stage,10);var scroll=new ScrollView(c);scroll.addView(controls);
@@ -115,7 +113,8 @@ final class RoomViewer {
             view.next();
         });
         tint(target,LIGHT,FOREST,12);
-        if(zones.isEmpty()){
+        if(!room.hasShape()){
+            int frames=room.frames();
             stage.removeAllViews();
             var intro=label(c,"Aucun relief mesuré pour le moment",21,INK);emphasis(intro);
             var help=label(c,frames==0?"Les anciennes vues servent à reconnaître ce lieu.":
@@ -127,6 +126,16 @@ final class RoomViewer {
         dialog.setContentView(page);var window=dialog.getWindow();
         if(window!=null)window.setLayout(-1,-1);
     }
+    private void update(RoomAtlas.Pin pin){
+        if(saving||source==null||!dialog.isShowing())return;
+        saving=true;var prior=summary.getText();summary.setText("Mise à jour du plan…");
+        source.plan(name,new RoomAtlas.Edit(room.latestEdit(),pin),next->{
+            if(!dialog.isShowing())return;
+            saving=false;
+            if(next==null){summary.setText(prior);return;}
+            dialog.dismiss();open(c,name,next,source);
+        });
+    }
     private void zoomButton(LinearLayout box,String title,String description,double factor){
         var b=button(c,title,LIGHT,GLASS,12);b.setTextSize(21);b.setContentDescription(description);
         b.setOnClickListener(v->view.zoom(factor));box.addView(b,new LinearLayout.LayoutParams(-1,dp(c,44)));
@@ -136,40 +145,24 @@ final class RoomViewer {
         var b=button(c,text,FOREST,FAINT,12);fit(b,11,15);b.setOnClickListener(v->run.run());
         share(row,b,44,weight);return b;
     }
-    private void select(){
-        String[] names=new String[zones.size()];
-        for(int i=0;i<names.length;i++){
-            var z=zones.get(i);var stats=z.map().stats();
-            names[i]="Zone "+(i+1)+"  ·  "+count(stats.cells(),"pt","pts")+"  ·  "+count(stats.stable(),"consolidé","consolidés")+
-                (z.edges().isEmpty()?"":"  ·  "+count(z.edges().size(),"arête","arêtes"));
-        }
-        new AlertDialog.Builder(c).setTitle("Zones positionnées séparément")
-            .setSingleChoiceItems(names,index,(d,i)->{d.dismiss();if(i!=index)choose(i);})
-            .setNegativeButton("Retour",null).show();
-    }
-    private void choose(int i){
-        index=i;int generation=++request;
-        if(job!=null)job.cancel(true);
-        var z=zones.get(i);
-        model=null;view.show(null);
-        selector.setText("Zone "+(i+1)+" / "+zones.size()+"   ·   "+count(z.frames(),"vue","vues")+
-            (zones.size()>1?"    ▾":""));
-        target.setEnabled(false);summary.setText("Reconstruction de la zone…");
-        detail.setText("");legend.setText("");
-        job=worker.submit(()->{
+    private void rebuild(){
+        target.setEnabled(false);summary.setText("Reconstruction de la pièce…");
+        worker.execute(()->{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            long start=System.nanoTime();var result=RoomRelief.build(z.map(),z.edges());
+            long start=System.nanoTime();var result=RoomRelief.build(room.map(),room.edges());
             if(Thread.currentThread().isInterrupted())return;
-            if(SessionLog.enabled())SessionLog.event("lite.roomPlan","frames",z.frames(),"sources",z.sources(),
+            if(SessionLog.enabled())SessionLog.event("lite.roomPlan","frames",room.frames(),"visits",room.visits(),
+                "situatedShots",room.situated(),"waitingPoints",room.waitingPoints(),"waitingEdges",room.waitingEdges(),
                 "points",result.points().size(),"faces",result.faces().size(),"edges3d",result.edges().size(),"holes",result.missing(),
-                "weak",result.weak(),"targets",result.targets().size(),"elapsedNs",System.nanoTime()-start);
+                "weak",result.weak(),"targets",result.targets().size(),"captions",result.captions().size(),"elapsedNs",System.nanoTime()-start);
             view.post(()->{
-                if(request!=generation||!dialog.isShowing())return;
+                if(!dialog.isShowing())return;
                 model=result;view.show(model);setMode(mode);
-                var stats=z.map().stats();
-                summary.setText(count(stats.cells(),"point","points")+"  ·  "+count(stats.stable(),"consolidé","consolidés")+"  ·  "+count(model.faces().size(),"triangle","triangles"));
-                view.setContentDescription("Plan 3D. "+selector.getText()+". "+summary.getText()+". "+
-                    count(model.missing(),"zone","zones")+" sans mesure entre les observations.");
+                String facts=count(room.visits(),"visite","visites")+"  ·  "+count(room.frames(),"vue","vues")+
+                    "  ·  "+count(model.points().size(),"point","points")+(room.pending()&&room.draft()==null?"  ·  À compléter":"");
+                summary.setText(facts);
+                view.setContentDescription("Plan de la pièce. "+facts+". "+
+                    count(model.missing(),"case","cases")+" sans mesure entre les observations.");
             });
         });
     }
@@ -201,24 +194,37 @@ final class RoomViewer {
         });
     }
     private void info(){
-        String text=count(frames,"vue géométrique archivée","vues géométriques archivées")+" · "+count(stable,"repère consolidé","repères consolidés")+".";
-        if(empty>0)text+="\n"+count(empty,"vue conservée","vues conservées")+" sans relief dans leur zone.";
-        if(!zones.isEmpty()){
-            var z=zones.get(index);var stats=z.map().stats();long last=0;int recovered=0;
-            for(var p:z.map().dots()){
-                if(p.reconstructed())recovered++;
-                last=Math.max(last,p.seen());
-            }
-            text+="\n\nZone "+(index+1)+" · "+count(z.frames(),"vue","vues");
-            if(last>0)text+=" · "+DateUtils.getRelativeTimeSpanString(last,System.currentTimeMillis(),DateUtils.MINUTE_IN_MILLIS);
-            if(!z.edges().isEmpty())text+="\n"+count(z.edges().size(),"arête mesurée","arêtes mesurées")+" sous plusieurs angles. Touche un trait blanc pour sa longueur.";
-            if(recovered>0)text+="\n"+count(recovered,"point reconstitué","points reconstitués")+" à partir des vues archivées, pour le plan uniquement.";
-            if(z.sources()>1)text+="\n"+z.sources()+" zones superposées après vérification.";
-            text+="\n"+count(stats.sectors(),"direction","directions")+" sur 16 · "+count(stats.disputed(),"point contesté","points contestés")+z.parts().description();
-            text+="\n\nChaque zone possède son propre repère. Les triangles clairs reposent sur plusieurs appuis. Les plus pâles restent incertains."+
-                "\n\n« À revoir » indique des groupes de 36 cm. Une case vide entre des points peut être un passage. Les limites de la pièce restent inconnues au-delà du scan."+
-                "\n\nPour compléter la carte, reviens dans Lite et choisis le même lieu. Montre les mêmes objets depuis deux côtés en laissant un peu de sol visible.";
+        var stats=room.map().stats();
+        String text=count(room.visits(),"visite","visites")+" · "+count(room.frames(),"vue géométrique","vues géométriques")+
+            " dans cette pièce. Chaque visite complète le même plan.";
+        long last=0;int recovered=0;
+        for(var p:room.map().dots()){
+            if(p.reconstructed())recovered++;
+            last=Math.max(last,p.seen());
         }
-        new AlertDialog.Builder(c).setTitle("Lecture du plan").setMessage(text).setPositiveButton("Fermer",null).show();
+        if(room.hasShape()){
+            text+="\n\n"+count(stats.cells(),"point situé","points situés")+" · "+
+                count(stats.stable(),"point consolidé","points consolidés");
+            if(last>0)text+="\nDernière mesure affichée "+DateUtils.getRelativeTimeSpanString(last,System.currentTimeMillis(),DateUtils.MINUTE_IN_MILLIS)+".";
+            if(model!=null)text+="\n"+count(model.faces().size(),"triangle","triangles")+" entre points voisins.";
+            if(model!=null&&!model.captions().isEmpty())text+="\nLes étiquettes indiquent la hauteur estimée des surfaces. Un nom suivi de ? est une hypothèse.";
+            if(!room.edges().isEmpty())text+="\n"+count(room.edges().size(),"arête mesurée","arêtes mesurées")+" sous plusieurs angles. Touche un trait blanc pour sa longueur.";
+            if(recovered>0)text+="\n"+count(recovered,"point retrouvé","points retrouvés")+" par recoupement de vues.";
+            if(stats.disputed()>0)text+="\n"+count(stats.disputed(),"position à revérifier","positions à revérifier")+".";
+            text+=RoomParts.summarize(room.map().dots()).description();
+        }
+        if(room.empty()>0)text+="\n\n"+count(room.empty(),"vue conservée","vues conservées")+" sans relief exploitable.";
+        if(room.pending()){
+            text+="\n\nMesures à situer dans la pièce\n"+count(room.waitingPoints(),"point","points")+
+                (room.waitingEdges()>0?" · "+count(room.waitingEdges(),"arête","arêtes"):"")+
+                ". Le plan les conserve en mémoire. Pour aider à les situer, repars d’un meuble déjà visible et balaie lentement la pièce en gardant un bord et du sol en commun.";
+        }
+        if(room.manual()>0)text+="\n\n"+count(room.manual(),"placement manuel","placements manuels")+
+            " sur le dessin uniquement. Un raccord mesuré prend la priorité.";
+        text+="\n\nFais glisser pour tourner. À deux doigts, zoome ou déplace le plan. Recentrer montre toute la pièce mesurée."+
+            "\n\nLes surfaces sont estimées. Une case vide de 36 cm peut être une ouverture. Ce qui reste hors du scan est inconnu.";
+        var info=new AlertDialog.Builder(c).setTitle("Plan de la pièce").setMessage(text).setPositiveButton("Fermer",null);
+        if(room.latestEdit()>0&&source!=null)info.setNeutralButton("Annuler le dernier placement",(d,i)->update(null));
+        info.show();
     }
 }

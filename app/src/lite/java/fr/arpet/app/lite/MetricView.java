@@ -175,7 +175,12 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         }
         return valid;
     }
-    static MetricView decode(byte[] input)throws IOException{
+    static MetricView decode(byte[] input)throws IOException{return decode(input,false);}
+    // The local reader needs the full sequence of camera poses and edges,
+    // but cell samples are already in the room store. Validate the same
+    // fields without allocating every unlocated descriptor and raw sample.
+    static MetricView forPlan(byte[] input)throws IOException{return decode(input,true);}
+    private static MetricView decode(byte[] input,boolean plan)throws IOException{
         var in=new DataInputStream(new ByteArrayInputStream(input));
         int version=in.readInt();
         if(version<MAGIC||version>MAGIC+3)throw new IOException("version");
@@ -188,19 +193,22 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         if(n>PlacePrint.CAP||!GroundFlow.validCrop(crop)||!(c.fx()>0&&c.fy()>0&&error>=0&&error<1)||
                 !(Math.abs(c.fx()*crop.tanX()-64)<.01&&Math.abs(c.fy()*crop.tanY()-96)<.01)||
                 !(Math.abs(c.right().dot(c.up().cross(c.forward()))+1)<.02))throw new IOException("camera");
-        var keys=new PlacePrint.Feature[n];var z=new double[n];
+        boolean keep=!plan||support(input)>0;
+        var keys=new PlacePrint.Feature[keep?n:0];var z=new double[keys.length];
         for(int i=0;i<n;i++){
             int x=in.readUnsignedByte(),y=in.readUnsignedByte();
             if(x>=128||y>=192)throw new IOException("feature");
-            keys[i]=new PlacePrint.Feature(x,y,in.readLong(),in.readLong());z[i]=in.readUnsignedShort()*.001;
-            if(z[i]>5.1)throw new IOException("depth");
+            long a=in.readLong(),b=in.readLong();int depth=in.readUnsignedShort();
+            if(depth>5100)throw new IOException("depth");
+            if(keep){keys[i]=new PlacePrint.Feature(x,y,a,b);z[i]=depth*.001;}
         }
         n=in.readUnsignedShort();if(n>1280)throw new IOException("samples");
-        var pts=new Sample[n];
+        var pts=new Sample[plan?0:n];
         for(int i=0;i<n;i++){
-            var p=c.centre().plus(new V(.001*in.readShort(),.001*in.readShort(),.001*in.readShort()));
+            int dx=in.readShort(),dy=in.readShort(),dz=in.readShort();
             int label=in.readUnsignedByte();if(label>=SceneObjects.CLASSES||SceneObjects.moving(label))throw new IOException("label");
-            pts[i]=new Sample(p,label,in.readUnsignedByte()/255.,version==MAGIC?0:in.readUnsignedByte());
+            int quality=in.readUnsignedByte(),instance=version==MAGIC?0:in.readUnsignedByte();
+            if(!plan)pts[i]=new Sample(c.centre().plus(new V(.001*dx,.001*dy,.001*dz)),label,quality/255.,instance);
         }
         int extra=version>=MAGIC+2?in.readUnsignedByte():0;
         if(extra>n||extra>PlacePrint.CAP)throw new IOException("triangulation");
@@ -214,7 +222,7 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
             }
         }
         if(in.available()!=0)throw new IOException("trailing data");
-        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts,extra,Collections.unmodifiableList(edges));
+        return new MetricView(token,c,crop,error,new PlacePrint.Signature(keys),z,pts,plan?0:extra,Collections.unmodifiableList(edges));
     }
     private static void put(DataOutputStream out,V p)throws IOException{
         out.writeFloat((float)p.x());out.writeFloat((float)p.y());out.writeFloat((float)p.z());

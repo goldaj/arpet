@@ -83,7 +83,7 @@ final class RoomPlanView extends View {
         where+=Math.abs(cm)<12?"Près du sol · ":"Vers "+cm+" cm · ";
         detail.accept(where+switch(t.need()){
             case CHANGE->"Changement possible. Revois l’ancien emplacement sous deux angles.";
-            case HOLE->"Zone sans mesure. Vérifie s’il y a un passage ou une surface.";
+            case HOLE->"Ici, aucune mesure. Vérifie s’il y a un passage ou une surface.";
             case ANGLE->"Un seul angle. Décale-toi sur le côté en gardant ce point visible.";
             case DENSITY->"Peu de relief confirmé. Approche lentement et conserve du sol dans le cadre.";
             case OK->"Points consolidés · "+t.firm()+". Revois aussi les faces cachées.";
@@ -92,6 +92,12 @@ final class RoomPlanView extends View {
     }
     private void select(float px,float py){
         if(model==null)return;
+        if(mode==Layer.RELIEF)for(int i=0;i<shown;i++)if(boxes[i].contains(px,py)){
+            var part=names[i];
+            detail.accept(part.text()+" · "+part.measured()+" points consolidés. Le nom éventuel reste une hypothèse.");
+            selected=new RoomRelief.Tile(part.point(),RoomRelief.Need.OK,part.measured(),part.measured(),0);
+            invalidate();return;
+        }
         if(mode==Layer.COVERAGE){
             int badge=labels.pick(px,py,d);
             if(badge>=0){choose(model.targets().get(badge),false);return;}
@@ -283,9 +289,41 @@ final class RoomPlanView extends View {
             c.drawCircle(x[i],y[i],size*(fixed?1:.64f)*(mesh?.39f:mode==Layer.POINTS?1:.78f),brush);
         }
     }
+    // Keep caption boxes away from each other and the zoom controls.
+    // The pointer is anchored to a measured vertex of the named surface.
+    private final android.graphics.RectF[] boxes={new android.graphics.RectF(),new android.graphics.RectF(),
+        new android.graphics.RectF(),new android.graphics.RectF()};
+    private final RoomRelief.Caption[] names=new RoomRelief.Caption[boxes.length];
+    private int shown;
+    private void captions(Canvas canvas){
+        brush.setTextSize(11.5f*d);brush.setTextAlign(Paint.Align.CENTER);brush.setStyle(Paint.Style.FILL);
+        for(var item:model.captions()){
+            if(shown==boxes.length)break;
+            float u=orbit.u(item.point()),v=orbit.v(item.point());
+            if(u<0||u>getWidth()||v<0||v>getHeight())continue;
+            float w=brush.measureText(item.text())*.5f+8*d;
+            float x=Math.max(w+6*d,Math.min(getWidth()-w-6*d,u));
+            var rect=boxes[shown];
+            for(int i=0;i<4;i++){
+                float y=v+(i%2==0?-1:1)*(33+i/2*27)*d;
+                rect.set(x-w,y-11*d,x+w,y+11*d);
+                if(rect.top<29*d||rect.bottom>getHeight()-29*d||
+                    rect.right>getWidth()-58*d&&rect.bottom>getHeight()-111*d)continue;
+                boolean overlap=false;
+                for(int j=0;j<shown;j++)if(android.graphics.RectF.intersects(rect,boxes[j]))overlap=true;
+                if(overlap)continue;
+                brush.setColor(0xFFEBDDBF);brush.setStrokeWidth(1.2f*d);
+                canvas.drawLine(x,y,u,v,brush);canvas.drawCircle(u,v,2.4f*d,brush);
+                brush.setColor(0xF8123531);canvas.drawRoundRect(rect,8*d,8*d,brush);
+                brush.setColor(0xFFFFE6B7);canvas.drawText(item.text(),x,y+4*d,brush);
+                names[shown++]=item;break;
+            }
+        }
+    }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);if(model==null)return;
-        grid(c);scene(c);
+        grid(c);scene(c);shown=0;
+        if(mode==Layer.RELIEF)captions(c);
         if(mode==Layer.COVERAGE)tiles(c);
         if(selected!=null)highlight(c);
         double step=1;

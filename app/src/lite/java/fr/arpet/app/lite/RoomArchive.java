@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Single-writer companion to the RC8 index, in the same private database.
  * Source exposures never change. The materialized evidence is replaceable.
@@ -24,10 +23,8 @@ final class RoomArchive {
                  RoomMemory.Preview forecast,LoopClosure.Return correction,long lastDepth){
         static final State EMPTY=new State(0,0,0,0,0,0,false,null,null,0);
     }
-    record Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts,int sources,List<RoomEdge> edges){
-        Zone(long id,int frames,RoomMemory.Preview map,RoomParts.Summary parts){this(id,frames,map,parts,1,Collections.emptyList());}
-        boolean empty(){return map.dots().isEmpty()&&edges.isEmpty();}
-    }
+    // Historical SQLite names identify local coordinates, never a room.
+    record Zone(long id,int frames,RoomMemory.Preview map){}
     private record Index(long id,long zone,long visit,long token,long stamp,long[] sketch,int support){}
     private record Reference(MetricView frame,Rigid transform){}
     private final SQLiteDatabase db;
@@ -43,7 +40,7 @@ final class RoomArchive {
     private final MetricWindow recent=new MetricWindow();
     private RoomMemory memory;
     private String name="";
-    private long zone,visit,epoch=-1,last,matched,lastDepth;
+    private long zone,visit,epoch=-1,last,matched,lastDepth,basis;
     private int frames,zones;
     private long firstPending;
     private java.util.Set<Long> earlier=Collections.emptySet();
@@ -55,6 +52,11 @@ final class RoomArchive {
     RoomArchive(SQLiteDatabase db){
         this.db=db;
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_visits(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS spatial_axes(name TEXT NOT NULL,visit INTEGER NOT NULL,"+
+            "epoch INTEGER NOT NULL,basis INTEGER NOT NULL,PRIMARY KEY(name,visit,epoch))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_layout(id INTEGER PRIMARY KEY AUTOINCREMENT,"+
+            "name TEXT NOT NULL,moving INTEGER NOT NULL,fixed INTEGER NOT NULL,co REAL,si REAL,x REAL,z REAL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS layout_owner ON room_layout(name,id)");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_zones(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_frames(id INTEGER PRIMARY KEY,name TEXT NOT NULL,zone INTEGER,visit INTEGER,"+
             "epoch INTEGER,stamp INTEGER,sketch BLOB,data BLOB NOT NULL,co REAL,si REAL,x REAL,z REAL)");
@@ -63,7 +65,7 @@ final class RoomArchive {
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_cells(name TEXT NOT NULL,zone INTEGER,k INTEGER,data BLOB NOT NULL,PRIMARY KEY(zone,k))");
     }
     static void forget(SQLiteDatabase db,String where,String[] args){
-        for(String table:new String[]{"spatial_exclusions","spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
+        for(String table:new String[]{"room_layout","spatial_axes","spatial_exclusions","spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
             db.delete(table,where,args);
     }
     void forgotten(String removed){
@@ -73,7 +75,7 @@ final class RoomArchive {
     }
     void breakTrack(){
         earlier=Collections.emptySet();firstPending=0;
-        zone=last=matched=0;epoch=-1;transform=ID;memory=null;crop=null;
+        basis=zone=last=matched=0;epoch=-1;transform=ID;memory=null;crop=null;
         continuity.reset(null);registration.clear();recent.clear();state=State.EMPTY;lastDepth=0;
     }
     void interrupt(){
@@ -181,9 +183,7 @@ final class RoomArchive {
         return registration.result();
     }
     private boolean compatible(LiteGeometry.Crop next){
-        return crop!=null&&next.desiredRotation()==crop.desiredRotation()&&
-            Math.abs(next.x()-crop.x())<.0001&&Math.abs(next.y()-crop.y())<.0001&&
-            Math.abs(next.tanX()-crop.tanX())<.0001&&Math.abs(next.tanY()-crop.tanY())<.0001;
+        return RoomTimeline.sameOptics(crop,next);
     }
     private void saveCells(java.util.Set<Long> updates){
         if(!updates.isEmpty())try(var w=db.compileStatement("INSERT OR REPLACE INTO spatial_cells VALUES(?,?,?,?)")){
@@ -241,6 +241,12 @@ final class RoomArchive {
     }
     private void record(MetricView frame)throws IOException{
         var eye=frame.camera().centre();long t=frame.time();
+        // The live horizontal coordinate system survives a stereo reset
+        // (e.g. height adjustment). A pause, room change or new visit clears
+        // it in breakTrack. This tag cannot restore a live alignment.
+        if(basis==0)basis=Math.max(1,t);
+        if(epoch!=frame.generation())db.execSQL("INSERT OR IGNORE INTO spatial_axes(name,visit,epoch,basis) VALUES(?,?,?,?)",
+            new Object[]{name,visit,frame.generation(),basis});
         String cause=last<=0?"start":epoch!=frame.generation()?"epoch":t<=last||t-last>2_000*MS?"gap":
             !compatible(frame.crop())?"lens":null;
         if(cause!=null){
@@ -319,7 +325,7 @@ final class RoomArchive {
         if(frame.reliable()&&frame.samples().length>0)lastDepth=t;
         state=new State(t,epoch,frames,zones,fit==null?0:fit.inliers(),fit==null?0:fit.rms(),aligned,preview,delta,lastDepth);
         if(SessionLog.enabled())SessionLog.event("lite.room3d","captureNs",t,"epoch",epoch,
-            "shots",frames,"zones",zones,"shortlist",inspected,"matchPass",match==null?0:registration.pass(),"lookupNs",lookupNs,
+            "shots",frames,"rooms",1,"localFrames",zones,"shortlist",inspected,"matchPass",match==null?0:registration.pass(),"lookupNs",lookupNs,
             "joined",linked,"zoneReason",cause,"pendingDepth",zone==0,
             "lastDepthNs",lastDepth,"returningCells",preview==null?0:preview.thisVisit(),
             "oldCells",preview==null?0:preview.dots().size()-preview.thisVisit(),"driftRisk",continuity.risk(),"rays",frame.samples().length,"edges3d",frame.edges().size(),"multiRays",frame.triangulated(),"located",frame.localized(),
@@ -332,107 +338,96 @@ final class RoomArchive {
         var p=prior.inverse().apply(current.apply(eye));
         return new Vectors(new Vec2(p.x()-eye.x(),p.z()-eye.z()),prior.angle(current));
     }
-    // Only the foreground card reader asks for this comparison, on the
-    // archive worker. Opening a different room must not replace the active
-    // visit, touch its lookup cache, or learn from the displayed overlay.
-    private Map<RoomMosaic.Pair,Rigid> links(String room,List<Zone> zones,RoomMosaic pass)throws IOException{
-        var sample=new ArrayList<RoomMosaic.Key>();
+    // Only the consultation overlay owns these transforms. The foreign
+    // endpoints are immutable exposure IDs within one canonical place.
+    boolean edit(String room,RoomAtlas.Edit edit){
+        db.beginTransaction();
+        try{
+            try(var c=db.rawQuery("SELECT COALESCE(MAX(id),0) FROM room_layout WHERE name=?",new String[]{room})){
+                if(!c.moveToFirst()||c.getLong(0)!=edit.expectedLast())return false;
+            }
+            var pin=edit.pin();
+            if(pin==null){
+                if(edit.expectedLast()<=0||db.delete("room_layout","name=? AND id=?",
+                    new String[]{room,Long.toString(edit.expectedLast())})!=1)return false;
+            }else{
+                var t=pin.transform();
+                if(!Double.isFinite(t.dx()+t.dz())||!(Math.abs(Math.hypot(t.cos(),t.sin())-1)<.0001))return false;
+                try(var c=db.rawQuery("SELECT COUNT(*) FROM spatial_frames WHERE name=? AND id IN(?,?)",
+                        new String[]{room,Long.toString(pin.moving()),Long.toString(pin.fixed())})){
+                    if(!c.moveToFirst()||c.getInt(0)!=2)return false;
+                }
+                db.execSQL("INSERT INTO room_layout(name,moving,fixed,co,si,x,z) VALUES(?,?,?,?,?,?,?)",
+                    new Object[]{room,pin.moving(),pin.fixed(),t.cos(),t.sin(),t.dx(),t.dz()});
+            }
+            db.setTransactionSuccessful();
+            return true;
+        }finally{db.endTransaction();}
+    }
+    // Only the foreground reader asks for this snapshot. All rows belong to
+    // the canonical selected name. No live lookup cache, confirmation gate,
+    // draft, active room or pose is changed when consulting the plan.
+    RoomAtlas snapshot(String room){
+        var result=new RoomAtlas();
+        try(var c=db.rawQuery("SELECT id,moving,fixed,co,si,x,z FROM room_layout WHERE name=? ORDER BY id",new String[]{room})){
+            while(c.moveToNext())result.adjustment(c.getLong(0),new RoomAtlas.Pin(c.getLong(1),c.getLong(2),
+                new Rigid(c.getDouble(3),c.getDouble(4),c.getDouble(5),c.getDouble(6))));
+        }
         var skips=new HashMap<Long,java.util.HashSet<Long>>();
         try(var c=db.rawQuery("SELECT zone,k FROM spatial_exclusions WHERE name=?",new String[]{room})){
             while(c.moveToNext())skips.computeIfAbsent(c.getLong(0),j->new java.util.HashSet<>()).add(c.getLong(1));
         }
-        var surveys=new HashMap<Long,RoomSurvey>();
-        for(var z:zones)if(z.id!=0)surveys.put(z.id,new RoomSurvey(z.map.dots(),skips.get(z.id)));
-        try(var c=db.rawQuery("SELECT id,zone,sketch,data,co,si,x,z,visit FROM spatial_frames WHERE name=? AND zone<>0 ORDER BY id",new String[]{room})){
+        for(var source:maps(room)){
+            var removed=skips.computeIfAbsent(source.id,j->new java.util.HashSet<>());
+            for(var d:source.map.dots())if(d.disputed())removed.add(RoomMemory.key(d.point()));
+            result.source(source.id,source.frames,source.map,removed);
+        }
+        try(var c=db.rawQuery("SELECT f.id,f.zone,f.sketch,f.data,f.co,f.si,f.x,f.z,f.visit,a.basis FROM spatial_frames f "+
+                "LEFT JOIN spatial_axes a ON f.name=a.name AND f.visit=a.visit AND f.epoch=a.epoch "+
+                "WHERE f.name=? ORDER BY f.id",new String[]{room})){
             while(c.moveToNext()){
-                long z=c.getLong(1);
-                var survey=surveys.get(z);if(survey==null)continue;
                 byte[] data=c.getBlob(3);
-                int support=MetricView.support(data);if(support==0&&!MetricView.hasEdges(data))continue;
-                survey.add(MetricView.decode(data),new Rigid(c.getDouble(4),c.getDouble(5),c.getDouble(6),c.getDouble(7)),c.getLong(8));
-                if(support<7||surveys.size()<2||c.isNull(2))continue;
-                long[] s=new long[16];ByteBuffer.wrap(c.getBlob(2)).asLongBuffer().get(s);
-                sample.add(new RoomMosaic.Key(c.getLong(0),z,s));
+                var pose=new Rigid(c.getDouble(4),c.getDouble(5),c.getDouble(6),c.getDouble(7));
+                try{
+                    if(!Double.isFinite(pose.dx()+pose.dz())||!(Math.abs(Math.hypot(pose.cos(),pose.sin())-1)<.0001))
+                        throw new IOException("transform");
+                    long[] sketch=null;
+                    var frame=MetricView.forPlan(data);
+                    if(frame.localized()>=7&&!c.isNull(2)){
+                        var raw=c.getBlob(2);
+                        if(raw.length==128){sketch=new long[16];ByteBuffer.wrap(raw).asLongBuffer().get(sketch);}
+                    }
+                    result.capture(c.getLong(0),c.getLong(1),c.getLong(8),c.isNull(9)?0:c.getLong(9),pose,frame,sketch,data);
+                }catch(IOException invalid){result.interrupt();}
             }
         }
-        for(int i=0;i<zones.size();i++){
-            var z=zones.get(i);var survey=surveys.get(z.id);if(survey==null)continue;
-            var map=survey.draw(z.map);
-            zones.set(i,new Zone(z.id,z.frames,map,z.parts,1,survey.edges()));
-        }
-        return pass.align(sample,id->{
-            try(var c=db.rawQuery("SELECT data,co,si,x,z FROM spatial_frames WHERE id=? AND name=?",new String[]{Long.toString(id),room})){
-                if(!c.moveToFirst())return null;
-                return new RoomMosaic.Exposure(MetricView.decode(c.getBlob(0)),
-                    new Rigid(c.getDouble(1),c.getDouble(2),c.getDouble(3),c.getDouble(4)));
-            }
-        },skips);
+        return result;
     }
-    List<Zone> display(String room){
-        var sources=new ArrayList<>(maps(room));
-        var pass=new RoomMosaic();
-        long start=System.nanoTime();
-        Map<RoomMosaic.Pair,Rigid> links;
-        try{links=links(room,sources,pass);}
-        catch(IOException invalid){return sources;}
-        var output=new ArrayList<Zone>();
-        var used=new java.util.HashSet<Long>();
-        int frames=0,empty=0,cells=0,stable=0,recovered=0,wires=0;
-        for(var zone:sources){
-            frames+=zone.frames;
-            if(zone.empty())empty+=zone.frames;
-            wires+=zone.edges.size();
-            if(!used.add(zone.id))continue;
-            int members=1,count=zone.frames;
-            var edges=new ArrayList<>(zone.edges);
-            var merged=new LinkedHashMap<Long,RoomMemory.Dot>();
-            for(var d:zone.map.dots())merged.put(RoomMemory.key(d.point()),d);
-            for(var other:sources){
-                if(used.contains(other.id))continue;
-                var pose=links.get(new RoomMosaic.Pair(other.id,zone.id));
-                if(pose==null)continue;
-                used.add(other.id);members++;count+=other.frames;
-                for(var edge:other.edges)edges.add(edge.transform(pose));
-                for(var d:other.map.dots()){
-                    var p=pose.apply(d.point());long k=RoomMemory.key(p);
-                    var prior=merged.get(k);
-                    if(prior!=null&&(prior.seen()>d.seen()||prior.seen()==d.seen()&&prior.weight()>=d.weight()))continue;
-                    merged.put(k,new RoomMemory.Dot(p,d.label(),d.kind(),d.probability(),d.weight(),d.directions(),
-                        d.revision(),d.seen(),d.disputed(),d.entity()));
-                }
-            }
-            if(members==1)output.add(zone);
-            else{
-                var dots=Collections.unmodifiableList(new ArrayList<>(merged.values()));
-                int kept=0,angles=0,disputed=0,revised=0;
-                for(var d:dots){
-                    if(d.weight()>0)kept++;
-                    angles+=d.directions();if(d.disputed())disputed++;if(d.revision()>0)revised++;
-                }
-                // Do not multiply the coverage or confidence of overlapping
-                // measurements. Display sectors of the reference zone.
-                var stats=new RoomMemory.Summary(dots.size(),kept,angles,disputed,revised,zone.map.stats().sectors());
-                output.add(new Zone(zone.id,count,new RoomMemory.Preview(0,dots,stats),RoomParts.summarize(dots),members,Collections.unmodifiableList(edges)));
-            }
-            var shown=output.get(output.size()-1).map;
-            for(var d:shown.dots())if(d.reconstructed())recovered++;
-            var stats=shown.stats();cells+=stats.cells();stable+=stats.stable();
-        }
-        if(SessionLog.enabled())SessionLog.event("lite.roomDisplay","shots",frames,"zones",sources.size(),
-            "eligible",pass.eligible,"recovered",recovered,"edges3d",wires,"compared",pass.compared,"overlaid",sources.size()-output.size(),"noMapShots",empty,
-            "uniqueCells",cells,"stableCells",stable,"elapsedNs",System.nanoTime()-start);
-        return Collections.unmodifiableList(output);
+    static RoomAtlas.Plan assemble(RoomAtlas atlas,long start)throws IOException{
+        var plan=atlas.assemble();var stats=plan.map().stats();
+        int recovered=0;for(var d:plan.map().dots())if(d.reconstructed())recovered++;
+        if(SessionLog.enabled())SessionLog.event("lite.roomDisplay","shots",plan.frames(),"visits",plan.visits(),
+            "plans",1,"eligible",atlas.eligible,"recovered",recovered,"edges3d",plan.edges().size(),
+            "compared",atlas.mosaic.compared,"commonOrigin",plan.shared(),"legacyHeight",atlas.historicalLinks(),"visualLinks",plan.visual(),
+            "pooledLinks",plan.cloud(),"manualLinks",plan.manual(),"inconsistent",plan.rejected(),"unreadable",atlas.unreadable,
+            "situatedShots",plan.situated(),"noMapShots",plan.empty(),"waitingShots",plan.waiting(),
+            "waitingPoints",plan.waitingPoints(),"waitingEdges",plan.waitingEdges(),
+            "uniqueCells",stats.cells(),"stableCells",stats.stable(),"elapsedNs",System.nanoTime()-start);
+        return plan;
+    }
+    RoomAtlas.Plan display(String room)throws IOException{
+        long start=System.nanoTime();return assemble(snapshot(room),start);
     }
     List<Zone> maps(String room){
         var out=new ArrayList<Zone>();
-        try(var c=db.rawQuery("SELECT zone,COUNT(*) FROM spatial_frames WHERE name=? GROUP BY zone ORDER BY COUNT(*) DESC",new String[]{room})){
+        try(var c=db.rawQuery("SELECT zone,COUNT(*) FROM spatial_frames WHERE name=? GROUP BY zone ORDER BY zone",new String[]{room})){
             while(c.moveToNext()){
                 long id=c.getLong(0);var m=new RoomMemory();
                 try(var cells=db.rawQuery("SELECT k,data FROM spatial_cells WHERE zone=? AND name=?",new String[]{Long.toString(id),room})){
                     while(cells.moveToNext())m.cells.put(cells.getLong(0),RoomMemory.Cell.read(cells.getBlob(1)));
                 }
                 var map=m.preview(0,ID,null,0,System.currentTimeMillis());
-                out.add(new Zone(id,c.getInt(1),map,RoomParts.summarize(map.dots())));
+                out.add(new Zone(id,c.getInt(1),map));
             }
         }
         return Collections.unmodifiableList(out);

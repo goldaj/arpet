@@ -11,10 +11,15 @@ import java.util.Set;
 
 /** Read-only second pass over older submaps, including archives made before
  * this version. Never update their poses, evidence counts or exclusions.
- * No indirect transform chains. A contradictory fit vetoes a proposed pair. */
+ * This class only emits direct, confirmed pairs. RoomGraph checks all
+ * routes before composing these transforms in the plan. */
 final class RoomMosaic {
     record Key(long id,long zone,long[] sketch){}
-    record Exposure(MetricView frame,Rigid toZone){}
+    record Exposure(MetricView frame,Rigid toZone,Rigid toSource,Set<Long> retired){
+        boolean usable(V p){
+            return p!=null&&(retired==null||!retired.contains(RoomMemory.key(toSource.apply(p))));
+        }
+    }
     interface Reader {Exposure read(long id)throws IOException;}
     record Pair(long from,long to){}
     private record Trial(Key a,Key b,double score){}
@@ -56,7 +61,7 @@ final class RoomMosaic {
     }
     // The limit concerns the optional display pass only. Original
     // measurements continue to accumulate for the entire visit.
-    Map<Pair,Rigid> align(List<Key> keys,Reader reader,Map<Long,? extends Set<Long>> retired)throws IOException{
+    Map<Pair,Rigid> align(List<Key> keys,Reader reader)throws IOException{
         var shortlist=new java.util.PriorityQueue<Trial>(java.util.Comparator.comparingDouble(Trial::score));
         eligible=keys.size();
         var sample=sample(keys);
@@ -90,14 +95,12 @@ final class RoomMosaic {
             if(a==null||b==null||a.frame.localized()<7||b.frame.localized()<7)continue;
             compared++;
             var links=MetricView.links(a.frame.features(),b.frame.features());
-            var left=retired.get(pair.from);var right=retired.get(pair.to);
             for(int i=0;i<links.length;i++){
                 int j=links[i];if(j<0)continue;
                 var p=a.frame.point(i);var q=b.frame.point(j);
                 // Old hypotheses are less trustworthy than a fresh pair.
                 // Both rays must have depth. Never infer one from the other.
-                if(p==null||q==null||left!=null&&left.contains(RoomMemory.key(a.toZone.apply(p)))||
-                    right!=null&&right.contains(RoomMemory.key(b.toZone.apply(q))))links[i]=-1;
+                if(!a.usable(p)||!b.usable(q))links[i]=-1;
             }
             var fit=RoomRegistration.fit(a.frame,b.frame,Rigid.ID,null,links);
             if(fit==null||fit.measured()<7||fit.rms()>.05||fit.span()<.40)continue;

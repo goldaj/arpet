@@ -34,6 +34,16 @@ public final class RoomReliefTest {
             else{require(!f.firm(),"weak surface shown as such");shelf++;}
         }
         require(floor>60&&shelf==48&&wall==100,"three surfaces");
+        require(m.captions().isEmpty(),"uncertain surface is not identified");
+        for(int known:new int[]{0,2,35}){
+            var labelled=new ArrayList<RoomMemory.Dot>();
+            for(int x=-3;x<=3;x++)for(int z=-2;z<=2;z++){
+                int label=labelled.size()<known?SceneObjects.TABLE:0;
+                labelled.add(new RoomMemory.Dot(new V(x*.14,.55,z*.14),label,RoomMemory.Kind.FURNITURE,.8,.44,3,0,1,false,38));
+            }
+            var part=build(labelled).captions();require(part.size()==1,"one supported surface");
+            require(part.get(0).text().equals(known>2?"Table ? · 55 cm":"Surface · 55 cm"),"geometry and semantics");
+        }
         require(m.missing()>=1&&m.weak()>0&&m.targets().get(0).need()==RoomRelief.Need.CHANGE,"uncertainty");
         require(m.tiles().stream().anyMatch(t->t.need()==RoomRelief.Need.HOLE&&t.point().norm()<.05),"unseen centre");
         require(m.points().size()==points.size(),"no artificial points");

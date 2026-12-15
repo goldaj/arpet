@@ -97,6 +97,24 @@ public final class RoomArchiveTest {
             assertEquals(0,legacy.triangulated());assertEquals(first.samples().length,legacy.samples().length);
         }
     }
+    @Test public void measuredEdgeBeforeAnySurfaceIsKept()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            var m=distinct(7,2);
+            var edge=new RoomEdge(3,new V(0,.6,-1.2),new V(.6,.6,-1.2),104);
+            var first=new MetricView(7,m.camera(),CROP,.137,m.features(),new double[32],
+                new MetricView.Sample[0],0,java.util.List.of(edge));
+            folder.startVisit();folder.select("Essai");folder.offer(first);
+            var plan=folder.display("Essai");
+            assertEquals(1,plan.frames());assertEquals(1,plan.edges().size());
+            assertEquals(0,plan.empty());assertEquals(1,plan.situated());
+            assertEquals(0,folder.status().zones());
+            folder.offer(distinct(7,3));
+            plan=folder.display("Essai");
+            assertEquals(2,plan.frames());assertEquals(1,plan.edges().size());
+            assertFalse(plan.pending());assertFalse(plan.map().dots().isEmpty());
+        }
+    }
     @Test public void foregroundMosaicPreservesSources()throws Exception{
         try(var sql=SQLiteDatabase.create(null)){
             var folder=new RoomArchive(sql);
@@ -111,14 +129,81 @@ public final class RoomArchiveTest {
                     var b=java.nio.ByteBuffer.allocate(128);b.asLongBuffer().put(PlaceBook.sketch(m.features()));
                     sql.execSQL("INSERT INTO spatial_frames(name,zone,visit,epoch,stamp,sketch,data,co,si,x,z) VALUES(?,?,?,?,?,?,?,1,0,0,0)",
                         new Object[]{book,z,z,z,m.time(),b.array(),m.encode()});
-                    if(z==2&&j==0)assertEquals(2,folder.display(book).size());
+                    if(z==2&&j==0){
+                        var plan=folder.display(book);
+                        assertEquals(3,plan.frames());assertEquals(1,plan.waitingPoints());
+                        assertEquals(1,plan.map().stats().cells());
+                        assertTrue(folder.edit(book,new RoomAtlas.Edit(0,
+                            plan.draft().place(new RoomRegistration.Rigid(1,0,1.3,1.1)))));
+                        assertEquals(1,folder.display(book).manual());
+                    }
                 }
             }
             var overlay=folder.display(book);
-            assertEquals(1,overlay.size());assertEquals(4,overlay.get(0).frames());
-            assertEquals(2,overlay.get(0).map().stats().cells());
+            assertEquals(0,overlay.manual());assertEquals(2,overlay.visits());assertEquals(4,overlay.frames());
+            assertEquals(4,overlay.situated());assertFalse(overlay.pending());
+            assertEquals(2,overlay.map().stats().cells());
             assertEquals(2,new RoomArchive(sql).maps(book).size());
-            assertTrue(folder.display("Ailleurs").isEmpty());
+            assertFalse(folder.display("Ailleurs").hasShape());
+        }
+    }
+    @Test public void historicDepthGapsShareOneRoomAndNeverAnotherName()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            // One origin, many interruptions of stereo. No visual match
+            // and no new capture are required for reading old observations.
+            for(int i=1;i<=14;i++){
+                String name=i==14?"Jardin":"Essai";
+                sql.execSQL("INSERT INTO spatial_zones(id,name) VALUES(?,?)",new Object[]{i,name});
+                var cell=new RoomMemory.Cell(new V(.23*i,.6,-1.2));
+                sql.execSQL("INSERT INTO spatial_cells VALUES(?,?,?,?)",new Object[]{name,i,RoomMemory.key(cell.p),cell.encode()});
+                var m=distinct(7,i*10);
+                var noDepth=new MetricView(7,m.camera(),CROP,.137,m.features(),new double[32],new MetricView.Sample[0]);
+                sql.execSQL("INSERT INTO spatial_frames(name,zone,visit,epoch,stamp,sketch,data,co,si,x,z) VALUES(?,?,?,?,?,NULL,?,1,0,0,0)",
+                    new Object[]{name,i,1,7,m.time(),noDepth.encode()});
+            }
+            var plan=folder.display("Essai");
+            assertEquals(13,plan.frames());assertEquals(12,plan.shared());
+            assertEquals(13,plan.situated());assertEquals(13,plan.map().dots().size());
+            assertEquals(0,plan.waitingPoints());assertEquals(1,plan.visits());
+            assertEquals(1,folder.display("Jardin").map().dots().size());
+            assertEquals(13,new RoomArchive(sql).maps("Essai").size());
+            assertEquals(RoomArchive.State.EMPTY,folder.status());
+            RoomArchive.forget(sql,"name=?",new String[]{"Essai"});
+            assertFalse(folder.display("Essai").hasShape());assertTrue(folder.display("Jardin").hasShape());
+        }
+    }
+    @Test public void optionalDrawingPlacementSurvivesReopeningAndCanBeUndone()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            for(int i=1;i<=3;i++){
+                var name=i==3?"Autre":"Essai";
+                sql.execSQL("INSERT INTO spatial_zones(id,name) VALUES(?,?)",new Object[]{i,name});
+                var cell=new RoomMemory.Cell(new V(.4*i,.6,-1.2));
+                sql.execSQL("INSERT INTO spatial_cells VALUES(?,?,?,?)",new Object[]{name,i,RoomMemory.key(cell.p),cell.encode()});
+                var m=distinct(i,i+20);
+                var pose=i==2?new RoomRegistration.Rigid(0,1,.4,.3):RoomRegistration.Rigid.ID;
+                sql.execSQL("INSERT INTO spatial_frames(name,zone,visit,epoch,stamp,sketch,data,co,si,x,z) VALUES(?,?,?,?,?,NULL,?,?,?,?,?)",
+                    new Object[]{name,i,i,i,m.time(),m.encode(),pose.cos(),pose.sin(),pose.dx(),pose.dz()});
+            }
+            var plan=folder.display("Essai");assertTrue(plan.pending());assertNotNull(plan.draft());
+            var move=new RoomRegistration.Rigid(0,-1,.4,-.8);
+            var pin=plan.draft().place(move);
+            var e=new RoomAtlas.Edit(0,pin);
+            assertFalse(folder.edit("Autre",e));
+            assertFalse(folder.edit("Essai",new RoomAtlas.Edit(0,new RoomAtlas.Pin(3,pin.fixed(),move))));
+            assertTrue(folder.edit("Essai",e));assertFalse(folder.edit("Essai",e));
+            var reader=new RoomArchive(sql);
+            var fixed=reader.display("Essai");
+            assertEquals(2,fixed.visits());assertEquals(1,fixed.manual());assertFalse(fixed.pending());
+            assertEquals(2,fixed.map().dots().size());assertNull(fixed.draft());
+            var expected=move.apply(plan.draft().map().dots().get(0).point());
+            assertTrue(fixed.map().dots().stream().anyMatch(d->d.point().minus(expected).norm()<1e-5));
+            assertEquals(2,reader.maps("Essai").size());assertEquals(RoomArchive.State.EMPTY,folder.status());
+            assertTrue(reader.edit("Essai",new RoomAtlas.Edit(fixed.latestEdit(),null)));
+            assertTrue(reader.display("Essai").pending());assertTrue(reader.edit("Essai",e));
+            RoomArchive.forget(sql,"name=?",new String[]{"Essai"});
+            assertEquals(0,reader.display("Essai").latestEdit());assertTrue(reader.display("Autre").hasShape());
         }
     }
     @Test public void pairAndRecoverPrefix()throws Exception{
@@ -170,7 +255,7 @@ public final class RoomArchiveTest {
             v.forget("Essai");assertTrue(v.archive.maps("Essai").isEmpty());
         }
         try(var sql=SQLiteDatabase.openOrCreateDatabase(db,null)){
-            for(var table:new String[]{"rooms","angles","spatial_visits","spatial_zones","spatial_frames","spatial_cells","spatial_exclusions"})
+            for(var table:new String[]{"rooms","angles","spatial_visits","spatial_zones","spatial_frames","spatial_cells","spatial_exclusions","spatial_axes","room_layout"})
                 try(var cursor=sql.rawQuery("SELECT count(*) FROM "+table,null)){
                     assertTrue(cursor.moveToFirst());assertEquals(table,0,cursor.getInt(0));
                 }

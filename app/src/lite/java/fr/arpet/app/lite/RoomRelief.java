@@ -18,7 +18,72 @@ final class RoomRelief {
     enum Need { CHANGE, HOLE, ANGLE, DENSITY, OK }
     record Tile(V point,Need need,int count,int firm,int neighbours){}
     record Model(List<Dot> points,List<Face> faces,List<Tile> tiles,List<Tile> targets,
-                 V centre,double radius,double height,int missing,int weak,List<RoomEdge> edges){}
+                 V centre,double radius,double height,int missing,int weak,List<RoomEdge> edges,List<Caption> captions){}
+    // Group adjoining, well-supported horizontal faces for human reading.
+    // These captions do not add a single point or vote for an object.
+    record Caption(V point,String text,int measured,double height,double span){}
+    private static final class Patch {
+        final int[] votes=new int[SceneObjects.CLASSES];
+        int n,identified,label;
+        double x,y,z,area,left=Double.MAX_VALUE,right=-left,front=left,back=right,low=left,high=right;
+        V anchor;
+        void add(Dot d){
+            if(d.disputed()||d.reconstructed()||d.weight()<=0)return;
+            V p=d.point();x+=p.x();y+=p.y();z+=p.z();n++;
+            left=Math.min(left,p.x());right=Math.max(right,p.x());front=Math.min(front,p.z());back=Math.max(back,p.z());
+            low=Math.min(low,p.y());high=Math.max(high,p.y());
+            if(d.label()>0){
+                identified++;votes[d.label()]++;
+                if(votes[d.label()]>votes[label])label=d.label();
+            }
+        }
+        void locate(V p){
+            if(n==0)return;
+            var middle=new V(x/n,y/n,z/n);
+            if(anchor==null||distance2(middle,p)<distance2(middle,anchor))anchor=p;
+        }
+        Caption title(){
+            double span=Math.hypot(right-left,back-front);
+            if(n<5||area<.055||span<.3||high-low>.10||low<.18||high>1.65)return null;
+            double height=y/n;
+            boolean found=SceneObjects.furniture(label)&&votes[label]>=4&&votes[label]*2>=n&&
+                votes[label]*5>=identified*4&&height>.26&&height<(label==SceneObjects.TABLE?1.38:.79);
+            if(!found&&(n<8||area<.13))return null;
+            String name=found?switch(label){
+                case SceneObjects.TABLE->"Table ?";
+                case SceneObjects.CHAIR->"Chaise ?";
+                default->"Canapé ?";
+            }:"Surface";
+            return new Caption(anchor,name+" · "+Math.round(height*100)+" cm",n,height,span);
+        }
+    }
+    private static int root(int[] id,int i){
+        while(id[i]!=i){id[i]=id[id[i]];i=id[i];}
+        return i;
+    }
+    static List<Caption> captions(List<Dot> dots,List<Face> faces){
+        if(faces.isEmpty())return Collections.emptyList();
+        int[] id=new int[dots.size()];java.util.Arrays.fill(id,-1);
+        for(var f:faces)if(!f.ground&&!f.vertical&&f.firm){
+            if(id[f.a]<0)id[f.a]=f.a;if(id[f.b]<0)id[f.b]=f.b;if(id[f.c]<0)id[f.c]=f.c;
+            int k=root(id,f.a);id[root(id,f.b)]=k;id[root(id,f.c)]=k;
+        }
+        var patches=new HashMap<Integer,Patch>();
+        for(int i=0;i<id.length;i++)if(id[i]>=0)
+            patches.computeIfAbsent(root(id,i),k->new Patch()).add(dots.get(i));
+        for(var f:faces)if(!f.ground&&!f.vertical&&f.firm){
+            var a=dots.get(f.a).point();var b=dots.get(f.b).point();var c=dots.get(f.c).point();
+            patches.get(root(id,f.a)).area+=Math.abs(b.minus(a).cross(c.minus(a)).y())*.5;
+        }
+        for(int i=0;i<id.length;i++)if(id[i]>=0&&dots.get(i).weight()>0)
+            patches.get(root(id,i)).locate(dots.get(i).point());
+        var result=new ArrayList<Caption>();
+        for(var part:patches.values()){
+            var label=part.title();if(label!=null)result.add(label);
+        }
+        result.sort(Comparator.comparingInt(Caption::measured).reversed().thenComparingDouble(a->a.point().x()));
+        return Collections.unmodifiableList(result);
+    }
     private record Bin(int x,int y,int z){
         Bin offset(int a,int b,int c){return new Bin(x+a,y+b,z+c);}
         V centre(){return new V(x*STEP,y*STEP,z*STEP);}
@@ -189,6 +254,6 @@ final class RoomRelief {
         V centre=bins.isEmpty()?new V(0,0,0):new V((x0+x1)/2,high/2,(z0+z1)/2);
         double radius=bins.isEmpty()?1:Math.max(.55,.5*Math.hypot(x1-x0,z1-z0)+.16);
         return new Model(dots,Collections.unmodifiableList(faces),Collections.unmodifiableList(tiles),
-            Collections.unmodifiableList(targets),centre,radius,high,holes,weak,edges);
+            Collections.unmodifiableList(targets),centre,radius,high,holes,weak,edges,captions(dots,faces));
     }
 }
