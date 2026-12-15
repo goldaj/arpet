@@ -341,15 +341,22 @@ public final class PerceptionCycleTest {
             while(worker.rechecked()==null&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
             assertNotNull(worker.rechecked());
             assertEquals(stamp,worker.rechecked().view().camera().time());
+            // A slow stereo pass can make this held frame old enough for
+            // normal maintenance. Give it a chance to finish, then publish
+            // one more measured frame before unblocking the first label.
+            var measured=sample(worker,4);
+            assertTrue(measured.stamp()>stamp);
+            assertTrue(geometry(measured)>100);
+            assertNull(measured.segmentation());
             assertEquals(1,engine.calls);
             engine.proceed.countDown();
             deadline=SystemClock.elapsedRealtime()+5000;
             while(!worker.current().loaded()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(5);
             var latest=worker.current();
             assertTrue(latest.loaded());
-            assertEquals(original.stamp(),latest.stamp());
-            assertSame(original.model(),latest.model());
-            assertSame(original.geometry(),latest.geometry());
+            assertEquals(measured.stamp(),latest.stamp());
+            assertSame(measured.model(),latest.model());
+            assertSame(measured.geometry(),latest.geometry());
             assertNull(latest.segmentation()); // late by several seconds
             assertEquals(1,engine.calls);
         }finally{
