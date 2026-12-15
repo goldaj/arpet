@@ -78,8 +78,31 @@ public final class RoomAtlasTest {
         for(var m:from)sameEye.add(new RoomLandmarks.Mark(m.source(),m.frame(),P,m.point(),m.bit()));
         require(RoomLandmarks.match(sameEye,to)==null,"same viewpoint burst");
     }
+    private static RoomRays.Eye bearing(long frame,V eye,V point,boolean depth){
+        return new RoomRays.Eye(frame,eye,point.minus(eye).unit(),depth?point:null,depth?RoomMemory.key(point):0);
+    }
+    private static void bearings(){
+        var hits=new ArrayList<RoomRays.Hit>();
+        var missing=new ArrayList<RoomRays.Hit>();
+        var inconsistent=new ArrayList<RoomRays.Hit>();
+        for(int i=0;i<15;i++){
+            var eye=new V(i*.08,1.42,.3);var other=new V(i*.065,1.47,.05);
+            for(int j=0;j<4;j++){
+                var p=new V(.2*(i%5),.18+j*.09,-.8-.2*(i/5)-.26*j);
+                var a=bearing(i,eye,p,j!=0);var b=bearing(i,A.apply(other),A.apply(p),j!=1);
+                hits.add(new RoomRays.Hit(a,b,j));
+                missing.add(new RoomRays.Hit(a,bearing(i,A.apply(other),A.apply(p),false),j));
+                var pose=i%3==0?B:A;
+                inconsistent.add(new RoomRays.Hit(a,bearing(i,pose.apply(other),pose.apply(p),j!=1),j));
+            }
+        }
+        var fit=RoomRays.solve(hits);
+        require(fit!=null&&fit.near(A,P,.001,.001),"held-out ray agreement");
+        require(RoomRays.solve(missing)==null,"no measured witness on the second side");
+        require(RoomRays.solve(inconsistent)==null,"withheld angles disprove a plausible pose");
+    }
     public static void main(String[] args){
-        graph();timeline();height();sparse();
+        graph();timeline();height();sparse();bearings();
         System.out.println("Pièce · origine, chaîne, boucle incohérente, 15 points répartis, motif répété");
     }
 }

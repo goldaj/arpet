@@ -39,7 +39,7 @@ final class RoomMosaic {
             accepted=first.transform;
         }
     }
-    private static double similarity(long[] a,long[] b){
+    static double similarity(long[] a,long[] b){
         int common=0,total=0;
         for(int i=0;i<16;i++){
             common+=Long.bitCount(a[i]&b[i]);total+=Long.bitCount(a[i]|b[i]);

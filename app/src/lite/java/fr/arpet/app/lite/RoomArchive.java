@@ -393,7 +393,7 @@ final class RoomArchive {
                         throw new IOException("transform");
                     long[] sketch=null;
                     var frame=MetricView.forPlan(data);
-                    if(frame.localized()>=7&&!c.isNull(2)){
+                    if(frame.localized()>0&&!c.isNull(2)){
                         var raw=c.getBlob(2);
                         if(raw.length==128){sketch=new long[16];ByteBuffer.wrap(raw).asLongBuffer().get(sketch);}
                     }
@@ -409,7 +409,8 @@ final class RoomArchive {
         if(SessionLog.enabled())SessionLog.event("lite.roomDisplay","shots",plan.frames(),"visits",plan.visits(),
             "plans",1,"eligible",atlas.eligible,"recovered",recovered,"edges3d",plan.edges().size(),
             "compared",atlas.mosaic.compared,"commonOrigin",plan.shared(),"legacyHeight",atlas.historicalLinks(),"visualLinks",plan.visual(),
-            "pooledLinks",plan.cloud(),"manualLinks",plan.manual(),"inconsistent",plan.rejected(),"unreadable",atlas.unreadable,
+            "pooledLinks",plan.cloud(),"rayPairs",atlas.rayPairs,"rayLinks",atlas.rayLinks,
+            "manualLinks",plan.manual(),"inconsistent",plan.rejected(),"unreadable",atlas.unreadable,
             "situatedShots",plan.situated(),"noMapShots",plan.empty(),"waitingShots",plan.waiting(),
             "waitingPoints",plan.waitingPoints(),"waitingEdges",plan.waitingEdges(),
             "uniqueCells",stats.cells(),"stableCells",stats.stable(),"elapsedNs",System.nanoTime()-start);

@@ -18,7 +18,10 @@ public final class RoomAtlasReplay {
         var shots=new ArrayList<MetricView>();
         var pose=pass==0?Rigid.ID:new Rigid(.8,.6,.70,-.34);
         int thin=Integer.getInteger("arpet.corners",0);
-        for(int i=pass;i<frames.size();i+=2){
+        boolean split=Boolean.getBoolean("arpet.split");
+        int half=frames.size()/2;
+        int begin=split?pass*half:pass,end=split&&pass==0?half:frames.size();
+        for(int i=begin;i<end;i+=split?1:2){
             var item=frames.get(i);var v=item.view();
             var view=MetricView.capture(1+pass,v,stereo.measure(v),item.print());
             if(view==null)continue;
@@ -57,6 +60,7 @@ public final class RoomAtlasReplay {
             long start=System.nanoTime();var plan=reader.assemble();
             if(i!=j){total++;if(plan.visual()>0)falseJoin++;continue;}
             if(plan.visual()>0&&plan.situated()==plan.frames())yes++;
+            if(plan.visual()==0){System.out.printf("Scène %d · en attente%n",i+1);continue;}
             double displacement=0,angle=0;
             var t=reader.relative(1,2);
             if(t!=null){
@@ -68,12 +72,12 @@ public final class RoomAtlasReplay {
                 if(displacement>.16||angle>5)throw new AssertionError("incorrect alignment "+displacement+" / "+angle);
             }
             var relief=RoomRelief.build(plan.map(),plan.edges());
-            System.out.printf("Scène %d · %d/%d vues · %d raccord · %d cumulé · %d points · %d faces · %.1f cm · %.2f° · %.0f ms%n",
-                i+1,plan.situated(),plan.frames(),plan.visual(),plan.cloud(),relief.points().size(),
+            System.out.printf("Scène %d · %d/%d vues · %d raccord · %d cumulé · %d par rayons · %d points · %d faces · %.1f cm · %.2f° · %.0f ms%n",
+                i+1,plan.situated(),plan.frames(),plan.visual(),plan.cloud(),reader.rayLinks,relief.points().size(),
                 relief.faces().size(),displacement*100,angle,(System.nanoTime()-start)*1e-6);
         }
         System.out.printf("Retours %d/%d · intrus %d/%d%n",yes,args.length,falseJoin,total);
         if(falseJoin>0)throw new AssertionError("foreign rooms");
-        if(yes!=args.length)throw new AssertionError("unplaced visits");
+        if(yes<Integer.getInteger("arpet.minimum",args.length))throw new AssertionError("unplaced visits");
     }
 }

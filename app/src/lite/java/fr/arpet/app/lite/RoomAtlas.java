@@ -68,8 +68,29 @@ final class RoomAtlas {
         return a==null||b==null?null:b.inverse().after(a);
     }
     private final RoomLandmarks landmarks=new RoomLandmarks();
-    private final List<Shot> shots=new ArrayList<>();
-    private int stride=1;
+    private static final class Sample {
+        final List<Shot> shots=new ArrayList<>();
+        private int seen,stride=1;
+        void add(Shot shot){
+            if(seen++%stride!=0)return;
+            if(shots.size()==1792){
+                for(int j=0;j<896;j++)shots.set(j,shots.get(2*j));
+                shots.subList(896,1792).clear();stride*=2;
+            }
+            shots.add(shot);
+        }
+        List<RoomMosaic.Key> keys(Map<Long,RoomGraph.Pose> origins,Map<Long,Shot> index){
+            var keys=new ArrayList<RoomMosaic.Key>();
+            for(var shot:shots){
+                var origin=origins.get(shot.source);if(origin==null)continue;
+                keys.add(new RoomMosaic.Key(shot.id,origin.root(),shot.sketch));
+                index.put(shot.id,shot);
+            }
+            return keys;
+        }
+    }
+    private final Sample deep=new Sample(),bearings=new Sample();
+    int rayPairs,rayLinks;
     final RoomMosaic mosaic=new RoomMosaic();
     int eligible,unreadable;
     int historicalLinks(){return timeline.recoveredHeight;}
@@ -102,32 +123,33 @@ final class RoomAtlas {
         }
         s.survey.add(frame,transform,visit);
         landmarks.add(source,id,frame,transform,s.retired);
-        if(sketch==null||!frame.reliable()||frame.localized()<7)return;
-        // A bounded selection for expensive descriptor comparisons only.
-        // Every exposure and every surface has already been considered.
-        if(eligible++%stride!=0)return;
-        if(shots.size()==1792){
-            for(int j=0;j<896;j++)shots.set(j,shots.get(2*j));
-            shots.subList(896,1792).clear();stride*=2;
-        }
-        shots.add(new Shot(id,source,sketch,transform,bytes));
+        if(sketch==null||!frame.reliable()||frame.localized()<1)return;
+        // Only the two search indices are thinned. Every exposure and
+        // surface has already been processed for the model.
+        var shot=new Shot(id,source,sketch,transform,bytes);
+        bearings.add(shot);
+        if(frame.localized()>=7){eligible++;deep.add(shot);}
     }
-
-    private RoomGraph match(Map<Long,RoomGraph.Pose> origins)throws IOException{
+    private RoomGraph match(Map<Long,RoomGraph.Pose> origins,Map<Long,Long> weights)throws IOException{
         var graph=new RoomGraph();
         var index=new HashMap<Long,Shot>();
-        var keys=new ArrayList<RoomMosaic.Key>();
-        for(var shot:shots){
-            var origin=origins.get(shot.source);if(origin==null)continue;
-            keys.add(new RoomMosaic.Key(shot.id,origin.root(),shot.sketch));
-            index.put(shot.id,shot);
-        }
-        graph.link(mosaic.align(keys,id->{
+        RoomMosaic.Reader reader=id->{
             var shot=index.get(id);var origin=origins.get(shot.source);
-            return new RoomMosaic.Exposure(MetricView.decode(shot.encoded),origin.toRoot().after(shot.transform),
+            return new RoomMosaic.Exposure(MetricView.forPlan(shot.encoded),origin.toRoot().after(shot.transform),
                 shot.transform,sources.get(shot.source).retired);
-        }));
+        };
+        graph.link(mosaic.align(deep.keys(origins,index),reader));
         landmarks.align(origins,graph);
+        // Keep strong links and any contradictory loop out of this
+        // fallback. The collection of bearings is a read-only side input.
+        var connected=graph.locate(weights);
+        if(graph.rejected()==0&&
+            connected.values().stream().map(RoomGraph.Pose::root).distinct().limit(2).count()>1){
+            var rays=new RoomRays();
+            var links=rays.align(bearings.keys(origins,index),reader,connected);
+            rayLinks=links.size();rayPairs=rays.compared;
+            links.forEach((p,t)->graph.link(p.from(),p.to(),t));
+        }
         return graph;
     }
     Plan assemble()throws IOException{
@@ -148,7 +170,7 @@ final class RoomAtlas {
         var origins=timeline.joins.locate(mass);
         var weights=new HashMap<Long,Long>();
         for(var e:origins.entrySet())weights.merge(e.getValue().root(),mass.get(e.getKey()),Long::sum);
-        var graph=weights.size()>1?match(origins):new RoomGraph();
+        var graph=weights.size()>1?match(origins,weights):new RoomGraph();
         var common=graph.locate(weights);
         var totals=new HashMap<Long,Long>();
         for(var e:common.entrySet())totals.merge(e.getValue().root(),weights.get(e.getKey()),Long::sum);

@@ -84,7 +84,7 @@ def assess(rows, start, end):
                 room['dernier_plan_' + key] = d.get(key, 0)
         if event == 'lite.roomDisplay':
             for key in ('shots', 'eligible', 'compared', 'overlaid', 'recovered', 'uniqueCells', 'stableCells',
-                        'plans', 'visits', 'commonOrigin', 'legacyHeight', 'visualLinks', 'pooledLinks', 'manualLinks', 'inconsistent', 'unreadable',
+                        'plans', 'visits', 'commonOrigin', 'legacyHeight', 'visualLinks', 'pooledLinks', 'rayPairs', 'rayLinks', 'manualLinks', 'inconsistent', 'unreadable',
                         'situatedShots', 'noMapShots', 'waitingShots', 'waitingPoints', 'waitingEdges'):
                 room['dernier_aperçu_' + key] = d.get(key, 0)
         if event == 'lite.room3d':

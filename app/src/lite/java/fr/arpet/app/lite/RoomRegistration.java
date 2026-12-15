@@ -47,7 +47,7 @@ final class RoomRegistration {
         return sq(t.cos*a.x()-t.sin*a.z()+t.dx-b.x())+
             sq(t.sin*a.x()+t.cos*a.z()+t.dz-b.z())+.5*sq(a.y()-b.y());
     }
-    private static Rigid seed(Pair p,Pair q){
+    static Rigid seed(Pair p,Pair q){
         double x=p.a.x()-q.a.x(),z=p.a.z()-q.a.z(),u=p.b.x()-q.b.x(),v=p.b.z()-q.b.z();
         double a=Math.hypot(x,z),b=Math.hypot(u,v);
         if(a<.29||b<.29||Math.abs(a-b)>.10+.05*a)return null;
