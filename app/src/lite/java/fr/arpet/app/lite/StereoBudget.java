@@ -12,7 +12,10 @@ final class StereoBudget {
      * the short, normal wait relative to actual work, with a hard cap
      * relative to the exposure. The caller still rejects stale inputs. */
     static long nextMeasurement(long capture,long started,long average,boolean strained){
-        long interval=Math.max((strained?230:135)*MS,Math.min(MAX_INTERVAL,average*5));
+        // A healthy tracker already supplies a solved pose about every
+        // 100 ms. Honour a five-times work interval, but do not discard
+        // every other exposure solely because the preceding one was quick.
+        long interval=Math.max((strained?230:86)*MS,Math.min(MAX_INTERVAL,average*5));
         return Math.min(capture+MAX_INTERVAL,started+interval);
     }
 

@@ -83,6 +83,86 @@ public final class RoomArchiveTest {
         for(int i=0;i<p.length;i++)p[i]=new PlacePrint.Feature(p[i].x(),p[i].y(),rng.nextLong(),rng.nextLong());
         return m;
     }
+    @Test public void delayedWallVisibleFromTheArchiveWriter()throws Exception{
+        var c=isolated();
+        var shelf=new PlaceShelf(c);
+        String label="Mur test";
+        try{
+            var init=new java.util.concurrent.CountDownLatch(1);
+            shelf.schedule(()->{shelf.startVisit();shelf.forget(label);shelf.learn(label);init.countDown();});
+            assertTrue(init.await(15,java.util.concurrent.TimeUnit.SECONDS));
+            var random=new Random(72843);byte[] sheet=new byte[256*192];random.nextBytes(sheet);
+            long start=android.os.SystemClock.elapsedRealtimeNanos()-500*MS;
+            // Each of these main passes is deliberately empty. Only
+            // the asynchronous worker has access to a stereo comparison.
+            for(int i=0;i<4;i++){
+                var grey=new byte[128*192];
+                for(int y=0;y<192;y++)System.arraycopy(sheet,y*256+12*i,grey,128*y,128);
+                float[] basis=new float[16];basis[0]=basis[5]=basis[10]=basis[15]=1;
+                long stamp=start+i*160*MS;
+                var frame=new GroundFlow.Frame(128,192,grey,basis,CROP,1.25,stamp,new fr.arpet.core.Vec2(.12*i,0));
+                var camera=new Camera(stamp,new V(.12*i,1.25,0),new V(1,0,0),new V(0,1,0),new V(0,0,-1),64,96,160,160);
+                var view=new DepthSweep.View(frame,camera,null);
+                shelf.metric(1,view,new DepthSweep.Result(java.util.Collections.emptyList(),0,0,0,-1),
+                    java.util.Collections.emptyList(),null,true);
+            }
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+            var correct=0;
+            while(correct==0&&android.os.SystemClock.elapsedRealtime()<deadline){
+                android.os.SystemClock.sleep(175);
+                var result=new java.util.concurrent.CompletableFuture<RoomAtlas.Plan>();
+                shelf.plan(label,null,result::complete);
+                var plan=result.get(10,java.util.concurrent.TimeUnit.SECONDS);
+                assertNotNull(plan);assertEquals(4,plan.frames());
+                for(var p:plan.map().dots())if(p.later()&&Math.abs(p.point().z()+1.6)<.12)correct++;
+            }
+            assertTrue("worker must archive measured depth",correct>4);
+            android.util.Log.i("ARPet-test","writer measured "+correct+" additional points within 12 cm");
+        }finally{
+            var end=new java.util.concurrent.CountDownLatch(1);
+            shelf.schedule(()->shelf.forget(label));shelf.close();shelf.schedule(end::countDown);
+            assertTrue(end.await(15,java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test public void delayedRaysStayWithTheirOriginalVisit()throws Exception{
+        try(var sql=SQLiteDatabase.create(null)){
+            var folder=new RoomArchive(sql);
+            folder.startVisit();
+            byte[] data={58,72,5,0,0,(byte)244};
+            var first=distinct(1,0);
+            var pending=folder.offer(first,false);
+            assertTrue(folder.detail(pending,data));
+            var later=folder.offer(distinct(1,1),false);
+            folder.select("Essai");
+            assertEquals(1,folder.display("Essai").map().dots().stream().filter(RoomMemory.Dot::later).count());
+            var original=folder.status();
+            assertTrue(folder.detail(later,data));
+            assertFalse(folder.detail(later,data));
+            assertEquals(original,folder.status());
+            assertEquals(2,new RoomArchive(sql).display("Essai").map().dots().stream().filter(RoomMemory.Dot::later).count());
+            try(var c=sql.rawQuery("SELECT data FROM spatial_frames ORDER BY id",null)){
+                assertTrue(c.moveToFirst());
+                assertArrayEquals(first.encode(),c.getBlob(0));
+            }
+            var other=folder.offer(distinct(1,2),false);
+            folder.select("Jardin");
+            assertTrue(folder.detail(other,data));
+            assertFalse(folder.display("Jardin").hasShape());
+            var stale=folder.offer(distinct(2,0),false);
+            RoomArchive.forget(sql,"name=?",new String[]{"Jardin"});
+            folder.forgotten("Jardin");folder.select("Jardin");
+            folder.offer(distinct(2,0));
+            assertFalse(folder.detail(stale,data));
+            try(var c=sql.rawQuery("SELECT count(*) FROM spatial_later",null)){
+                assertTrue(c.moveToFirst());assertEquals(3,c.getInt(0));
+            }
+            RoomArchive.forget(sql,"name=?",new String[]{"Essai"});
+            try(var c=sql.rawQuery("SELECT count(*) FROM spatial_later",null)){
+                assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0));
+            }
+        }
+    }
     @Test public void emptyPrefixAndOldViews()throws Exception{
         try(var sql=SQLiteDatabase.create(null)){
             var folder=new RoomArchive(sql);folder.startVisit();folder.select("Essai");

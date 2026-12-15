@@ -176,10 +176,10 @@ record MetricView(long generation,Camera camera,LiteGeometry.Crop crop,double er
         return valid;
     }
     static MetricView decode(byte[] input)throws IOException{return decode(input,false);}
-    // The local reader needs the full sequence of camera poses and edges,
-    // but cell samples are already in the room store. Validate the same
-    // fields without allocating every unlocated descriptor and raw sample.
-    static MetricView forPlan(byte[] input)throws IOException{return decode(input,true);}
+    // The plan uses the original samples inside the navigation cells.
+    // The separate, bounded alignment index only needs localised features.
+    static MetricView forPlan(byte[] input)throws IOException{return decode(input,false);}
+    static MetricView forMatch(byte[] input)throws IOException{return decode(input,true);}
     private static MetricView decode(byte[] input,boolean plan)throws IOException{
         var in=new DataInputStream(new ByteArrayInputStream(input));
         int version=in.readInt();

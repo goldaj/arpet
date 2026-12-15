@@ -170,7 +170,27 @@ final class DepthSweep {
         // The regular grid often misses every corner of a small object.
         // Test actual keypoints with the same photometric three-view check.
         // No extra sweeps during warm-up, without a witness or at low budget.
-        final var features=available>0&&stride<=2?alignment.signature(now):null;
+        var seeds=search(now,key,checks,available,original,extraKey,stride,false,0,0);
+        ArrayList<Point> cloud=seeds.cloud;
+        int checked=seeds.checked,count=seeds.count;
+        byte[] field=checked==0?null:fill.build(now,key,checks,available,cloud,witness);
+        if(available>0){
+            field=bound.extend(now,key,checks,available,field);
+            field=upright.extend(now,key,checks,available,field);
+            field=base.extend(now,key,checks,available,field);
+        }
+        revisit(now,cloud,stride);
+        checked+=laterPoints;
+        savePair(now,key,cloud);
+        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field),
+            available>0?new SurfaceWitness(now,key,checks,available,stride<=2):null,review(now),stride<=2?new SightBand(now,key):null);
+    }
+
+    private record Seeds(ArrayList<Point> cloud,int count,int checked){}
+    private Seeds search(View now,View key,View[] checks,int available,int original,boolean extraKey,
+                         int stride,boolean repeat,int ox,int oy){
+        var f=now.image;var c=now.camera;
+        final var features=!repeat&&available>0&&stride<=2?alignment.signature(now):null;
         int detail=features==null?0:Math.min(features.size(),72/stride);
         int capacity=((f.width()+5)/6)*((f.height()+5)/6)+detail;
         if(witness.length<capacity)witness=new int[capacity];
@@ -191,12 +211,12 @@ final class DepthSweep {
         for(int r=0;r<=rows;r++){
             if(Thread.currentThread().isInterrupted())break;
             boolean corner=r==rows;
-            int row=4+r*6;
-            for(int sample=corner?0:4;sample<(corner?detail:f.width()-4);sample+=corner?1:6){
+            int row=4+r*6+oy;
+            for(int sample=corner?0:4+ox;sample<(corner?detail:f.width()-4);sample+=corner?1:6){
                 int x=sample,y=row;
                 if(corner){
                     var point=features.points()[sample];x=point.x();y=point.y();
-                    if((x/2)%3==2&&(y/2)%3==2)continue;
+                    if(!repeat&&(x/2)%3==2&&(y/2)%3==2)continue;
                     detailTrials++;
                 }else if(((x/12+5*(y/12))&(stride-1))!=selected)continue;
                 int type=now.mask==null?0:now.mask.label(x,y);
@@ -281,22 +301,47 @@ final class DepthSweep {
                     witness[cloud.size()]=index;
                     checked++;
                 }
-                if(!verified&&(corner||match<.9))continue;
+                if(!verified&&(repeat||corner||match<.9))continue;
                 if(corner)detailPoints++;
                 cloud.add(new Point(x,y,p,depth,match,type,verified));
             }
         }
-        byte[] field=checked==0?null:fill.build(now,key,checks,available,cloud,witness);
-        if(available>0){
-            field=bound.extend(now,key,checks,available,field);
-            field=upright.extend(now,key,checks,available,field);
-            field=base.extend(now,key,checks,available,field);
+        return new Seeds(cloud,count,checked);
+    }
+
+    /** Independent second pass over one real exposure and two distinct
+     * views, including a newer one. A different sampling lattice looks
+     * between the primary grid points. No texture, history, held mask
+     * or predicted depth can be read by this search. */
+    Result revisit(View now,View key,View check,View witness,int stride,int ox,int oy){
+        if(!now.image.crop().equals(key.image.crop())||!now.image.crop().equals(check.image.crop())||
+            now.image.blurred()||key.image.blurred()||check.image.blurred()||
+            now.camera.time()==key.camera.time()||now.camera.time()>=check.camera.time()||
+            key.camera.time()==check.camera.time())throw new IllegalArgumentException("exposures");
+        alignment.reset();extraEyes=extraSamples=0;
+        key=alignment.refine(now,key,true);
+        check=alignment.refine(now,check,true);
+        var seeds=search(now,key,new View[]{check},1,1,false,stride,true,ox,oy);
+        var confirmed=new ArrayList<Point>();
+        if(witness!=null&&!seeds.cloud.isEmpty()){
+            witness=alignment.refine(now,witness,false);
+            offsets(now.camera,witness.camera);
         }
-        revisit(now,cloud,stride);
-        checked+=laterPoints;
-        savePair(now,key,cloud);
-        return new Result(Collections.unmodifiableList(cloud),count,checked,span,key.camera.time(),history.merge(now,field),
-            available>0?new SurfaceWitness(now,key,checks,available,stride<=2):null,review(now),stride<=2?new SightBand(now,key):null);
+        for(var p:seeds.cloud){
+            if(witness!=null){
+                // This eye took no part in the inverse-depth fit. Check
+                // its predicted pixel without searching for another depth.
+                var ray=now.camera.ray(p.x,p.y);
+                double scale=project(1/p.depth,witness,now.camera.centre().minus(witness.camera.centre()),ray,xy);
+                if(scale>0&&xy[0]>=5&&xy[0]<now.image.width()-6&&xy[1]>=5&&xy[1]<now.image.height()-6){
+                    double power=prepare(now.image,p.x,p.y);
+                    if(correlate(witness,xy[0],xy[1],scale,power,p.label)<.57)continue;
+                }else if(p.score<.92)continue;
+            }else if(p.score<.92)continue;
+            confirmed.add(p);
+        }
+        return new Result(confirmed,seeds.count,confirmed.size(),
+            now.camera.centre().minus(key.camera.centre()).norm(),key.camera.time());
     }
 
     // A wide baseline can miss the whole left or right side. Pick one

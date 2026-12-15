@@ -16,7 +16,12 @@ final class RoomMemory {
     enum Kind { STRUCTURE, FURNITURE, MOVABLE, SURFACE }
     record Dot(V point,int label,Kind kind,double probability,double weight,int directions,
                int revision,long seen,boolean disputed,long entity){
+        // Negative dates only exist on a detached drawing. They carry
+        // neither a camera timestamp nor a confidence vote.
         boolean reconstructed(){return seen==-1;}
+        boolean detail(){return seen==-2;}
+        boolean replayed(){return seen==-3;}
+        boolean later(){return seen==-4;}
     }
     record Summary(int cells,int stable,int angles,int disputed,int revised,int sectors){}
     record Preview(long time,List<Dot> dots,Summary stats,int thisVisit){

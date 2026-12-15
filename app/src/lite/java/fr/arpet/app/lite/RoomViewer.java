@@ -197,9 +197,11 @@ final class RoomViewer {
         var stats=room.map().stats();
         String text=count(room.visits(),"visite","visites")+" · "+count(room.frames(),"vue géométrique","vues géométriques")+
             " dans cette pièce. Chaque visite complète le même plan.";
-        long last=0;int recovered=0;
+        long last=0;int recovered=0,fine=0,later=0;
         for(var p:room.map().dots()){
-            if(p.reconstructed())recovered++;
+            if(p.reconstructed()||p.replayed())recovered++;
+            if(p.detail())fine++;
+            if(p.later())later++;
             last=Math.max(last,p.seen());
         }
         if(room.hasShape()){
@@ -210,6 +212,10 @@ final class RoomViewer {
             if(model!=null&&!model.captions().isEmpty())text+="\nLes étiquettes indiquent la hauteur estimée des surfaces. Un nom suivi de ? est une hypothèse.";
             if(!room.edges().isEmpty())text+="\n"+count(room.edges().size(),"arête mesurée","arêtes mesurées")+" sous plusieurs angles. Touche un trait blanc pour sa longueur.";
             if(recovered>0)text+="\n"+count(recovered,"point retrouvé","points retrouvés")+" par recoupement de vues.";
+            if(fine>0)text+="\n"+count(fine,"mesure fine","mesures fines")+" dans les observations conservées.";
+            if(later>0)text+="\n"+count(later,"point vérifié","points vérifiés")+" après le passage de la caméra.";
+            text+="\n\nEn visite, le débit en mes./s compte les mesures des trois dernières secondes. "+
+                "Plusieurs mesures du même endroit peuvent former un seul point.";
             if(stats.disputed()>0)text+="\n"+count(stats.disputed(),"position à revérifier","positions à revérifier")+".";
             text+=RoomParts.summarize(room.map().dots()).description();
         }

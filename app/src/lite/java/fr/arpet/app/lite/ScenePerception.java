@@ -35,7 +35,7 @@ final class ScenePerception {
     });
     private final DepthSweep sweep=new DepthSweep();
     private final java.util.ArrayDeque<DepthSweep.View> intermediate=new java.util.ArrayDeque<>();
-    private synchronized void keep(DepthSweep.View view,List<SceneTracks.Line> lines){
+    private synchronized void keep(DepthSweep.View view,List<SceneTracks.Line> lines,boolean strained){
         if(view==null||view.image().blurred())return;
         if(!intermediate.isEmpty()){
             var old=intermediate.peekLast().camera();
@@ -45,14 +45,14 @@ final class ScenePerception {
         intermediate.addLast(view);
         // A selected auxiliary lens has already passed the pose solver.
         // Match descriptors on the archive worker. Never schedule a
-        // second stereo/semantic pass or accept an IMU-only preview.
+        // extra geometry work on this thread or accept an IMU-only preview.
         if(places&&!busy){
             // A newer auxiliary must never overtake a measured frame
             // that is still in flight on the geometry worker.
             var latest=ready;var s=latest==null?null:latest.segmentation();
             if(s==null||s.view().mask()==null||!s.view().mask().hasMotion()||
                 view.camera().time()-s.view().camera().time()>850*MS)
-                shelf.bridge(generation,view,lines);
+                shelf.bridge(generation,view,lines,!strained);
         }
     }
     private synchronized List<DepthSweep.View> witnesses(){
@@ -136,6 +136,7 @@ final class ScenePerception {
     }
     PlaceBook.Info[] places(){return shelf.summary();}
     PlaceShelf.Status visit(){return shelf.status();}
+    String rate(long now){return shelf.rate.label(now);}
     RoomArchive.State geometry(){
         var s=shelf.geometry();return places&&s.token()==generation?s:RoomArchive.State.EMPTY;
     }
@@ -189,7 +190,7 @@ final class ScenePerception {
             if(now<next){
                 // The stereo and classifier budgets remain unchanged.
                 var auxiliary=SceneTriangulation.Camera.from(frame,pose);
-                if(auxiliary!=null)keep(new DepthSweep.View(frame,auxiliary,null),lines);
+                if(auxiliary!=null)keep(new DepthSweep.View(frame,auxiliary,null),lines,strained);
                 dropped++;return;
             }
         }else{
@@ -208,7 +209,7 @@ final class ScenePerception {
         if(camera==null)return;
         var q=new Request(new DepthSweep.View(frame,camera,null),lines,measured,strained,held,generation);
         if(busy){
-            if(pending!=null){if(pending.measured)keep(pending.raw,pending.lines);dropped++;}
+            if(pending!=null){if(pending.measured)keep(pending.raw,pending.lines,pending.strained);dropped++;}
             pending=q;return;
         }
         submit(q);
@@ -414,7 +415,7 @@ final class ScenePerception {
             if(measured){
                 next=resume;
                 still.remember(t,sweep.snapshot(mask==null?mesh:semantic.matte()));
-                if(places)shelf.metric(q.token,view,stereo,q.lines,deferred?job.output:null);
+                if(places)shelf.metric(q.token,view,stereo,q.lines,deferred?job.output:null,!strained&&geometryCost<73*MS);
             }
             ready=new Result(t,model,semantic,mesh,familiar,stereo.points().size(),finish-start,nextInfer,
                 loaded,uprights,contacts,span);

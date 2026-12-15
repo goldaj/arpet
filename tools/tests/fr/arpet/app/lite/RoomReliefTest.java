@@ -50,6 +50,13 @@ public final class RoomReliefTest {
         var isolated=build(List.of(point(0,0,0,true,false),point(1,0,0,true,false)));
         require(isolated.faces().isEmpty()&&isolated.missing()==0,"no imaginary room boundary");
         var orbit=new RoomOrbit();orbit.size(700,900);orbit.reset(m,false);
+        double extent=0;
+        for(var dot:m.points()){
+            float a=orbit.u(dot.point()),b=orbit.v(dot.point());
+            require(a>0&&a<700&&b>0&&b<900,"all measurements in frame");
+            extent=Math.max(extent,Math.max(Math.abs(a/350-1),Math.abs(b/450-1)));
+        }
+        require(extent>.75,"use available viewport");
         V at=points.get(8).point();
         var u=orbit.u(at);var v=orbit.v(at);
         orbit.move(u,v,u+22,v-15,2.7);

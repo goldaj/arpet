@@ -22,6 +22,8 @@ final class PlaceShelf {
     private volatile long planGeneration;
     private final Context app;
     private final PlaceVault vault;
+    final RoomRate rate=new RoomRate();
+    private final RoomDensity density=new RoomDensity(this);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private PlaceBook book;
     private boolean failed,spatialFailure;
@@ -29,7 +31,7 @@ final class PlaceShelf {
     private volatile RoomArchive.State geometry=RoomArchive.State.EMPTY;
     private static final DepthSweep.Result BRIDGE=new DepthSweep.Result(java.util.Collections.emptyList(),0,0,0,-1);
     private record Packet(long epoch,DepthSweep.View view,DepthSweep.Result stereo,java.util.List<SceneTracks.Line> lines,
-                          CompletableFuture<MaskWorker.Output> mask){}
+                          CompletableFuture<MaskWorker.Output> mask,boolean detail){}
     private final java.util.ArrayDeque<Packet> pending=new java.util.ArrayDeque<>();
     private GroundFlow.Frame lastPrint;
     private PlacePrint.Signature lastSignature;
@@ -62,7 +64,7 @@ final class PlaceShelf {
             vault.archive==null?0:vault.archive.drafts());
     }
     private void error(boolean read){
-        failed=true;pending.clear();geometry=RoomArchive.State.EMPTY;vault.close();
+        failed=true;density.clear();pending.clear();geometry=RoomArchive.State.EMPTY;vault.close();
         status=new Status("","",0,0,false);reading=null;
         note("Mémoire des lieux indisponible · vérifie le stockage et relance Lite");
         SessionLog.event("lite.placeError","read",read);
@@ -95,19 +97,19 @@ final class PlaceShelf {
             note("Impossible de lire la prise d’origine");
         }catch(RuntimeException ex){error(false);}
     }
-    void startVisit(){open();if(!failed){vault.archive.startVisit();book.startVisit();frames=usable=0;announced="";publish();}}
+    void startVisit(){density.clear();open();if(!failed){vault.archive.startVisit();book.startVisit();frames=usable=0;announced="";publish();}}
     void discontinuity(){
-        drain(true);lastPrint=null;lastSignature=null;
+        drain(true);density.clear();lastPrint=null;lastSignature=null;
         if(book!=null&&!failed){book.discontinuity();vault.archive.breakTrack();publish();}
         reading=null;geometry=RoomArchive.State.EMPTY;
     }
     void interrupt(){
-        drain(true);geometry=RoomArchive.State.EMPTY;lastPrint=null;lastSignature=null;
+        drain(true);density.clear();geometry=RoomArchive.State.EMPTY;lastPrint=null;lastSignature=null;
         acceptAfter=SystemClock.elapsedRealtimeNanos();
         if(book!=null&&!failed){vault.archive.interrupt();book.interrupt();frames=usable=0;announced="";publish();}
         reading=null;
     }
-    void close(){planGeneration++;schedule(()->{interrupt();vault.close();book=null;});}
+    void close(){planGeneration++;schedule(()->{interrupt();density.close();vault.close();book=null;});}
     void learn(String name){learn(name,SystemClock.elapsedRealtimeNanos());}
     void learn(String name,long chosen){
         open();if(failed)return;
@@ -115,7 +117,9 @@ final class PlaceShelf {
         var before=book.selection();
         if(!book.remember(name,SystemClock.elapsedRealtimeNanos())){note("Nom de lieu non valide");return;}
         if(!save())return;
-        if(!before.isEmpty()&&!before.equals(book.selection()))acceptAfter=chosen;
+        if(!before.isEmpty()&&!before.equals(book.selection())){
+            acceptAfter=chosen;density.clear();
+        }
         if(!spatialFailure)try{
             vault.archive.select(book.selection());
             geometry=vault.archive.status();
@@ -132,7 +136,7 @@ final class PlaceShelf {
                 var p=book.find(name);if(p==null)return;name=p.name;
             }
             if(name==null||name.equals(book.selection()))acceptAfter=SystemClock.elapsedRealtimeNanos();
-            vault.forget(name);needsOriginal=false;geometry=vault.archive.status();
+            density.clear();vault.forget(name);needsOriginal=false;geometry=vault.archive.status();
             if(name==null)book.clear();else book.forget(name);
             reading=null;announced="";publish();event("forget");
             note(name==null?"Lieux oubliés":"Lieu oublié");
@@ -169,21 +173,21 @@ final class PlaceShelf {
         return result;
     }
     private void spatialError(){
-        pending.clear();spatialFailure=true;geometry=RoomArchive.State.EMPTY;
+        density.clear();pending.clear();spatialFailure=true;geometry=RoomArchive.State.EMPTY;
         note("Carte 3D indisponible · reconnaissance visuelle conservée");
         SessionLog.event("lite.roomError","archive",true);
     }
-    void bridge(long token,DepthSweep.View view,java.util.List<SceneTracks.Line> lines){
-        metric(token,view,BRIDGE,lines,null);
+    void bridge(long token,DepthSweep.View view,java.util.List<SceneTracks.Line> lines,boolean detail){
+        metric(token,view,BRIDGE,lines,null,detail);
     }
-    void metric(long token,DepthSweep.View view,DepthSweep.Result stereo,java.util.List<SceneTracks.Line> lines,CompletableFuture<MaskWorker.Output> mask){
+    void metric(long token,DepthSweep.View view,DepthSweep.Result stereo,java.util.List<SceneTracks.Line> lines,CompletableFuture<MaskWorker.Output> mask,boolean detail){
         // The archive never uses the depth texture or the other camera
         // images of a stereo sweep. Do not retain them behind disk writes.
         var points=stereo==BRIDGE?BRIDGE:new DepthSweep.Result(stereo.points(),stereo.tested(),stereo.checked(),stereo.baseline(),stereo.keyTime());
         schedule(()->{
             if(failed||spatialFailure||view.camera().time()<acceptAfter)return;
             open();if(failed)return;
-            pending.addLast(new Packet(token,view,points,lines,mask));
+            pending.addLast(new Packet(token,view,points,lines,mask,detail));
             drain(false);
             if(mask!=null&&!pending.isEmpty())mask.whenComplete((data,error)->schedule(()->drain(false)));
         });
@@ -204,7 +208,11 @@ final class PlaceShelf {
                 var shared=lastPrint!=null&&f.time()==lastPrint.time()&&f.grey()==lastPrint.grey()&&
                     f.crop().equals(lastPrint.crop())?lastSignature:null;
                 var frame=MetricView.capture(packet.epoch,view,packet.stereo,shared);
-                if(frame!=null)vault.archive.offer(frame.withEdges(packet.lines,view),packet.stereo==BRIDGE);
+                if(frame!=null){
+                    var target=vault.archive.offer(frame.withEdges(packet.lines,view),packet.stereo==BRIDGE);
+                    if(target!=null&&target.assigned())rate.add(SystemClock.elapsedRealtimeNanos(),target.rays);
+                    density.add(vault.archive,target,packet.epoch,view,frame.samples().length,!flush&&packet.detail);
+                }
                 geometry=vault.archive.status();publish();
             }catch(IOException|RuntimeException invalid){spatialError();}
         }

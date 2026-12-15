@@ -131,7 +131,9 @@ final class RoomPlanView extends View {
             }else if(n>=0){
                 var dot=model.points().get(n);
                 var p=dot.point();
-                String state=dot.reconstructed()?"Reconstitué sur deux vues":dot.disputed()?"Position contredite":dot.weight()>0?"Point consolidé":"Point à confirmer";
+                String state=dot.detail()?"Mesure fine de la visite":dot.replayed()?"Repère recoupé sur trois vues":
+                    dot.later()?"Mesure vérifiée après passage":dot.reconstructed()?"Reconstitué sur deux vues":
+                    dot.disputed()?"Position contredite":dot.weight()>0?"Point consolidé":"Point à confirmer";
                 String age=dot.seen()>0?" · "+android.text.format.DateUtils.getRelativeTimeSpanString(
                     dot.seen(),System.currentTimeMillis(),android.text.format.DateUtils.MINUTE_IN_MILLIS):"";
                 detail.accept(state+" · "+Math.round(p.y()*100)+" cm du sol · "+dot.directions()+
@@ -232,11 +234,17 @@ final class RoomPlanView extends View {
     private void triangle(Canvas c,RoomRelief.Face f){
         int a=f.a(),b=f.b(),q=f.c();
         path.rewind();path.moveTo(x[a],y[a]);path.lineTo(x[b],y[b]);path.lineTo(x[q],y[q]);path.close();
-        brush.setColor(f.ground()?0xFF76D8BA:f.vertical()?SKY:AMBER);
-        brush.setAlpha((int)((f.firm()?187:64)+f.light()*(f.firm()?64:44)));
+        // Shade each patch once. Bright outlines on thousands of tiny
+        // triangles hide shape, particularly on a small screen.
+        int color=f.ground()?0x74DABB:f.vertical()?0x83CFE1:0xFFCE78;
+        float light=.66f+.34f*f.light();
+        brush.setARGB(f.firm()?241:133,(int)((color>>16)*light),
+            (int)((color>>8&255)*light),(int)((color&255)*light));
         c.drawPath(path,brush);
-        brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(.55f*d);brush.setAlpha(f.firm()?120:60);
-        c.drawPath(path,brush);brush.setStyle(Paint.Style.FILL);
+        if(orbit.unit()>210*d&&f.firm()){
+            brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(.48f*d);brush.setAlpha(96);
+            c.drawPath(path,brush);brush.setStyle(Paint.Style.FILL);
+        }
     }
     private void underside(Canvas c){
         // A faint plan projection reads as depth without constructing
@@ -261,7 +269,11 @@ final class RoomPlanView extends View {
         }
         if(mode!=Layer.POINTS)for(int i=0;i<model.faces().size();i++){
             var f=model.faces().get(i);
-            float z=(depth[f.a()]+depth[f.b()]+depth[f.c()])/3;
+            int a=f.a(),b=f.b(),q=f.c();
+            if(x[a]<0&&x[b]<0&&x[q]<0||y[a]<0&&y[b]<0&&y[q]<0||
+                x[a]>getWidth()&&x[b]>getWidth()&&x[q]>getWidth()||
+                y[a]>getHeight()&&y[b]>getHeight()&&y[q]>getHeight())continue;
+            float z=(depth[a]+depth[b]+depth[q])/3;
             order[used++]=((long)Math.round(10000*z-.5f)<<32)|(i+n);
         }
         int wires=n+model.faces().size();
@@ -281,12 +293,18 @@ final class RoomPlanView extends View {
             }
             if(i>=n){triangle(c,model.faces().get(i-n));continue;}
             var dot=model.points().get(i);
-            if(dot.disputed()){brush.setColor(CORAL);cross(c,x[i],y[i],size);continue;}
+            if(dot.disputed()){
+                if(mode==Layer.RELIEF){
+                    brush.setColor(0x9DE89983);c.drawCircle(x[i],y[i],Math.min(1.15f*d,size*.48f),brush);
+                }else{brush.setColor(CORAL);cross(c,x[i],y[i],size);}
+                continue;
+            }
             boolean fixed=dot.weight()>0;
-            brush.setColor(fixed?Math.abs(dot.point().y())<.074?GREEN:AMBER:0xFFACBFBE);
+            boolean fine=dot.detail()||dot.later();
+            brush.setColor(fixed?Math.abs(dot.point().y())<.074?GREEN:AMBER:fine?0xFFD8EDE7:0xFFACBFBE);
             boolean mesh=connected[i]&&mode!=Layer.POINTS;
-            brush.setAlpha(mesh?(fixed?160:99):fixed?255:mode==Layer.RELIEF?143:208);
-            c.drawCircle(x[i],y[i],size*(fixed?1:.64f)*(mesh?.39f:mode==Layer.POINTS?1:.78f),brush);
+            brush.setAlpha(mesh?(fixed?92:58):fixed?255:mode==Layer.RELIEF?182:222);
+            c.drawCircle(x[i],y[i],size*(fixed?1:fine?.81f:.72f)*(mesh?.39f:mode==Layer.POINTS?1:.93f),brush);
         }
     }
     // Keep caption boxes away from each other and the zoom controls.

@@ -127,7 +127,7 @@ final class RoomRelief {
                 for(int k:bucket.ids){
                     if(i==k)continue;
                     Dot other=dots.get(k);double d=distance2(a,other.point());
-                    if(d>max2||d<.0025||n==CAP&&d>=dist[n-1]||!compatible(first,other))continue;
+                    if(d>max2||d<.0016||n==CAP&&d>=dist[n-1]||!compatible(first,other))continue;
                     int at=Math.min(n,CAP-1);
                     while(at>0&&dist[at-1]>d){near[at]=near[at-1];dist[at]=dist[at-1];at--;}
                     near[at]=k;dist[at]=d;if(n<CAP)n++;
@@ -144,7 +144,10 @@ final class RoomRelief {
                     if(bc2>max2||!compatible(b,c))continue;
                     V ac=c.point().minus(a),normal=ab.cross(ac);
                     double area2=normal.dot(normal);
-                    if(area2<.09*dist[k]*Math.max(dist[j],bc2)||area2<.000035)continue;
+                    // A 6 cm square has squared doubled triangle area
+                    // 0.00001296 m⁴. Keep the angular and fourth-point
+                    // checks, including on the finer sampling lattice.
+                    if(area2<.09*dist[k]*Math.max(dist[j],bc2)||area2<.000004)continue;
                     V axis=normal.times(1/Math.sqrt(area2));
                     boolean vertical=Math.abs(axis.y())<.32;
                     if(vertical?floor:Math.abs(axis.y())<(floor?.88:.90))continue;

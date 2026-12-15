@@ -36,7 +36,20 @@ final class RoomArchive {
     private final RoomRegistration.Lookup registration=new RoomRegistration.Lookup();
     private long lookupNs;
     private int inspected;
-    private final ArrayList<byte[]> draft=new ArrayList<>();
+    // The writer is the sole owner of these references. The extra worker
+    // returns the same object without reading or mutating it. Assigning an
+    // anonymous visit gives pending and future results the same target.
+    static final class Receipt {
+        private final long stamp,epoch;
+        final int rays;
+        boolean assigned(){return row>0;}
+        private long row,visit;
+        private byte[] raw,extra;
+        private Receipt(MetricView view){
+            stamp=view.time();epoch=view.generation();rays=view.reliable()?view.samples().length:0;
+        }
+    }
+    private final ArrayList<Receipt> draft=new ArrayList<>();
     private final MetricWindow recent=new MetricWindow();
     private RoomMemory memory;
     private String name="";
@@ -60,12 +73,14 @@ final class RoomArchive {
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_zones(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_frames(id INTEGER PRIMARY KEY,name TEXT NOT NULL,zone INTEGER,visit INTEGER,"+
             "epoch INTEGER,stamp INTEGER,sketch BLOB,data BLOB NOT NULL,co REAL,si REAL,x REAL,z REAL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS spatial_later(id INTEGER PRIMARY KEY,name TEXT NOT NULL,"+
+            "visit INTEGER NOT NULL,epoch INTEGER NOT NULL,stamp INTEGER NOT NULL,data BLOB NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS spatial_owner ON spatial_frames(name,zone)");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_exclusions(name TEXT NOT NULL,zone INTEGER,k INTEGER,PRIMARY KEY(zone,k))");
         db.execSQL("CREATE TABLE IF NOT EXISTS spatial_cells(name TEXT NOT NULL,zone INTEGER,k INTEGER,data BLOB NOT NULL,PRIMARY KEY(zone,k))");
     }
     static void forget(SQLiteDatabase db,String where,String[] args){
-        for(String table:new String[]{"room_layout","spatial_axes","spatial_exclusions","spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
+        for(String table:new String[]{"room_layout","spatial_later","spatial_axes","spatial_exclusions","spatial_cells","spatial_frames","spatial_zones","spatial_visits"})
             db.delete(table,where,args);
     }
     void forgotten(String removed){
@@ -110,17 +125,21 @@ final class RoomArchive {
             // the entire in-memory prefix, even after several stream changes.
             db.beginTransaction();
             try{
-                for(var bytes:draft)record(MetricView.decode(bytes));
+                for(var receipt:draft){
+                    record(MetricView.decode(receipt.raw),receipt);
+                    if(receipt.extra!=null)detail(receipt,receipt.extra);
+                }
                 db.setTransactionSuccessful();
             }finally{db.endTransaction();}
+            for(var receipt:draft){receipt.raw=null;receipt.extra=null;}
             draft.clear();
         }
     }
     void offer(MetricView frame)throws IOException{offer(frame,false);}
-    void offer(MetricView frame,boolean bridge)throws IOException{
-        if(frame==null)return;
+    Receipt offer(MetricView frame,boolean bridge)throws IOException{
+        if(frame==null)return null;
         frame=recent.add(frame);
-        if(frame==null)return;
+        if(frame==null)return null;
         if(bridge){
             // Preserve all main exposures. Intermediate bearings with no
             // trustworthy result still help later triangulation, but must
@@ -128,11 +147,28 @@ final class RoomArchive {
             boolean use=frame.reliable()&&(frame.triangulated()>0||frame.localized()>=6);
             if(SessionLog.enabled())SessionLog.event("lite.roomBridge","captureNs",frame.time(),
                 "kept",use,"localized",frame.localized(),"rays",frame.triangulated());
-            if(!use)return;
+            if(!use)return null;
         }
-        if(name.isEmpty()){draft.add(frame.encode());return;}
+        var target=new Receipt(frame);
+        if(name.isEmpty()){target.raw=frame.encode();draft.add(target);return target;}
         db.beginTransaction();
-        try{record(frame);db.setTransactionSuccessful();}finally{db.endTransaction();}
+        try{record(frame,target);db.setTransactionSuccessful();}finally{db.endTransaction();}
+        return target;
+    }
+    boolean detail(Receipt target,byte[] data){
+        if(target==null||data==null||data.length==0||data.length%6!=0||data.length>6*640)return false;
+        if(target.row==0){
+            if(target.raw==null||target.extra!=null||!draft.contains(target))return false;
+            target.extra=data;return true;
+        }
+        // Never attach a late result to a new visit reusing a row number.
+        // Derive the name from the target itself, never from the open room.
+        try(var stmt=db.compileStatement("INSERT OR IGNORE INTO spatial_later(id,name,visit,epoch,stamp,data) "+
+                "SELECT id,name,visit,epoch,stamp,? FROM spatial_frames WHERE id=? AND visit=? AND epoch=? AND stamp=?")){
+            stmt.bindBlob(1,data);stmt.bindLong(2,target.row);stmt.bindLong(3,target.visit);
+            stmt.bindLong(4,target.epoch);stmt.bindLong(5,target.stamp);
+            return stmt.executeUpdateDelete()==1;
+        }
     }
     private Reference read(long id)throws IOException{
         var cached=cache.get(id);if(cached!=null)return cached;
@@ -239,7 +275,7 @@ final class RoomArchive {
             new Object[]{zone,transform.cos(),transform.sin(),transform.dx(),transform.dz(),name,visit,epoch,firstPending});
         firstPending=0;
     }
-    private void record(MetricView frame)throws IOException{
+    private void record(MetricView frame,Receipt receipt)throws IOException{
         var eye=frame.camera().centre();long t=frame.time();
         // The live horizontal coordinate system survives a stereo reset
         // (e.g. height adjustment). A pause, room change or new visit clears
@@ -316,6 +352,7 @@ final class RoomArchive {
             stmt.bindBlob(7,frame.encode());stmt.bindDouble(8,transform.cos());stmt.bindDouble(9,transform.sin());
             stmt.bindDouble(10,transform.dx());stmt.bindDouble(11,transform.dz());
             long id=stmt.executeInsert();frames++;
+            receipt.row=id;receipt.visit=visit;
             if(zone==0){
                 if(firstPending==0)firstPending=id;
             }else if(bits!=null)keys.add(new Index(id,zone,visit,epoch,t,bits,frame.reliable()?frame.localized():0));
@@ -382,8 +419,9 @@ final class RoomArchive {
             for(var d:source.map.dots())if(d.disputed())removed.add(RoomMemory.key(d.point()));
             result.source(source.id,source.frames,source.map,removed);
         }
-        try(var c=db.rawQuery("SELECT f.id,f.zone,f.sketch,f.data,f.co,f.si,f.x,f.z,f.visit,a.basis FROM spatial_frames f "+
+        try(var c=db.rawQuery("SELECT f.id,f.zone,f.sketch,f.data,f.co,f.si,f.x,f.z,f.visit,a.basis,d.data FROM spatial_frames f "+
                 "LEFT JOIN spatial_axes a ON f.name=a.name AND f.visit=a.visit AND f.epoch=a.epoch "+
+                "LEFT JOIN spatial_later d ON d.id=f.id AND d.name=f.name AND d.visit=f.visit AND d.epoch=f.epoch AND d.stamp=f.stamp "+
                 "WHERE f.name=? ORDER BY f.id",new String[]{room})){
             while(c.moveToNext()){
                 byte[] data=c.getBlob(3);
@@ -397,7 +435,7 @@ final class RoomArchive {
                         var raw=c.getBlob(2);
                         if(raw.length==128){sketch=new long[16];ByteBuffer.wrap(raw).asLongBuffer().get(sketch);}
                     }
-                    result.capture(c.getLong(0),c.getLong(1),c.getLong(8),c.isNull(9)?0:c.getLong(9),pose,frame,sketch,data);
+                    result.capture(c.getLong(0),c.getLong(1),c.getLong(8),c.isNull(9)?0:c.getLong(9),pose,frame,sketch,data,c.isNull(10)?null:c.getBlob(10));
                 }catch(IOException invalid){result.interrupt();}
             }
         }
@@ -405,7 +443,13 @@ final class RoomArchive {
     }
     static RoomAtlas.Plan assemble(RoomAtlas atlas,long start)throws IOException{
         var plan=atlas.assemble();var stats=plan.map().stats();
-        int recovered=0;for(var d:plan.map().dots())if(d.reconstructed())recovered++;
+        int recovered=0,detail=0,replay=0,later=0;
+        for(var d:plan.map().dots()){
+            if(d.reconstructed())recovered++;
+            if(d.detail())detail++;
+            if(d.replayed())replay++;
+            if(d.later())later++;
+        }
         if(SessionLog.enabled())SessionLog.event("lite.roomDisplay","shots",plan.frames(),"visits",plan.visits(),
             "plans",1,"eligible",atlas.eligible,"recovered",recovered,"edges3d",plan.edges().size(),
             "compared",atlas.mosaic.compared,"commonOrigin",plan.shared(),"legacyHeight",atlas.historicalLinks(),"visualLinks",plan.visual(),
@@ -413,6 +457,7 @@ final class RoomArchive {
             "manualLinks",plan.manual(),"inconsistent",plan.rejected(),"unreadable",atlas.unreadable,
             "situatedShots",plan.situated(),"noMapShots",plan.empty(),"waitingShots",plan.waiting(),
             "waitingPoints",plan.waitingPoints(),"waitingEdges",plan.waitingEdges(),
+            "fineSamples",detail,"trackPoints",replay,"laterPoints",later,"badDetail",atlas.badDetail,
             "uniqueCells",stats.cells(),"stableCells",stats.stable(),"elapsedNs",System.nanoTime()-start);
         return plan;
     }

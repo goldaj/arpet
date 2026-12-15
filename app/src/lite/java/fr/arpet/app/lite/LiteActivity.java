@@ -61,10 +61,16 @@ public final class LiteActivity extends Activity implements fr.arpet.app.ScreenR
                 String label=aligned?"Recalé":proven&&state.recognized().equals(state.selected())?"Reconnu":"Choisi";
                 boolean fresh=archive.stamp()>0&&now>=archive.stamp()&&now-archive.stamp()<=2300_000_000L;
                 boolean relief=fresh&&archive.lastDepth()>0&&now-archive.lastDepth()<=3200_000_000L;
-                String cue=readingPlan?"Lecture…":!fresh?"Cadre le sol":!relief?"Décale-toi":"Plan 3D";
+                String rate=assigned?memory.rate(now):"";
+                String cue=readingPlan?"Lecture…":!rate.isEmpty()?"3D · "+rate:
+                    !fresh?"Cadre le sol":!relief?"Décale-toi":"Plan 3D";
                 String text=assigned?label+" · "+state.selected()+" · "+cue:
                     quickPlace.isEmpty()?"Lieu · Choisir":(proven?"Reconnu · ":"Choisir · ")+quickPlace;
-                if(!text.contentEquals(currentPlace.getText()))currentPlace.setText(text);
+                if(!text.contentEquals(currentPlace.getText())){
+                    currentPlace.setText(text);
+                    currentPlace.setContentDescription(assigned?"Ouvrir le plan 3D de "+state.selected()+
+                        (rate.isEmpty()?". "+cue:". "+rate.replace("mes./s","mesures par seconde sur les trois dernières secondes")):text);
+                }
                 String change=assigned?"Changer":quickPlace.isEmpty()?"+ Nouveau":"Autre lieu";
                 if(!change.contentEquals(changePlace.getText()))changePlace.setText(change);
             }

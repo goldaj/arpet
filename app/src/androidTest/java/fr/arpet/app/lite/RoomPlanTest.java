@@ -101,6 +101,76 @@ public final class RoomPlanTest {
             a.runOnMainSync(()->{if(ref.get()!=null)ref.get().dismiss();activity.finish();});
         }
     }
+    // Optional public RGB-D replay. Only the local instrumentation APK can
+    // receive this file. The renderer never sees the depth reference.
+    @Test public void rereadPublicOffice()throws Exception{
+        var a=InstrumentationRegistry.getInstrumentation();
+        var assets=a.getContext().getAssets();
+        org.junit.Assume.assumeTrue(java.util.Arrays.asList(assets.list("")).contains("density-demo.bin"));
+        var memory=new RoomMemory();
+        var rows=new ArrayList<byte[]>();
+        var later=new ArrayList<byte[]>();
+        var id=RoomRegistration.Rigid.ID;
+        try(var stream=new java.io.DataInputStream(new java.io.BufferedInputStream(assets.open("density-demo.bin")))){
+            int count=stream.readInt();
+            for(int i=0;i<count;i++){
+                var row=new byte[stream.readInt()];stream.readFully(row);rows.add(row);
+                var added=new byte[stream.readInt()];stream.readFully(added);later.add(added.length==0?null:added);
+                memory.add(MetricView.decode(row),id,1,1000+i);
+            }
+            assertEquals(-1,stream.read());
+        }
+        var excluded=new java.util.HashSet<Long>();
+        for(var e:memory.cells.entrySet())if(e.getValue().unstable())excluded.add(e.getKey());
+        int n=rows.size();
+        var map=memory.preview(0,id,null,0,5000);
+        var history=new RoomAtlas();
+        var complete=new RoomAtlas();
+        history.source(1,n,map,excluded);complete.source(1,n,map,excluded);
+        for(int i=0;i<n;i++){
+            var row=rows.get(i);var frame=MetricView.forPlan(row);
+            var bits=frame.features().usable()?PlaceBook.sketch(frame.features()):null;
+            history.capture(1L+i,1,1,1,id,frame,bits,row);
+            complete.capture(1L+i,1,1,1,id,frame,bits,row,later.get(i));
+        }
+        var archive=history.assemble();
+        var plan=complete.assemble();
+        var old=new ArrayList<RoomMemory.Dot>();
+        int stable=0;
+        for(var p:archive.map().dots())if(!p.detail()&&!p.replayed()){
+            old.add(p);if(p.weight()>0)stable++;
+        }
+        var preview=new RoomMemory.Preview(0,old,new RoomMemory.Summary(old.size(),stable,0,0,0,0));
+        var base=new RoomAtlas.Plan(1,n,n,0,0,0,preview,archive.edges(),0,0,0,0,null,0,0);
+        assertTrue(archive.map().dots().size()>old.size());
+        assertTrue(plan.map().dots().size()>archive.map().dots().size());
+        assertEquals(0,complete.badDetail);
+        assertEquals(n,plan.frames());
+        android.util.Log.i("ARPet-test","density "+old.size()+" / "+archive.map().dots().size()+" / "+plan.map().dots().size());
+        var activity=a.startActivitySync(new Intent(a.getTargetContext(),DashboardActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        var ref=new AtomicReference<Dialog>();
+        try{
+            int i=0;
+            for(var scene:new RoomAtlas.Plan[]{base,archive,plan}){
+                String title=new String[]{"Avant","Relu","Après"}[i];
+                a.runOnMainSync(()->ref.set(RoomViewer.open(activity,"Bureau · "+title,scene)));
+                a.waitForIdleSync();
+                View root=ref.get().getWindow().getDecorView();
+                var view=find(root,"plan");assertNotNull(view);
+                boolean[] loaded={false};
+                for(int j=0;j<600&&!loaded[0];j++){
+                    a.runOnMainSync(()->loaded[0]=view.getContentDescription()!=null);
+                    if(!loaded[0])Thread.sleep(40);
+                }
+                assertTrue(loaded[0]);a.waitForIdleSync();
+                snapshot(root,new String[]{"avant","historique","apres"}[i++]);
+                a.runOnMainSync(()->ref.get().dismiss());
+            }
+        }finally{
+            a.runOnMainSync(()->{if(ref.get()!=null)ref.get().dismiss();activity.finish();});
+        }
+    }
     @Test public void exploreModel()throws Exception{
         var a=InstrumentationRegistry.getInstrumentation();
         var activity=a.startActivitySync(new Intent(a.getTargetContext(),DashboardActivity.class)

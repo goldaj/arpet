@@ -33,11 +33,13 @@ public final class StereoBudgetTest {
         check(StereoBudget.nextMeasurement(t,t+44*MS,350*MS,false)==t+920*MS,"late dispatch");
         check(StereoBudget.nextMeasurement(t,t+20*MS,28*MS,false)==t+160*MS,"low load");
         check(StereoBudget.nextMeasurement(t,t,3*MS,true)==t+230*MS,"protect tracking");
+        check(StereoBudget.nextMeasurement(t,t+21*MS,14*MS,false)==t+107*MS,"short stereo");
+        check(StereoBudget.nextMeasurement(t,t+50*MS,20*MS,false)==t+150*MS,"bounded throughput");
         int cases=0;
         for(boolean strained:new boolean[]{false,true})for(int lag=0;lag<=370;lag+=2)
             for(int work=0;work<=1800;work+=10){
                 long due=StereoBudget.nextMeasurement(t,t+lag*MS,work*MS,strained);
-                check(due>=t+(lag+(strained?230:135))*MS&&due<=t+920*MS,"bounded clock");
+                check(due>=t+(lag+(strained?230:86))*MS&&due<=t+920*MS,"bounded clock");
                 cases++;
             }
         System.out.println("Exposure scheduling "+cases+" dispatch, load and tracking combinations");

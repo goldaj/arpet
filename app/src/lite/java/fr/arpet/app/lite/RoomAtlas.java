@@ -62,6 +62,7 @@ final class RoomAtlas {
     private record Shot(long id,long source,long[] sketch,Rigid transform,byte[] encoded){}
     private final Map<Long,Source> sources=new LinkedHashMap<>();
     private final RoomTimeline timeline=new RoomTimeline();
+    private final RoomTracks tracks=new RoomTracks();
     private final Map<Long,Rigid> positioned=new HashMap<>();
     Rigid relative(long from,long to){
         var a=positioned.get(from);var b=positioned.get(to);
@@ -92,18 +93,30 @@ final class RoomAtlas {
     private final Sample deep=new Sample(),bearings=new Sample();
     int rayPairs,rayLinks;
     final RoomMosaic mosaic=new RoomMosaic();
-    int eligible,unreadable;
+    int eligible,unreadable,badDetail;
     int historicalLinks(){return timeline.recoveredHeight;}
-    void interrupt(){unreadable++;timeline.interrupt();}
+    void interrupt(){unreadable++;timeline.interrupt();tracks.clear();}
     void source(long id,int frames,Preview base,Set<Long> retired){
         sources.put(id,new Source(frames,base,new RoomSurvey(base.dots(),retired),retired));
     }
     void capture(long id,long source,long visit,long basis,Rigid transform,MetricView frame,long[] sketch,byte[] bytes){
+        capture(id,source,visit,basis,transform,frame,sketch,bytes,null);
+    }
+    void capture(long id,long source,long visit,long basis,Rigid transform,MetricView frame,long[] sketch,byte[] bytes,byte[] extra){
         var exposure=new RoomTimeline.Capture(source,visit,frame.generation(),frame.time(),frame.camera().centre(),
             frame.camera().forward(),frame.crop(),transform,basis);
         timeline.add(exposure);
+        List<SceneTriangulation.V> rescued=null;
         if(source==0){
-            if(frame.edges().isEmpty()&&(!frame.reliable()||frame.localized()==0))return;
+            if(extra!=null&&!RoomBurst.read(extra,frame.camera(),(p,label,q,x,y)->{})){
+                extra=null;badDetail++;
+            }
+            if(extra==null&&frame.edges().isEmpty()&&(!frame.reliable()||frame.localized()==0)){
+                // Keep bearings from before the first depth lock. Wait for
+                // a complete track before giving anything a drawing origin.
+                rescued=tracks.add(null,frame,Rigid.ID,visit);
+                if(rescued.isEmpty())return;
+            }
             var inferred=timeline.placeOrphan(id,exposure);
             source=inferred.source();transform=inferred.toSource();
             if(source<0&&!sources.containsKey(source)){
@@ -122,6 +135,9 @@ final class RoomAtlas {
             if(needed.containsKey(id))needed.put(id,ref);
         }
         s.survey.add(frame,transform,visit);
+        if(extra!=null&&!s.survey.later(frame,transform,extra))badDetail++;
+        if(rescued==null)tracks.add(s.survey,frame,transform,visit).forEach(s.survey::track);
+        else for(var point:rescued)s.survey.track(transform.apply(point));
         landmarks.add(source,id,frame,transform,s.retired);
         if(sketch==null||!frame.reliable()||frame.localized()<1)return;
         // Only the two search indices are thinned. Every exposure and
@@ -135,7 +151,7 @@ final class RoomAtlas {
         var index=new HashMap<Long,Shot>();
         RoomMosaic.Reader reader=id->{
             var shot=index.get(id);var origin=origins.get(shot.source);
-            return new RoomMosaic.Exposure(MetricView.forPlan(shot.encoded),origin.toRoot().after(shot.transform),
+            return new RoomMosaic.Exposure(MetricView.forMatch(shot.encoded),origin.toRoot().after(shot.transform),
                 shot.transform,sources.get(shot.source).retired);
         };
         graph.link(mosaic.align(deep.keys(origins,index),reader));
@@ -223,6 +239,7 @@ final class RoomAtlas {
     private static final class Scene {
         final Map<Long,Dot> cells=new LinkedHashMap<>();
         final List<RoomEdge> edges=new ArrayList<>();
+        final RoomDetail.Fine fine=new RoomDetail.Fine();
         private long nextEntity;
         private int sectors;
         private static boolean replace(Dot old,Dot next){
@@ -237,7 +254,12 @@ final class RoomAtlas {
             for(var edge:lines)edges.add(edge.transform(pose));
             sectors=Math.max(sectors,input.stats().sectors());
             for(var d:input.dots()){
-                var p=pose.apply(d.point());long k=RoomMemory.key(p);
+                var p=pose.apply(d.point());
+                if(d.detail()||d.replayed()||d.later()){
+                    fine.add(p,d.label(),d.probability(),d.directions(),d.seen());
+                    continue;
+                }
+                long k=RoomMemory.key(p);
                 if(!replace(cells.get(k),d))continue;
                 // Entity labels are only local to the original evidence.
                 long entity=d.entity()==0?0:identities.computeIfAbsent(d.entity(),id->++nextEntity);
@@ -248,6 +270,7 @@ final class RoomAtlas {
         Preview preview(){
             int stable=0,angles=0,disputed=0,revised=0;
             var dots=new ArrayList<>(cells.values());
+            fine.appendTo(dots);
             for(var d:dots){
                 if(d.weight()>0)stable++;
                 angles+=d.directions();if(d.disputed())disputed++;if(d.revision()>0)revised++;

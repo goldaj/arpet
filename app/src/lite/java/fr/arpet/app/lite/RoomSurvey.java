@@ -18,13 +18,14 @@ final class RoomSurvey {
     private final HashMap<Track,RoomEdge> tracks=new HashMap<>();
     private final Set<Long> disputed=new HashSet<>();
     List<RoomEdge> edges(){return java.util.Collections.unmodifiableList(new ArrayList<>(tracks.values()));}
-    private final Set<Long> occupied=new HashSet<>();
+    final RoomDetail detail=new RoomDetail();
+    private final Set<Long> occupied=new HashSet<>(),original=new HashSet<>();
     private final HashMap<Long,Corner> candidates=new HashMap<>();
     private final ArrayList<RoomMemory.Dot> recovered=new ArrayList<>();
     RoomSurvey(List<RoomMemory.Dot> measured,Set<Long> retired){
         if(retired!=null){occupied.addAll(retired);disputed.addAll(retired);}
         for(var d:measured){
-            long k=RoomMemory.key(d.point());occupied.add(k);if(d.disputed())disputed.add(k);
+            long k=RoomMemory.key(d.point());occupied.add(k);original.add(k);if(d.disputed())disputed.add(k);
         }
     }
     void add(MetricView frame,Rigid toZone,long visit){
@@ -35,7 +36,9 @@ final class RoomSurvey {
             var edge=raw.transform(toZone);
             if(!edge.excluded(disputed))tracks.put(key,edge);
         }
-        if(!frame.reliable()||!frame.features().usable())return;
+        if(!frame.reliable())return;
+        detail.samples(frame,toZone,original,disputed);
+        if(!frame.features().usable())return;
         V eye=toZone.apply(frame.camera().centre());
         for(int i=0;i<frame.depth().length;i++){
             double z=frame.depth()[i];if(z<.32||z>4.0)continue;
@@ -57,9 +60,21 @@ final class RoomSurvey {
             occupied.add(k);candidates.remove(k);
         }
     }
+    boolean later(MetricView frame,Rigid t,byte[] data){
+        if(frame.camera().centre().y()<.445||frame.camera().centre().y()>2.355)return false;
+        return RoomBurst.read(data,frame.camera(),(point,label,quality,x,y)->{
+            var p=t.apply(point);
+            if(!disputed.contains(RoomMemory.key(p)))detail.later(p,label,quality);
+        });
+    }
+    void track(V point){
+        long k=RoomMemory.key(point);
+        if(!disputed.contains(k))detail.track(point);
+    }
     RoomMemory.Preview draw(RoomMemory.Preview original){
-        if(recovered.isEmpty())return original;
+        if(recovered.isEmpty()&&detail.empty())return original;
         var dots=new ArrayList<>(original.dots());dots.addAll(recovered);
+        detail.appendTo(dots);
         var s=original.stats();
         var summary=new RoomMemory.Summary(dots.size(),s.stable(),s.angles(),s.disputed(),s.revised(),s.sectors());
         return new RoomMemory.Preview(original.time(),java.util.Collections.unmodifiableList(dots),summary);

@@ -19,7 +19,10 @@ def events(path, keys):
             if any(pattern in line for pattern in patterns):
                 row = json.loads(line)
                 if row['event'] in keys:
-                    yield row['elapsedMs'], row['event'], row['data']
+                    data = row['data']
+                    if row['event'] == 'lite.room3d' and 'tNs' in row and 'captureNs' in data:
+                        data['_ageNs'] = row['tNs'] - data['captureNs']
+                    yield row['elapsedMs'], row['event'], data
 
 
 def intersects(render, planes, border=.03, footprints=()):
@@ -49,6 +52,19 @@ def intersects(render, planes, border=.03, footprints=()):
     return False
 
 
+def percentiles_ms(values):
+    ordered = sorted(x for x in values if x is not None and x >= 0)
+    if not ordered:
+        return None
+
+    def value(p):
+        ix = (len(ordered) - 1) * p
+        lo, hi = math.floor(ix), math.ceil(ix)
+        return round((ordered[lo] + (ordered[hi] - ordered[lo]) * (ix-lo)) / 1e6, 2)
+
+    return {f'p{p}': value(p/100) for p in (50, 90, 99, 100)}
+
+
 def assess(rows, start, end):
     metrics = Counter()
     seen = set()
@@ -56,6 +72,14 @@ def assess(rows, start, end):
     semantics = Counter()
     room = Counter()
     models = {}
+    ready = []
+    first = []
+    compute = []
+    written = []
+    later = []
+    later_cpu = []
+    empty_captures = set()
+    rescued = set()
     for when, event, d in rows:
         if event == 'pet.draw':
             render = d
@@ -78,6 +102,17 @@ def assess(rows, start, end):
             room['intermédiaires'] += 1
             room['intermédiaires_retenues'] += int(bool(d.get('kept')))
             # Their geometric results are counted once by room3d.
+        if event == 'lite.roomLater':
+            room['relectures'] += 1
+            room['relectures_avec_témoin'] += int(bool(d.get('independent')))
+            room['relectures_écartées_charge'] += d.get('budgetSkips', 0)
+            later_cpu.append(d.get('cpuNs'))
+            if d.get('stored') and d.get('points', 0) > 0:
+                room['rayons_différés'] += d['points']
+                rescued.add(d.get('captureNs'))
+                later.append(d.get('ageNs'))
+        if event == 'lite.detailError':
+            room['erreurs_relecture'] += 1
         if event == 'lite.roomPlan':
             room['plans_ouverts'] += 1
             for key in ('points', 'faces', 'edges3d', 'holes', 'weak', 'targets', 'captions'):
@@ -85,12 +120,19 @@ def assess(rows, start, end):
         if event == 'lite.roomDisplay':
             for key in ('shots', 'eligible', 'compared', 'overlaid', 'recovered', 'uniqueCells', 'stableCells',
                         'plans', 'visits', 'commonOrigin', 'legacyHeight', 'visualLinks', 'pooledLinks', 'rayPairs', 'rayLinks', 'manualLinks', 'inconsistent', 'unreadable',
-                        'situatedShots', 'noMapShots', 'waitingShots', 'waitingPoints', 'waitingEdges'):
+                        'situatedShots', 'noMapShots', 'waitingShots', 'waitingPoints', 'waitingEdges',
+                        'fineSamples', 'trackPoints', 'laterPoints', 'badDetail'):
                 room['dernier_aperçu_' + key] = d.get(key, 0)
         if event == 'lite.room3d':
             # Snapshot counters may span several clips or reset on a room change.
             room['mesures'] += 1
-            room['sans_rayon'] += int(not d.get('rays'))
+            if not d.get('rays'):
+                room['sans_rayon'] += 1
+                if 'captureNs' in d:
+                    empty_captures.add(d['captureNs'])
+            elif 'captureNs' in d:
+                ready.append(d['captureNs'])
+                written.append(d.get('_ageNs'))
             room['rayons'] += d.get('rays', 0)
             room['observations_arêtes'] += d.get('edges3d', 0)
             room['sept_repères_ou_plus'] += int(d.get('located', 0) >= 7)
@@ -129,6 +171,11 @@ def assess(rows, start, end):
         if not d.get('measured') or d['captureNs'] in seen:
             continue
         seen.add(d['captureNs'])
+        compute.append(d.get('depthNs'))
+        first.append(d.get('exposureToStartNs'))
+        metrics['patches_testés'] += d.get('tested', 0)
+        metrics['candidats'] += d.get('points', 0)
+        metrics['confirmés'] += d.get('checked', 0)
         metrics['mesures'] += 1
         metrics['sans_point_confirmé'] += int(not d.get('checked'))
         metrics['sans_paire_testée'] += int(not d.get('tested'))
@@ -143,6 +190,21 @@ def assess(rows, start, end):
             metrics['intersections'] += 1
             if render.get('coverEstimate') == 0:
                 metrics['intersections_à_zéro'] += 1
+    if room['mesures']:
+        room['sans_rayon'] += 0
+        room['vues_vides_récupérées'] = len(empty_captures & rescued)
+        seconds = (end - start) / 1000
+        # A rate of observations in the selected window, never unique map vertices.
+        if seconds > 0:
+            room['rayons_par_s'] = round(room['rayons'] / seconds, 3)
+            room['rayons_différés_par_s'] = round(room['rayons_différés'] / seconds, 3)
+        ready.sort()
+        intervals = [b-a for a, b in zip(ready, ready[1:]) if b > a]
+        for label, series in (('attente', first), ('profondeur', compute), ('écriture_utile', written),
+                              ('intervalle_utile', intervals), ('différé', later), ('cpu_différé', later_cpu)):
+            values = percentiles_ms(series)
+            if values:
+                room[label + '_ms'] = values
     return dict(metrics, sources_objets=dict(semantics), carte=dict(room), derniers_modèles=models)
 
 
@@ -178,7 +240,7 @@ def main():
     if not origin <= start < end:
         parser.error('intervalle hors de la prise')
     chosen = {'lite.spatial', 'pet.draw', 'lite.occlusion', 'lite.room3d', 'lite.roomBridge',
-              'lite.roomPlan', 'lite.roomDisplay', 'lite.learning'}
+              'lite.roomPlan', 'lite.roomDisplay', 'lite.learning', 'lite.roomLater', 'lite.detailError'}
     result = assess(events(a.journal, chosen), start, end)
     if start == origin and end == clip['stopMs'] and markers:
         result['modèles_de_la_prise'] = markers

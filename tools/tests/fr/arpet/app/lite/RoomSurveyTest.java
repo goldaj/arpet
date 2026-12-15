@@ -29,6 +29,24 @@ public final class RoomSurveyTest {
         var measured=obs.add(c);
         require(measured.triangulated()==16&&c.localized()==0,"independent observations only");
         var empty=new RoomMemory.Preview(0,List.of(),new RoomMemory.Summary(0,0,0,0,0,0));
+        // Three solved poses with no active metric map, no depths and
+        // no edges. The first two alone must not create any drawing.
+        for(int variant=0;variant<3;variant++){
+            var atlas=new RoomAtlas();
+            atlas.source(0,3,empty,Set.of());
+            for(int i=0;i<3;i++){
+                var shot=face(i,variant==2?0:15*(i-1),false);
+                long visit=variant==1&&i==2?2:1;
+                atlas.capture(1+i,0,visit,1,Rigid.ID,shot,null,shot.encode());
+            }
+            var plan=atlas.assemble();
+            require(plan.frames()==3,"all depthless frames survive");
+            if(variant>0)require(plan.map().dots().isEmpty(),"no cross-visit or stationary measurement");
+            else{
+                require(plan.map().dots().size()==16&&plan.map().stats().stable()==0,"third bearing before depth lock");
+                for(var dot:plan.map().dots())require(dot.replayed()&&Math.abs(dot.point().z()+1.6)<.005,"depthless track");
+            }
+        }
         var image=DepthSweepTest.view(0,0).image();
         var view=new DepthSweep.View(image,c.camera(),null);
         var edge=new SceneTracks.Line(0,3,6,8,.35,new double[]{-.25,1.14,-1.6,.24,1.14,-1.6});

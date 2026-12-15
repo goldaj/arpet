@@ -8,9 +8,29 @@ final class RoomOrbit {
     private double angle,tilt,zoom=1,panX,panY,radius=1,height=1;
     private double co=1,si,up=1,back,halfW,halfH,unit=1;
     private V centre=new V(0,0,0);
+    private double spanX=1,spanY=1;
+    private double left,right,bottom,top;
+    private void include(V p){
+        double x=p.x()-centre.x(),z=p.z()-centre.z();
+        double u=x*co-z*si,v=(x*si+z*co)*back-(p.y()-centre.y())*up;
+        left=Math.min(left,u);right=Math.max(right,u);
+        bottom=Math.max(bottom,v);top=Math.min(top,v);
+    }
     void reset(RoomRelief.Model m,boolean above){
         centre=m.centre();radius=m.radius();height=m.height();
         panX=panY=0;zoom=1;angle=above?0:-.52;tilt=above?Math.PI/2:.61;
+        update();
+        // Fit the projected measurements, not the diagonal of an empty
+        // bounding box. Keep the same metre scale throughout a rotation.
+        left=top=Double.POSITIVE_INFINITY;right=bottom=-left;
+        for(var dot:m.points())include(dot.point());
+        for(var line:m.edges()){include(line.a());include(line.b());}
+        if(left<=right){
+            double u=(right+left)*.5,v=(bottom+top)*.5;
+            centre=centre.plus(new V(u*co+v*si*back,-v*up,-u*si+v*co*back));
+            spanX=Math.max(.55,(right-left)*.5+.075);
+            spanY=Math.max(.55,(bottom-top)*.5+.075);
+        }else{spanX=radius;spanY=radius*back+height*.5*up;}
         update();
     }
     void size(int w,int h){
@@ -35,7 +55,7 @@ final class RoomOrbit {
     }
     private void update(){
         co=Math.cos(angle);si=Math.sin(angle);up=Math.cos(tilt);back=Math.sin(tilt);
-        unit=Math.max(.01,.89*zoom*Math.min(halfW/radius,halfH/(radius*back+height*.5*up)));
+        unit=Math.max(.01,.89*zoom*Math.min(halfW/spanX,halfH/spanY));
         double x=halfW*.8+radius*unit,y=halfH*.8+(radius*back+height*.5*up)*unit;
         panX=Math.max(-x,Math.min(x,panX));panY=Math.max(-y,Math.min(y,panY));
     }
