@@ -1,8 +1,8 @@
 # AR Pet
 
-**15 décembre 2026 · Android 1.0.0-rc.12 (30) · `develop`**
+**15 décembre 2026 · Android 1.0.0-rc.13 (31) · `develop`**
 
-**[RC12, résultats et limites](docs/ESSAIS_RC12.md)** · [Tests sur téléphone](docs/DIAGNOSTIC.md#campagne-100-rc12-du-15-décembre-2026) · [Rapport initial](docs/RELAIS_SPATIAL.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
+**[RC13, densité et délais](docs/ESSAIS_RC13.md)** · [Tests sur téléphone](docs/DIAGNOSTIC.md#campagne-100-rc13-du-15-décembre-2026) · [Rapport initial](docs/RELAIS_SPATIAL.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
 
 **Une pièce choisie, un seul plan 3D.** En Lite, toutes les visites du lieu contribuent au même dessin. Le téléphone relit les anciennes mesures, raccorde les vues compatibles et montre le sol, le mobilier observé et les parois. Les mesures encore impossibles à situer sont conservées. Les visites, les ajustements et les poids appris restent sur le téléphone.
 
@@ -21,7 +21,10 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
 6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
 
-## Explorer une pièce en RC12
+## Explorer une pièce en RC13
+
+- **Visites existantes.** Rouvrir la carte après mise à jour pour relire les mesures fines et les anciens repères. Aucun nouveau tournage n’est nécessaire pour cette étape. Les archives restent intactes.
+- **Nouvelle visite.** Le nom du lieu affiche le débit des trois dernières secondes en **mes./s**. Plusieurs mesures peuvent viser le même endroit. Une seconde passe locale travaille sur d’autres pixels dès que des vues décalées sont disponibles. Consulter **Détails** pour les mesures conservées, retrouvées par recoupement ou vérifiées après le passage de la caméra.
 
 - **Hauteur de l’objectif** en Lite attend une validation explicite. Fermer les réglages annule la modification en attente. L’action **Recaler** fonctionne aussi à hauteur inchangée.
 - Depuis l’accueil, ouvrir **Mes cartes 3D** et choisir le lieu. En Lite, toucher le **nom du lieu** pour consulter son dernier état. **Changer** sert à sélectionner une autre pièce. Les messages **Cadre le sol** et **Décale-toi** indiquent une absence de mesure récente. Laisser un peu de sol texturé à l’image et se déplacer latéralement.

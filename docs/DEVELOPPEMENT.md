@@ -1,5 +1,25 @@
 # Développer AR Pet sur Android
 
+## Livrer la RC13
+
+15 décembre 2026 · [Mesures et limites](ESSAIS_RC13.md) · [Contrôles sur téléphone](DIAGNOSTIC.md#campagne-100-rc13-du-15-décembre-2026)
+
+Reprendre les entrées privées et la signature de la RC12 avec la procédure de compilation ci-dessous, sans fournir de données de test à la version de livraison. Vérifier le paquet avec `tools/check-package.py`, y compris les options de visite, d’apprentissage et de configuration du correcteur. Contrôler le passage direct du code 30 au code 31 avec conservation du profil.
+
+```sh
+bash tools/check-core.sh --audit
+python -B -m unittest discover -s tools/tests
+bash tools/check-core.sh --density "$SCENES"/{cabinet,office,floor,desk,verification,large,arc,walk}.apd
+JAVA_TOOL_OPTIONS="-Darpet.stride=2 -Darpet.second=4 -Darpet.periodMs=390" \
+  bash tools/check-core.sh --density "$SCENES"/{cabinet,office,floor,desk,verification,large,arc,walk}.apd
+```
+
+Le banc réutilise les séquences publiques RGB-D déjà converties pour `RgbdReplay`. Les poses sont fournies, les profondeurs restent réservées à la notation. Les commandes indiquent le nom des fichiers locaux utilisés. Le jeu bridé fixe la fraction de groupes de pixels traités et l’intervalle minimal entre reprises. Sur Android le réglage est adaptatif. Le coût processeur du poste ne représente pas celui du téléphone.
+
+Pour reproduire les captures du bureau public, créer un fichier absent dans un dossier de données de test extérieur au dépôt avec `JAVA_TOOL_OPTIONS="-Darpet.preview=$FIXTURES/density-demo.bin" bash tools/check-core.sh --density "$SCENES/office.apd"`. Utiliser un chemin absolu sans espace pour cette propriété JVM. Fournir ce dossier uniquement à la construction de test Android avec `-PsceneFixtures="$FIXTURES"`. Le test facultatif `RoomPlanTest.rereadPublicOffice` utilise le même rendu pour les trois variantes. `-e capturePlan 1` écrit les images dans le cache du profil de test. Vérifier aussi `RoomArchiveTest`, `PerceptionCycleTest` et `LocalSegmenterTest` sur l’émulateur réservé. Aucun fichier de pièce réelle ne sert de donnée de test.
+
+La table `spatial_later` est locale et additive. Les données de la visite ne sont pas réécrites par la relecture. Ne pas réinitialiser une ancienne installation pour accélérer une mesure de densité.
+
 ## Livrer la RC12
 
 15 décembre 2026 · [Plan par pièce](ESSAIS_RC12.md) · [Contrôles sur téléphone](DIAGNOSTIC.md#campagne-100-rc12-du-15-décembre-2026)

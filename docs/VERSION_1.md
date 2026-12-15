@@ -1,5 +1,9 @@
 # AR Pet · Première version Android
 
+## Densité du plan et délai de mesure du 15 décembre 2026
+
+Le propriétaire signale un plan très vide malgré de nombreuses visites. Il souhaite accélérer les mesures et propose un calcul parallèle ou une relecture sur le serveur. Distinguer le débit de rayons, le délai de confirmation, les points distincts affichés et la couverture réelle. Exploiter en priorité les mesures conservées et les images de caméra déjà disponibles en mémoire au premier plan. La vidéo de l’écran comporte les boutons, les tracés et le compagnon. Étudier l’intérêt du calcul différé sans envoyer le contenu du logement au serveur. Le service de correction de pose existant reste indépendant.
+
 ## Décision du 15 décembre 2026 · Un plan par pièce
 
 La pièce désignée par son propriétaire est l’unité de mémorisation et de consultation. Toutes ses visites contribuent au même plan 3D. Aucune sélection de repère de caméra ne doit être demandée. Cette décision remplace le parcours de consultation de la RC11. Les changements d’origine, contrôles et mesures brutes restent internes. Les raccords de présentation restent séparés de la pose en direct, des collisions, des poids et des mesures. La position d’une observation encore impossible à situer ne doit pas être inventée.

@@ -1,5 +1,26 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.13 du 15 décembre 2026
+
+[Délais et densité](ESSAIS_RC13.md) · [Reproduction](DEVELOPPEMENT.md#livrer-la-rc13) · [SP-01, SP-03, SP-16 et SP-17](BACKLOG.md#suite-spatiale-de-la-rc8)
+
+1. Mettre à jour sans désinstaller. Avant toute nouvelle prise, ouvrir **Mes cartes 3D**, choisir la pièce déjà connue et ouvrir **Détails**. Vérifier les visites, les vues et les points. Les anciennes archives peuvent déjà révéler de nouveaux détails. Une vue sans géométrie exploitable reste dans le total. Vérifier les deux modes Relief et Points, le cadrage d’ensemble et les placements enregistrés.
+2. En Lite, reprendre ce lieu. Dans une même prise, cadrer un meuble, se décaler sur le côté puis revenir, avec un peu de sol texturé à l’image si possible. Passer brièvement devant un autre objet. Un pivot sans déplacement, une personne ou une surface unie peuvent laisser le débit à zéro. Contrôler que la caméra et Moka restent réactifs. Quand aucune mesure récente n’est disponible, le conseil de cadrage réapparaît.
+3. Rouvrir le plan depuis le nom du lieu **avant de terminer la prise** pour inclure le bilan dans la copie du journal. Vérifier les hauteurs au toucher, les coins manquants et les fausses surfaces, en particulier lors de la marche. Après fermeture et réouverture, les mêmes observations ne doivent pas se multiplier. Ne pas déduire une amélioration des occultations du seul nombre de points.
+4. Si le choix de pièce est fait à l’arrêt de la vidéo, contrôler le rattachement complet à la réouverture. Sur un lieu de test distinct, vérifier que les compléments disparaissent avec le lieu oublié. Garder les captures et les journaux privés.
+
+Avec `python -B tools/check-space.py "$JOURNAL"`, comparer les mêmes intervalles avec `--video`, `--start` et `--end` si nécessaire. Les taux décrivent les évènements enregistrés dans l’intervalle. Une reprise ou une affectation après la fin de la prise peut ne figurer que dans la suite locale.
+
+| Mesure | Source et interprétation |
+| --- | --- |
+| Délai du calcul principal | `lite.spatial` dédoublonné par exposition, `exposureToStartNs` et `depthNs`. |
+| Lots utiles | `lite.room3d` avec `rays > 0`. L’écart entre `tNs` et `captureNs` mesure le délai de signalement. L’intervalle entre expositions utiles indique les périodes creuses. |
+| Seconde passe | `lite.roomLater` donne les expositions, la présence d’un quatrième angle, la charge, le nombre de régions testées, les observations, le temps processeur et le délai. `stored` signifie accepté pour une ligne ou un brouillon. Une exposition vide récupérée nécessite aussi un premier lot vide de même date. Les compteurs de refus de charge sont relevés à la reprise du calcul. |
+| Scène affichée | `lite.roomDisplay` sépare `uniqueCells`, `stableCells`, `fineSamples`, `trackPoints`, `laterPoints` et `badDetail`. Les détails sont déjà inclus dans le total. `lite.detailError` signale un incident de calcul ou de stockage. |
+| Qualité | Comparer aussi les trous en mouvement, le scintillement, les surfaces sur le sol, les erreurs de hauteur et les occultations. Un compteur plus grand ne dispense pas de ces vérifications. |
+
+Recette physique ouverte.
+
 ## Campagne 1.0.0-rc.12 du 15 décembre 2026
 
 [Plan unique et prise supplémentaire](ESSAIS_RC12.md) · [Critères SP-01, SP-03, SP-16 et SP-17](BACKLOG.md#suite-spatiale-de-la-rc8) · [Mise à jour](DEVELOPPEMENT.md#livrer-la-rc12)
