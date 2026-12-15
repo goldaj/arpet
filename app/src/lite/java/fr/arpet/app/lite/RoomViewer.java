@@ -47,6 +47,7 @@ final class RoomViewer {
         if(!reader.zones.isEmpty())reader.choose(0);
         return reader.dialog;
     }
+    private static String count(int n,String one,String many){return n+" "+(n==1?one:many);}
     private static void oneLine(TextView text){
         text.setSingleLine(true);text.setEllipsize(TextUtils.TruncateAt.END);
     }
@@ -118,7 +119,7 @@ final class RoomViewer {
             stage.removeAllViews();
             var intro=label(c,"Aucun relief mesuré pour le moment",21,INK);emphasis(intro);
             var help=label(c,frames==0?"Les anciennes vues servent à reconnaître ce lieu.":
-                frames+" vues conservées. Aucune profondeur suffisante pour construire le plan.",16,MUTED);
+                count(frames,"vue conservée","vues conservées")+". Aucune profondeur suffisante pour construire le plan.",16,MUTED);
             var text=column(c);pad(text,8,14);text.addView(intro);gap(text,8);text.addView(help);gap(text,12);
             text.addView(label(c,"Dans Lite, sélectionne ce lieu puis décale-toi lentement en gardant un bord de meuble et le sol dans le cadre.",16,FOREST));
             var scroll=new ScrollView(c);scroll.addView(text);stage.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
@@ -139,8 +140,8 @@ final class RoomViewer {
         String[] names=new String[zones.size()];
         for(int i=0;i<names.length;i++){
             var z=zones.get(i);var stats=z.map().stats();
-            names[i]="Zone "+(i+1)+"  ·  "+stats.cells()+" pts  ·  "+stats.stable()+" consolidés"+
-                (z.edges().isEmpty()?"":"  ·  "+z.edges().size()+" arêtes");
+            names[i]="Zone "+(i+1)+"  ·  "+count(stats.cells(),"pt","pts")+"  ·  "+count(stats.stable(),"consolidé","consolidés")+
+                (z.edges().isEmpty()?"":"  ·  "+count(z.edges().size(),"arête","arêtes"));
         }
         new AlertDialog.Builder(c).setTitle("Zones positionnées séparément")
             .setSingleChoiceItems(names,index,(d,i)->{d.dismiss();if(i!=index)choose(i);})
@@ -151,7 +152,7 @@ final class RoomViewer {
         if(job!=null)job.cancel(true);
         var z=zones.get(i);
         model=null;view.show(null);
-        selector.setText("Zone "+(i+1)+" / "+zones.size()+"   ·   "+z.frames()+" vues"+
+        selector.setText("Zone "+(i+1)+" / "+zones.size()+"   ·   "+count(z.frames(),"vue","vues")+
             (zones.size()>1?"    ▾":""));
         target.setEnabled(false);summary.setText("Reconstruction de la zone…");
         detail.setText("");legend.setText("");
@@ -166,9 +167,9 @@ final class RoomViewer {
                 if(request!=generation||!dialog.isShowing())return;
                 model=result;view.show(model);setMode(mode);
                 var stats=z.map().stats();
-                summary.setText(stats.cells()+" points  ·  "+stats.stable()+" consolidés  ·  "+model.faces().size()+" triangles");
+                summary.setText(count(stats.cells(),"point","points")+"  ·  "+count(stats.stable(),"consolidé","consolidés")+"  ·  "+count(model.faces().size(),"triangle","triangles"));
                 view.setContentDescription("Plan 3D. "+selector.getText()+". "+summary.getText()+". "+
-                    model.missing()+" zones sans mesure entre les observations.");
+                    count(model.missing(),"zone","zones")+" sans mesure entre les observations.");
             });
         });
     }
@@ -192,28 +193,28 @@ final class RoomViewer {
         target.setText(mode==Layer.COVERAGE?"Suivant":"À scanner");
         if(model==null)return;
         detail.setText(switch(mode){
-            case COVERAGE->suggestions?model.missing()+" cases sans mesure · "+model.weak()+
-                " peu étayées. Touche un repère pour le détail.":"Aucun manque local repéré. Les parties hors du scan restent inconnues.";
+            case COVERAGE->suggestions?count(model.missing(),"case","cases")+" sans mesure · "+
+                count(model.weak(),"fragile","fragiles")+". Touche un numéro ou une case pour le détail.":"Aucun manque local repéré. Les parties hors du scan restent inconnues.";
             case RELIEF->!model.edges().isEmpty()?"Glisse pour tourner. Pince pour zoomer. Touche une arête blanche pour sa longueur ou un point pour sa hauteur.":model.faces().isEmpty()?"Points trop espacés pour relier les surfaces. Consulte « À revoir ».":
                 "Glisse pour tourner. À deux doigts, zoome ou déplace le plan. Touche un point pour sa hauteur.";
             case POINTS->"Touche un point pour lire sa hauteur et ses angles. Deux appuis rapides agrandissent la vue.";
         });
     }
     private void info(){
-        String text=frames+" vues géométriques archivées · "+stable+" repères consolidés.";
-        if(empty>0)text+="\n"+empty+" vues conservées sans relief dans leur zone.";
+        String text=count(frames,"vue géométrique archivée","vues géométriques archivées")+" · "+count(stable,"repère consolidé","repères consolidés")+".";
+        if(empty>0)text+="\n"+count(empty,"vue conservée","vues conservées")+" sans relief dans leur zone.";
         if(!zones.isEmpty()){
             var z=zones.get(index);var stats=z.map().stats();long last=0;int recovered=0;
             for(var p:z.map().dots()){
                 if(p.reconstructed())recovered++;
                 last=Math.max(last,p.seen());
             }
-            text+="\n\nZone "+(index+1)+" · "+z.frames()+" vues";
+            text+="\n\nZone "+(index+1)+" · "+count(z.frames(),"vue","vues");
             if(last>0)text+=" · "+DateUtils.getRelativeTimeSpanString(last,System.currentTimeMillis(),DateUtils.MINUTE_IN_MILLIS);
-            if(!z.edges().isEmpty())text+="\n"+z.edges().size()+" arêtes mesurées sous plusieurs angles, tracées en blanc dans le relief. Touche un trait pour sa longueur.";
-            if(recovered>0)text+="\n"+recovered+" points reconstitués à partir des vues archivées, pour le plan uniquement.";
+            if(!z.edges().isEmpty())text+="\n"+count(z.edges().size(),"arête mesurée","arêtes mesurées")+" sous plusieurs angles. Touche un trait blanc pour sa longueur.";
+            if(recovered>0)text+="\n"+count(recovered,"point reconstitué","points reconstitués")+" à partir des vues archivées, pour le plan uniquement.";
             if(z.sources()>1)text+="\n"+z.sources()+" zones superposées après vérification.";
-            text+="\n"+stats.sectors()+" directions sur 16 · "+stats.disputed()+" points contestés"+z.parts().description();
+            text+="\n"+count(stats.sectors(),"direction","directions")+" sur 16 · "+count(stats.disputed(),"point contesté","points contestés")+z.parts().description();
             text+="\n\nChaque zone possède son propre repère. Les triangles clairs reposent sur plusieurs appuis. Les plus pâles restent incertains."+
                 "\n\n« À revoir » indique des groupes de 36 cm. Une case vide entre des points peut être un passage. Les limites de la pièce restent inconnues au-delà du scan."+
                 "\n\nPour compléter la carte, reviens dans Lite et choisis le même lieu. Montre les mêmes objets depuis deux côtés en laissant un peu de sol visible.";

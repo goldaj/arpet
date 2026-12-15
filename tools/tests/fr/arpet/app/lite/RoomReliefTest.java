@@ -47,6 +47,20 @@ public final class RoomReliefTest {
         orbit.turn(20,30);require(orbit.top(),"top");
         orbit.focus(at);require(Math.abs(orbit.u(at)-350)<1&&Math.abs(orbit.v(at)-450)<1,"focus");
         orbit.reset(m,true);require(orbit.magnification()==1&&orbit.top(),"reset");
+        // In the top view six heights can project to one column. Each
+        // numbered label should still take the user to its own 3D cell.
+        var column=new java.util.ArrayList<RoomRelief.Tile>();
+        for(int i=0;i<6;i++)column.add(new RoomRelief.Tile(new V(0,.70*i,0),RoomRelief.Need.ANGLE,1,0,1));
+        var markers=new RoomMarkers(column.size());
+        markers.place(column,orbit,700,900,2);
+        for(int i=0;i<column.size();i++){
+            float x=markers.x(i),y=markers.y(i);
+            require(markers.pick(x,y,2)==i,"target tap");
+            for(int j=0;j<i;j++)require(Math.hypot(x-markers.x(j),y-markers.y(j))>=50,"separate labels");
+        }
+        orbit.move(350,450,1250,1450,1);
+        markers.place(column,orbit,700,900,2);
+        require(markers.pick(350,398,2)<0,"no hidden target");
         System.out.printf("Relief · sol %d · plateau %d · paroi %d · lacunes %d%n",floor,shelf,wall,m.missing());
     }
 }

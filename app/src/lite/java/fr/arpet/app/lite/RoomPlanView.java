@@ -33,6 +33,7 @@ final class RoomPlanView extends View {
     private int fingers;
     private RoomRelief.Tile selected;
     private int target=-1;
+    private RoomMarkers labels;
 
     RoomPlanView(Context c,Consumer<String> detail){
         super(c);this.detail=detail;d=getResources().getDisplayMetrics().density;
@@ -50,6 +51,7 @@ final class RoomPlanView extends View {
     void show(RoomRelief.Model m){
         model=m;target=-1;selected=null;
         if(m!=null){
+            labels=new RoomMarkers(m.targets().size());
             int n=m.points().size();
             x=new float[n];y=new float[n];depth=new float[n];order=new long[n+m.faces().size()+m.edges().size()];
             connected=new boolean[n];
@@ -77,18 +79,22 @@ final class RoomPlanView extends View {
         int index=model.targets().indexOf(t);
         if(index>=0)target=index;
         String where=index>=0?"Repère "+(index+1)+" · ":"";
+        long cm=Math.round(t.point().y()*100);
+        where+=Math.abs(cm)<12?"Près du sol · ":"Vers "+cm+" cm · ";
         detail.accept(where+switch(t.need()){
             case CHANGE->"Changement possible. Revois l’ancien emplacement sous deux angles.";
             case HOLE->"Zone sans mesure. Vérifie s’il y a un passage ou une surface.";
             case ANGLE->"Un seul angle. Décale-toi sur le côté en gardant ce point visible.";
             case DENSITY->"Peu de relief confirmé. Approche lentement et conserve du sol dans le cadre.";
-            case OK->t.firm()+" points consolidés. Revois aussi les faces cachées.";
+            case OK->"Points consolidés · "+t.firm()+". Revois aussi les faces cachées.";
         });
         invalidate();
     }
     private void select(float px,float py){
         if(model==null)return;
         if(mode==Layer.COVERAGE){
+            int badge=labels.pick(px,py,d);
+            if(badge>=0){choose(model.targets().get(badge),false);return;}
             RoomRelief.Tile best=null;float score=d*28;
             for(var tile:model.tiles()){
                 var p=tile.point();float r=(float)Math.hypot(px-orbit.u(p),py-orbit.v(p));
@@ -169,19 +175,28 @@ final class RoomPlanView extends View {
     private static int mark(RoomRelief.Need n){
         return switch(n){case CHANGE->CORAL;case HOLE->LIGHT;case OK->GREEN;default->AMBER;};
     }
-    private void pin(Canvas canvas,RoomRelief.Tile tile,int index){
-        V p=tile.point();float u=orbit.u(p),v=orbit.v(p);
-        if(u<0||u>getWidth()||v<0||v>getHeight())return;
-        int color=mark(tile.need());
-        brush.setColor(color);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(1.7f*d);
-        if(index>0){
-            float labelY=v>46*d?v-24*d:v+24*d;
-            canvas.drawLine(u,v,u,labelY,brush);brush.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(u,labelY,10*d,brush);brush.setColor(INK);
-            brush.setTextAlign(Paint.Align.CENTER);brush.setTextSize(12*d);canvas.drawText(""+index,u,labelY+4*d,brush);
-        }else{
-            canvas.drawCircle(u,v,10*d,brush);brush.setStyle(Paint.Style.FILL);
+    private void markers(Canvas canvas){
+        var targets=model.targets();
+        labels.place(targets,orbit,getWidth(),getHeight(),d);
+        brush.setStrokeWidth(1.45f*d);brush.setStyle(Paint.Style.FILL);
+        for(int i=0;i<targets.size();i++){
+            if(Float.isNaN(labels.x(i)))continue;
+            var t=targets.get(i);var p=t.point();brush.setColor(mark(t.need()));
+            canvas.drawLine(orbit.u(p),orbit.v(p),labels.x(i),labels.y(i),brush);
         }
+        brush.setTextAlign(Paint.Align.CENTER);brush.setTextSize(12*d);
+        for(int i=0;i<targets.size();i++){
+            float a=labels.x(i),b=labels.y(i);if(Float.isNaN(a))continue;
+            var t=targets.get(i);
+            brush.setColor(INK);canvas.drawCircle(a,b,11.7f*d,brush);
+            brush.setColor(mark(t.need()));canvas.drawCircle(a,b,10.7f*d,brush);
+            brush.setColor(INK);canvas.drawText(""+(i+1),a,b+4*d,brush);
+        }
+    }
+    private void highlight(Canvas canvas){
+        var p=selected.point();float u=orbit.u(p),v=orbit.v(p);
+        brush.setColor(mark(selected.need()));brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(1.7f*d);
+        canvas.drawCircle(u,v,10*d,brush);brush.setStyle(Paint.Style.FILL);
     }
     private void tiles(Canvas canvas){
         double r=RoomRelief.STEP*.43;
@@ -203,11 +218,7 @@ final class RoomPlanView extends View {
                 else canvas.drawCircle(u,v,2.4f*d,brush);
             }
         }
-        int i=0;
-        for(var t:model.targets()){
-            i++;
-            if(t!=selected)pin(canvas,t,i);
-        }
+        markers(canvas);
     }
     private void cross(Canvas c,float u,float v,float r){
         brush.setStrokeWidth(1.6f*d);c.drawLine(u-r,v-r,u+r,v+r,brush);c.drawLine(u-r,v+r,u+r,v-r,brush);
@@ -276,10 +287,7 @@ final class RoomPlanView extends View {
         super.onDraw(c);if(model==null)return;
         grid(c);scene(c);
         if(mode==Layer.COVERAGE)tiles(c);
-        if(selected!=null){
-            pin(c,selected,0);
-            if(mode==Layer.COVERAGE&&target>=0&&selected==model.targets().get(target))pin(c,selected,target+1);
-        }
+        if(selected!=null)highlight(c);
         double step=1;
         if(orbit.unit()>getWidth()*.30){
             step=.5;
