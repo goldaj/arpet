@@ -588,3 +588,18 @@ Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RET
 - **Assistant.** Intègre les trois prises de la RC9 aux trois prises supplémentaires de la RC8. Identifie un plateau décalé sans projection, des zones disjointes et une confusion possible entre la mesure d’un trajet envisagé et celle d’un mouvement réalisé. Les dernières vues du lieu se retrouvent aussi après l’arrêt des enregistrements.
 - **Assistant.** Reprend les calculs stéréo, la vérification à l’arrêt, le retour sur une zone, la lecture des anciennes cartes et la mesure des quatre apprentissages. Garde les poids déjà appris sur le téléphone. La calibration de hauteur dans Lite demande désormais une validation explicite.
 - **18:06 · Assistant.** Confirme les contrôles du moteur, de la candidate signée et de la mise à jour sur émulateur. Le [rapport RC10](ESSAIS_RC10.md) distingue les gains sur banc, les erreurs encore visibles et les contrôles qui nécessitent le téléphone du propriétaire.
+
+## Retour de la RC10 et plan manipulable
+
+15 décembre 2026. Synthèse publiable de la reprise. Les dates disponibles sont en UTC. Les noms, les données de localisation, les médias, les identifiants, les journaux bruts et les messages techniques internes sont exclus.
+
+- **14 décembre, 18:14 · Assistant.** Livre la RC10 signée après les deux contrôles GitHub, signale les limites du maintien à l’arrêt et de la reconstruction par zones. Demande de conserver le même lieu pour les essais suivants.
+- **15 décembre, 09:45 · Propriétaire.** Transmet de nouveaux essais, souhaite voir ce qui manque dans la pièce reconstruite et demande de corriger les défauts persistants.
+- **Assistant.** Propose de rapprocher les prises des journaux, puis d’indiquer les parties mal observées sur la carte locale.
+- **09:46 · Propriétaire.** Précise le besoin d’un plan tridimensionnel interactif avec zoom et rotation.
+- **Assistant.** Retrouve deux prises RC10. Retient la manipulation directe, le déplacement à deux doigts, la vue de dessus et le repérage des zones à revoir. Les points captés, les surfaces déduites à la consultation et les prédictions utiles à Moka restent distincts.
+- **10:37 · Assistant.** Dresse le point des priorités. Montre comment distinguer les zones faibles, les lacunes possibles et les surfaces calculées sur une pièce témoin. Garde ouvertes la qualité du suivi et celle des occultations sur téléphone.
+- **10:50 · Assistant.** Enregistre le code de la RC11 sur develop. Vérifie la consultation sans caméra et la continuité d’installation dans un émulateur isolé.
+- **10:58 · Assistant.** Signale le gain de retours confirmés en conditions dégradées sur le banc, et les erreurs qui persistent sur le sol lorsque les vues sont trop espacées.
+- **11:01 · Assistant.** Vérifie la conservation de la progression témoin et l’accès au menu de cartes sans permission caméra. Signale la différence entre les mesures du banc et la couverture réelle de la pièce.
+- **11:02 à 11:05 · Assistant.** Repère deux numéros superposés dans la vue de dessus, sépare les étiquettes à l’écran, relie chaque numéro à la case correspondante et contrôle les captures Android. Les points mesurés restent à leur place.

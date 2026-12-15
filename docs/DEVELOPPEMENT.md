@@ -1,5 +1,20 @@
 # Développer AR Pet sur Android
 
+## Mise à jour privée du 15 décembre 2026
+
+[Candidate RC11](ESSAIS_RC11.md) · [Recette sur téléphone](DIAGNOSTIC.md#campagne-100-rc11-du-15-décembre-2026) · [Procédure et commandes de base](#mise-à-jour-privée-du-14-décembre-2026)
+
+Conserver les trois entrées privées de la RC10 et son certificat. Comparer le paquet à la RC10 avec `tools/check-package.py`. Installer les deux paquets signés successivement avec `adb install -r` sur l’émulateur réservé. Comparer les signatures au lieu de les déduire du type de compilation. Sur le poste de livraison, le paquet de développement local et la mise à jour privée partagent un certificat de test historique. Garder les essais instrumentés sur l’émulateur réservé. Les relevés réels, la géométrie et les jeux de poids restent hors Git et hors CI.
+
+Le format des poids reste inchangé. Les enregistrements géométriques sans arêtes gardent la version 3. La version 4 ajoute après le nombre de triangulations une liste de segments mesurés. Les versions 1 à 3 restent lisibles. Éviter de rouvrir les nouveaux enregistrements avec un ancien lecteur. Contrôler la migration, les exclusions, la non-écriture des superpositions et les retours entre activités avec `RoomArchiveTest`, `RoomPlanTest`, `PerceptionCycleTest` et `LocalSegmenterTest`. L’option d’instrumentation `-e capturePlan 1` produit deux images de la pièce fictive dans le cache de test uniquement.
+
+Pour les [comparaisons RC11](ESSAIS_RC11.md#comparaisons-sur-banc), utiliser les commandes RC10 ci-dessous avec six scènes dans le même ordre. Utiliser un fichier de poids de banc neuf par régime puis le partager entre ses six scènes. Ajouter les options JVM avant `-cp` pour les essais supplémentaires de `ReliefReplay`.
+
+- Une vue principale sur deux, autres images parmi les témoins, avec `-Darpet.skip=2 -Darpet.witness=true -Darpet.noiseMM=9`.
+- Une vue sur trois sans témoin supplémentaire, avec `-Darpet.skip=3 -Darpet.noiseMM=18`.
+
+Pour une prise du téléphone, `python -B tools/check-space.py "$JOURNAL"` produit uniquement des agrégats. Les ouvertures de plan hors de la vidéo n’entrent pas dans cet intervalle. Conserver les journaux d’apprentissage d’origine sans les réinjecter dans le modèle déjà utilisé.
+
 ## Mise à jour privée du 14 décembre 2026
 
 [RC10](ESSAIS_RC10.md) · [Lecture des indicateurs de la RC10](DIAGNOSTIC.md#campagne-100-rc10-du-14-décembre-2026) · [RC9](ESSAIS_RC9.md) · [Indicateurs de la RC9](DIAGNOSTIC.md#campagne-100-rc9-du-14-décembre-2026)

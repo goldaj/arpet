@@ -1,10 +1,10 @@
 # AR Pet
 
-**14 décembre 2026 · Android 1.0.0-rc.10 (28) · `develop`**
+**15 décembre 2026 · Android 1.0.0-rc.11 (29) · `develop`**
 
-**[RC10, résultats et limites](docs/ESSAIS_RC10.md)** · [Tests sur téléphone](docs/DIAGNOSTIC.md#campagne-100-rc10-du-14-décembre-2026) · [Rapport initial](docs/RELAIS_SPATIAL.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
+**[RC11, résultats et limites](docs/ESSAIS_RC11.md)** · [Tests sur téléphone](docs/DIAGNOSTIC.md#campagne-100-rc11-du-15-décembre-2026) · [Rapport initial](docs/RELAIS_SPATIAL.md) · [Vingt tickets spatiaux](docs/BACKLOG.md#suite-spatiale-de-la-rc8)
 
-La RC10 conserve les cartes et les quatre modèles de la RC9. En Lite, elle compare des vues plus espacées, revérifie les surfaces à l’arrêt et recale les paires stéréo à partir du décor. L’écran des cartes distingue les vues archivées des repères réellement consolidés. Les gains mesurés sur banc et les masquages à tort restent à contrôler sur téléphone.
+En Lite, **Mes cartes 3D** reconstruit localement les surfaces soutenues par les mesures de chaque zone. On peut les examiner, repérer les manques et préparer une nouvelle visite. La RC11 relit les cartes de la RC10 et conserve les modèles appris sur le téléphone. Les deux dernières prises motivent aussi des corrections sur la table basse, les petits déplacements et la vérification des trajets.
 
 Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observer de près et caresser. En Libre, il explore les environs, observe la pièce et choisit ses pauses. En Fixe, il garde sa position et son cap dans la scène. Les réactions, le regard et le pelage restent animés. Le jardin conserve ses activités entre deux rencontres.
 
@@ -21,12 +21,12 @@ Moka est une boule de poils noire de 48 cm que l’on peut placer au sol, observ
 5. **Sur un sol peu détaillé.** En Fixe, poser une feuille blanche A4 bien à plat sur un fond contrasté. Activer **Réglages → Poser sur une feuille A4** et viser la feuille entière au centre. Laisser la feuille en place. Ce repère est facultatif. **Annuler** quitte la visée. Une fois le placement confirmé, toucher un autre endroit du sol pour reprendre le suivi habituel.
 6. **Interagir.** Toucher le pelage ou **Câlin**, lancer **Jouer** puis attraper trois étoiles. Un câlin et une partie réussie donnent les dix points nécessaires à la danse. Le crayon permet de renommer le compagnon. **Libre** ajoute la promenade et le rappel. **Menu** quitte la scène. Le profil reste sur l’appareil.
 
-## Découvrir la RC10
+## Explorer une pièce en RC11
 
 - **Hauteur de l’objectif** en Lite attend une validation explicite. Fermer les réglages annule la modification en attente. L’action **Recaler** fonctionne aussi à hauteur inchangée.
-- **Mes cartes 3D** peut superposer des zones anciennes quand deux paires indépendantes confirment le raccord. Les données originales restent intactes. Le suivi distingue une visite précédente et un retour sur ses pas dans une même visite.
-
-- **Mes cartes 3D** sur l’accueil ouvre les zones déjà mesurées. Faire pivoter la vue et passer en vue de dessus. Les anciennes signatures restent utiles pour retrouver le lieu. Le relief s’ajoute à partir des nouvelles visites, quand plusieurs angles permettent une mesure.
+- Depuis l’accueil, ouvrir **Mes cartes 3D** et choisir le lieu. En Lite, toucher le **nom du lieu** pour consulter son dernier état. **Changer** sert à sélectionner une autre pièce. Les messages **Cadre le sol** et **Décale-toi** indiquent une absence de mesure récente. Laisser un peu de sol texturé à l’image et se déplacer latéralement.
+- **Relief** présente les surfaces et les arêtes. Tourner et incliner avec un doigt. Pincer pour changer d’échelle, déplacer à deux doigts ou toucher deux fois une zone pour l’agrandir. Toucher une arête blanche pour sa longueur ou un point pour sa hauteur. **Points**, **Dessus** et **Recentrer** permettent de vérifier ce qui a réellement été observé.
+- **À revoir** distingue les endroits peu vus, les changements et certaines cases sans mesure. **À scanner** puis **Suivant** les agrandit successivement. Un trou peut être un passage. Les zones ne sont réunies qu’après vérification sur plusieurs vues. Les anciennes signatures sans profondeur servent encore à reconnaître le lieu.
 - **Réglages → Voir l’apprentissage de Moka** montre le suivi de la caméra, la fiabilité du relief, l’appui au sol et les trajets. Les quatre modèles fonctionnent sur le téléphone, dans toutes les pièces. **Apprendre entre les sessions** permet de les suspendre. Leur remise à zéro est indépendante de l’oubli d’un lieu.
 - **Lieu** choisit la fiche. Une reconnaissance de l’apparence peut la suggérer. Seul un recalage géométrique crédible permet de réutiliser les anciennes positions. Les passages et meubles probables influencent la préférence en Libre. L’image courante reste nécessaire pour masquer Moka.
 

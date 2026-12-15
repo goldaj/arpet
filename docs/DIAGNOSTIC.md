@@ -1,5 +1,23 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.11 du 15 décembre 2026
+
+[Retour sur les deux prises](ESSAIS_RC11.md) · [Carte et couverture](BACKLOG.md#suite-spatiale-de-la-rc8) · [Compilation](DEVELOPPEMENT.md#mise-à-jour-privée-du-15-décembre-2026)
+
+1. Mettre à jour la RC10 sans effacer l’application. Depuis l’accueil, ouvrir **Mes cartes 3D**, choisir la même pièce et consulter une zone. Pivoter, incliner, pincer, déplacer à deux doigts et passer en vue de dessus. Comparer **Points** et **Relief**. Vérifier si une zone à revoir correspond à une vraie surface ou à un espace libre. Les vieilles cartes ne possèdent pas de segments archivés.
+2. En Lite, choisir cette pièce, garder le sol et le bord d’un meuble visibles. Se décaler, se baisser puis revenir. En Fixe, observer le bord et les ouvertures entre les pieds. En Libre, laisser Moka marcher puis garder le passage dans le champ un instant. Pendant la prise, toucher le nom du lieu pour montrer le plan et ses détails. Fermer puis rouvrir le plan après une autre vue pour constater la différence. **Changer** reste disponible pour la sélection.
+3. Noter les passages où Moka traverse le meuble, disparaît sur le sol ou flotte. Une vidéo avec et sans tracés suffit. Ne changer la hauteur de référence que pour une vraie recalibration.
+
+### Mesures à rapprocher
+
+- `lite.roomDisplay` compte les vues admissibles avant échantillonnage, les paires comparées, les superpositions, les points retrouvés et les arêtes. Les zones vides sont comptées dans les vues brutes. `lite.roomPlan` décrit les points, faces, arêtes, cases absentes, cases peu étayées et cibles de la zone ouverte. Le contenu de la carte et les noms restent sur l’appareil.
+- `lite.roomBridge` distingue les vues intermédiaires examinées et retenues. `lite.room3d` indique les rayons, les triangulations, les observations d’arêtes, le dernier relief exploitable, les retours et les prédictions. Ne pas additionner les rayons du pont et de l’archive. La dernière vue d’un journal peut être écrite après l’arrêt de la vidéo.
+- `lite.spatial` conserve le coût et la densité. Rapprocher `detailTrials/detailPoints` et `laterTrials/laterPoints` des mesures vérifiées. `bandPixels` décrit les pixels proposés par les groupes de rayons et `floorVeto` les retraits sur le sol, toutes sources confondues. Ces compteurs intermédiaires ne s’additionnent pas avec le nombre de pixels visibles.
+- `lite.occlusion` conserve les horodatages des couches, la présence de la dernière surface statique et les pixels comblés en approche. Examiner avec `pet.draw.coverEstimate` et les images. Une estimation nulle hors champ ne mesure pas un échec.
+- `lite.frame` expose `tripStarts`, `tripPending`, `tripDelayed` et `tripExpired`. Les contrôles différés réussis ou négatifs sont déjà compris dans `ROUTE.walks`. `completed` ne compte que les positifs. Une marche sans preuve sort sans étiquette. Comparer les erreurs de Brier par tâche et par prise avec les effectifs correspondants.
+
+Le plan est une lecture de la mémoire au moment de l’ouverture. Il ne rafraîchit aucun poids. Les six repères de reprise sont des raccourcis parmi les cases sélectionnables. Ils ne plafonnent ni la durée du scan ni les mesures conservées.
+
 ## Campagne 1.0.0-rc.10 du 14 décembre 2026
 
 [Résultats et limites](ESSAIS_RC10.md) · [Travaux spatiaux](BACKLOG.md#suite-spatiale-de-la-rc8) · Préfixe `ARPet-v1.0.0-rc.10-c28-`.
