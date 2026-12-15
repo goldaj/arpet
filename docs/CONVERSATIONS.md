@@ -603,3 +603,19 @@ Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RET
 - **10:58 · Assistant.** Signale le gain de retours confirmés en conditions dégradées sur le banc, et les erreurs qui persistent sur le sol lorsque les vues sont trop espacées.
 - **11:01 · Assistant.** Vérifie la conservation de la progression témoin et l’accès au menu de cartes sans permission caméra. Signale la différence entre les mesures du banc et la couverture réelle de la pièce.
 - **11:02 à 11:05 · Assistant.** Repère deux numéros superposés dans la vue de dessus, sépare les étiquettes à l’écran, relie chaque numéro à la case correspondante et contrôle les captures Android. Les points mesurés restent à leur place.
+
+## Une pièce choisie, un seul plan
+
+15 décembre 2026. Suite des échanges visibles, heures UTC. Synthèse publiable. Les noms des lieux, données des prises, chemins privés et liens de livraison restent hors du dépôt.
+
+- **11:10 · Assistant.** Livre la RC11 signée après validation des deux contrôles GitHub. Le lecteur permet d’examiner séparément les relevés qui ne disposent pas de correspondance directe.
+- **17:30 · Propriétaire.** Corrige ce choix. Une pièce sélectionnée correspond à un seul espace. Il souhaite examiner toute sa reconstruction 3D dans un seul plan et ne veut pas avoir à choisir des divisions techniques.
+- **Assistant.** Distingue la pièce de ses repères de caméra internes. Retrouve une prise supplémentaire en RC10, vérifie les interruptions de profondeur et examine comment conserver les raccords malgré ces interruptions.
+- **17:47 · Propriétaire.** Signale de nouveaux documents dans le dossier habituel et demande de les intégrer à la suite du travail.
+- **Assistant.** Vérifie la vidéo et le journal associés, enregistrés en RC10. Distingue les interruptions de profondeur de la continuité de la trajectoire. Les 13 repères créés pendant la prise peuvent partager la même origine dans la relecture partielle. Le modèle géométrique de toutes les visites antérieures demeure sur le téléphone.
+- **Assistant.** Retire la sélection de subdivisions techniques. Relit toute la pièce, rapproche les indices de plusieurs vues et ajoute un placement manuel facultatif, local et révocable. Les légendes séparent les hauteurs observées des catégories probables. Compare le lecteur avec celui de la RC11 sur six scènes publiques. Les contrôles sur téléphone restent ouverts.
+- **18:21 · Assistant.** Distingue les parcours alternés de deux parcours séparés dans le temps. En séparation temporelle, le premier assemblage récupère seulement deux scènes sur six. Une tentative de rapprochement à partir de profondeurs partielles donne deux positions erronées. L’estimation est reprise avec des images de contrôle indépendantes.
+- **18:37 · Assistant.** Confirme le raccord de quatre parcours séparés sur six. Les deux erreurs restent en attente. Les scènes de référence ne permettent pas de conclure sur l’ensemble de la pièce réelle.
+- **18:50 · Assistant.** Après correction d’une attente fragile dans un test de réponse tardive, les 22 vérifications Android passent. Le suivi livré reste inchangé.
+- **18:55 · Assistant.** Relit 3 870 vues en un seul plan en répétant deux parcours publics. Ce test contrôle le nombre de vues et ne mesure aucune couverture du logement.
+- **18:56 · Assistant.** Vérifie séparément les mises à jour depuis les RC10 et RC11 sur l’émulateur. Le profil de test et sa progression sont conservés. Le plan réel et la fidélité des volumes restent à examiner sur le téléphone. Voir [le rapport de la RC12](ESSAIS_RC12.md).

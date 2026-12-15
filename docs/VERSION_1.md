@@ -1,5 +1,9 @@
 # AR Pet · Première version Android
 
+## Décision du 15 décembre 2026 · Un plan par pièce
+
+La pièce désignée par son propriétaire est l’unité de mémorisation et de consultation. Toutes ses visites contribuent au même plan 3D. Aucune sélection de repère de caméra ne doit être demandée. Cette décision remplace le parcours de consultation de la RC11. Les changements d’origine, contrôles et mesures brutes restent internes. Les raccords de présentation restent séparés de la pose en direct, des collisions, des poids et des mesures. La position d’une observation encore impossible à situer ne doit pas être inventée.
+
 ## Reprise du 13 décembre 2026
 
 Le propriétaire relance la réalisation sur [vingt priorités de même rang](BACKLOG.md#vingt-priorités-du-13-décembre). La pause est levée sur cette sélection. Les autres propositions restent ouvertes. La RC5 signée sert de référence. Voir les [vingt réalisations de la RC6](ESSAIS_RC6.md) et les [ajustements de la RC7](ESSAIS_RC7.md).

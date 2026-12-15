@@ -1,5 +1,21 @@
 # Développer AR Pet sur Android
 
+## Livrer la RC12
+
+15 décembre 2026 · [Plan par pièce](ESSAIS_RC12.md) · [Contrôles sur téléphone](DIAGNOSTIC.md#campagne-100-rc12-du-15-décembre-2026)
+
+Reprendre les entrées privées et le certificat de la RC11 selon la procédure ci-dessous. Comparer le paquet signé aux RC10 et RC11 avec `tools/check-package.py`. Sur l’émulateur réservé, vérifier les deux chemins de mise à jour directe vers la RC12 avec `adb install -r` sans effacer le profil. Ne jamais intégrer les données d’une pièce réelle à un test du dépôt. Le format des visites v1 à v4 et le format des poids sont inchangés. Les tables de consultation ajoutées sont locales. Vérifier aussi leur suppression lors de l’oubli du lieu. L’option `-e capturePlan 1` produit désormais trois images de test, dont l’aperçu avant placement.
+
+Pour comparer les visites de référence, reprendre les six fichiers publics préparés pour la RC10. Les paires négatives de cette commande supposent des scènes distinctes. Les poses proviennent du banc. Les points 3D sont calculés par Lite. La seconde commande limite les repères localisés à trois par vue pour éprouver le cumul sur plusieurs angles. La troisième sépare le début et la fin de chaque parcours. Aucune image n’est commune aux deux parties.
+
+```bash
+bash tools/check-core.sh --atlas "$SCENES"/{cabinet,office,floor,desk,verification,large}.apd
+JAVA_TOOL_OPTIONS="-Darpet.corners=3" bash tools/check-core.sh --atlas "$SCENES"/{cabinet,office,floor,desk,verification,large}.apd
+JAVA_TOOL_OPTIONS="-Darpet.split=true -Darpet.minimum=4" bash tools/check-core.sh --atlas "$SCENES"/{cabinet,office,floor,desk,verification,large}.apd
+```
+
+Le contrôle échoue si le nombre de raccords est inférieur à l’attendu (six en alternance, quatre en séparation temporelle), si deux scènes distinctes sont réunies ou si la transformation restaurée déplace une position de référence de plus de 16 cm ou tourne de plus de 5°. Ces bornes servent à ce test de régression uniquement.
+
 ## Mise à jour privée du 15 décembre 2026
 
 [Candidate RC11](ESSAIS_RC11.md) · [Recette sur téléphone](DIAGNOSTIC.md#campagne-100-rc11-du-15-décembre-2026) · [Procédure et commandes de base](#mise-à-jour-privée-du-14-décembre-2026)

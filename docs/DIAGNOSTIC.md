@@ -1,5 +1,18 @@
 # Vérifier l’appui du compagnon
 
+## Campagne 1.0.0-rc.12 du 15 décembre 2026
+
+[Plan unique et prise supplémentaire](ESSAIS_RC12.md) · [Critères SP-01, SP-03, SP-16 et SP-17](BACKLOG.md#suite-spatiale-de-la-rc8) · [Mise à jour](DEVELOPPEMENT.md#livrer-la-rc12)
+
+1. Installer la mise à jour sur la version existante. Garder les données. Avant de relancer la caméra, ouvrir **Mes cartes 3D** et choisir une pièce déjà connue. Un seul nom, un seul plan. Dans **Détails**, relever les visites, les points situés, les vues sans relief et les mesures encore à situer. Il est normal qu’une signature ancienne n’ait aucune profondeur.
+2. Dans **Relief**, comparer une paroi, le bord d’un meuble bas et un passage au décor. Tourner, zoomer et toucher les mesures. Une hauteur vient du groupe de points. Un nom suivi de « ? » est une hypothèse. Comparer **Dessus**, **Points** et **À revoir**. Un vide entre deux mesures peut correspondre à un vrai passage.
+3. En Lite, repartir du même meuble, cadrer aussi le sol, traverser une partie moins texturée et rejoindre la vue de départ. Faire un autre trajet dans la même pièce depuis un angle différent. Toucher le nom du lieu pendant la capture pour montrer le résultat et ses détails. Vérifier qu’aucun mur ne se dédouble. La consultation ne doit pas déplacer Moka.
+4. Si **Situer** apparaît, vérifier l’aperçu orange. **Annuler** doit laisser le dessin intact. Si le meuble est identifiable, régler la position, valider, fermer et rouvrir. **Détails → Annuler le dernier placement** doit restaurer le plan précédent. L’absence de placement manuel ne bloque jamais la visite suivante.
+
+Le journal distingue les données de suivi (`lite.room3d`), la lecture (`lite.roomDisplay`) et le dessin (`lite.roomPlan`). Dans le premier, `rooms` désigne la pièce choisie et `localFrames` les repères de calcul historiques. Dans le deuxième, vérifier que `shots = situatedShots + noMapShots + waitingShots`. Ce décompte concerne les vues de chaque relevé, y compris les vues sans rayon rattachées à un relevé situé. Distinguer `commonOrigin`, dont `legacyHeight`, les raccords mesurés `visualLinks`, les propositions multi-vues `pooledLinks`, les rapprochements par projection (`rayPairs` et `rayLinks`), les placements `manualLinks`, les incompatibilités `inconsistent` et les erreurs `unreadable`. Les compteurs de liens peuvent se recouper. Le dernier événement décrit points, arêtes, faces, légendes, lacunes et coût du dessin. Aucun pourcentage de la superficie physique ne s’en déduit.
+
+En l’absence d’ouverture du plan à l’écran, ne pas déduire du journal l’état de l’assemblage stocké sur le téléphone. Les contrôles précédents de masquage, de glissement et de navigation restent valables.
+
 ## Campagne 1.0.0-rc.11 du 15 décembre 2026
 
 [Retour sur les deux prises](ESSAIS_RC11.md) · [Carte et couverture](BACKLOG.md#suite-spatiale-de-la-rc8) · [Compilation](DEVELOPPEMENT.md#mise-à-jour-privée-du-15-décembre-2026)
