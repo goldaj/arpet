@@ -11,3 +11,8 @@
 - Les développements du POC sont autorisés ; traiter les arbitrages techniques et fonctionnels avant les éléments qui en dépendent. Ne pas étendre le périmètre, engager de dépense ni valider la recette physique sans preuve.
 - Maintenir une documentation française, datée et cohérente. Ne pas déclarer une fonctionnalité réalisée ni une modification GitHub réussie sans vérification.
 - Dépôt public : ne pas publier de secrets, de coordonnées GPS personnelles, de données de localisation identifiantes ni de verbatim privé. Respecter les questions de consentement et de sécurité.
+
+
+## Socle commun des agents
+
+Lorsque le référentiel privé du propriétaire est accessible via un accès autorisé ou une installation locale, charger ses instructions et les skills pertinents à une révision approuvée. Les règles locales, autorisations, branches et validations restent prioritaires. Signaler les accès manquants et ne pas publier de contenu privé. Cette intégration ne constitue pas une autorisation de déploiement, d'opération financière ou d'expérimentation.
