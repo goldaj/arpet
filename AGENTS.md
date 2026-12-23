@@ -66,3 +66,8 @@
 - 12 décembre 2026 après la prise 0.9.6. Lire le [bilan de la 0.9.7](docs/ESSAIS_097.md). Tout en premier doit réunir Contours, Calculs et Carte. Le propriétaire demande le transfert du journal associé à chaque MP4. Partager le préfixe gzip fermé à la fin de la prise, préserver la suite locale et le lien avec la bonne session. L’ancien accord automatique limité à la vidéo est distinct de la copie des deux fichiers.
 - En 0.9.7, au-delà de l’apprentissage différé, le propriétaire propose aussi un recalage distant horodaté pendant le suivi local. Voir [étude des délais](docs/RECALAGE_DISTANT.md). L’intégration est alors différée.
 - V1 du 12 décembre 2026. La demande ultérieure de mise en service immédiate prévaut. Voir [exploitation du service](docs/RECALAGE_DISTANT.md), [preuves](docs/ESSAIS_V1.md) et [livraison privée](docs/DEVELOPPEMENT.md). Conserver le fonctionnement local, la désactivation, le cloisonnement du VPS, les limites de ressources et la séparation entre recalage et apprentissage. Vérifier la mise à jour privée avec `tools/check-package.py`.
+
+
+## Socle commun des agents
+
+Lorsque le référentiel privé du propriétaire est accessible via un accès autorisé ou une installation locale, charger ses instructions et les skills pertinents à une révision approuvée. Les règles locales, autorisations, branches et validations restent prioritaires. Signaler les accès manquants et ne pas publier de contenu privé. Cette intégration ne constitue pas une autorisation de déploiement, d'opération financière ou d'expérimentation.
