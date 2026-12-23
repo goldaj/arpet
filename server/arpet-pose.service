@@ -1,0 +1,45 @@
+[Unit]
+Description=AR Pet private pose refinement
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/arpet-pose/endpoint.conf
+WorkingDirectory=/opt/arpet-pose/active
+ExecStart=/usr/bin/python3 -Bs service.py
+LoadCredential=service.crt:/etc/arpet-pose/service.crt
+LoadCredential=service.key:/etc/arpet-pose/service.key
+DynamicUser=yes
+Restart=on-failure
+RestartSec=20s
+CPUWeight=1
+CPUQuota=12%
+Nice=15
+MemoryHigh=48M
+MemoryMax=80M
+MemorySwapMax=0
+OOMScoreAdjust=600
+IOWeight=10
+TasksMax=8
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

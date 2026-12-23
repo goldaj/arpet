@@ -1,0 +1,72 @@
+name: AR Pet checks
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash tools/check-core.sh --audit
+      - run: python3 tools/read-session.py --help
+      - run: python3 -B -m unittest discover -s tools/tests
+      - run: python3 -B -m unittest discover -s server/tests
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          # develop porte les mises à jour de l’APK. Les PR restent en lecture.
+          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+      - run: gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug
+      - name: Verify unified APK and optional ARCore
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/arpet-unified.apk
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$build_tools/apksigner" verify dist/arpet-unified.apk
+          "$build_tools/aapt" dump badging dist/arpet-unified.apk > /tmp/badging.txt
+          "$build_tools/aapt" dump xmltree dist/arpet-unified.apk AndroidManifest.xml > /tmp/manifest.txt
+          grep -F "package: name='fr.arpet.app'" /tmp/badging.txt
+          grep -F "launchable-activity: name='fr.arpet.app.DashboardActivity'" /tmp/badging.txt
+          test "$(grep -c '^launchable-activity:' /tmp/badging.txt)" -eq 1
+          if grep -F "uses-feature: name='android.hardware.camera.ar'" /tmp/badging.txt; then
+            echo "ARCore must not be required"; exit 1
+          fi
+          for activity in MainActivity simulation.SimulationActivity lite.LiteActivity; do
+            grep -F "fr.arpet.app.$activity" /tmp/manifest.txt
+          done
+          grep -F 'fr.arpet.app.ScreenRecordingService' /tmp/manifest.txt
+          grep -F 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION' /tmp/badging.txt
+          grep -A2 -F 'com.google.ar.core"' /tmp/manifest.txt | grep -F 'optional'
+          grep -F 'android.permission.INTERNET' /tmp/badging.txt
+          if grep -F "android.permission.RECORD_AUDIO" /tmp/badging.txt; then
+            echo "Unexpected permission"; exit 1
+          fi
+          unzip -Z1 dist/arpet-unified.apk > /tmp/apk-entries.txt
+          grep -i 'arcore_sdk' /tmp/apk-entries.txt
+          python3 -B tools/check-package.py dist/arpet-unified.apk --tools "$build_tools"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arpet-unified
+          path: dist/arpet-unified.apk
+          if-no-files-found: error

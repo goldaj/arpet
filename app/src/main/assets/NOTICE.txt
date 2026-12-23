@@ -1,0 +1,13 @@
+AR Pet — composants de vision
+
+MediaPipe Image Segmenter / DeepLab V3, Google, modèle float32 version 1.
+https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite
+https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3
+SHA-256  ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3
+Modèle fourni sans modification sous licence Apache 2.0.
+
+LiteRT 1.4.2 (Google AI Edge, anciennement TensorFlow Lite).
+https://github.com/google-ai-edge/LiteRT
+Licence Apache 2.0, texte dans Apache-2.0.txt.
+
+Ces composants de vision ne demandent aucun compte et travaillent localement.

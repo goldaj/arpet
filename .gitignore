@@ -1,0 +1,29 @@
+# Generated files and local credentials
+.gradle/
+**/build/
+out/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+*.apk
+*.aab
+*.tflite
+.env
+.env.*
+.DS_Store
+
+/dist/
+
+# Captures et mesures locales du POC
+ARPet-*.mp4
+ARPet-*.zip
+*.jsonl.gz
+ARPet-*.svg
+__pycache__/
+*.pyc
+pose.properties
+*.key
+*.pem
+*.crt

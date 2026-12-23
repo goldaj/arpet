@@ -1,5 +1,7 @@
 # AR Pet — conception fonctionnelle
 
+> **12 décembre 2026** · Le [cadrage V1](VERSION_1.md) devient la référence de réalisation. Ce document conserve les décisions et limites antérieures.
+
 Dernière mise à jour : 9 décembre 2026.
 
 ## 1. Origine et décisions acquises
@@ -90,7 +92,7 @@ Aucun moteur, serveur, fournisseur, méthode de géolocalisation ou architecture
 
 ## 4 bis. Premier POC
 
-Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Arbitrage ultérieur du 9 décembre : le POC fonctionne uniquement au premier plan, sur Google Pixel 8a prévu ; développements autorisés avant réception, validation physique différée. L'arrière-plan de Q11 reste dans la vision cible. Pour ce seul POC, le propriétaire a retenu la maquette de boule de poils noire minimaliste en réaliste doux, sans appendices, de diamètre nominal 24 cm au repos, rayon de promenade 3 m et quatre comportements prédéfinis (attente, promenade, rattrapage, repos). Le [brief artistique](DIRECTION_ARTISTIQUE_POC.md) et le [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004) détaillent les décisions ; elles ne fixent pas les espèces, le style ou les comportements du produit final. Le compagnon du POC est une boule de poils noire minimaliste en réaliste doux, sans appendices, diamètre nominal 24 cm, rebonds, rayon 3 m, quatre comportements prédéfinis. Voir le [brief](DIRECTION_ARTISTIQUE_POC.md) et le [contrat de déplacement](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004). Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
+Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétaire au 9 décembre 2026, ainsi que la précision sur la connectivité : Internet peut être obligatoire via réseau mobile, Wi-Fi ou autre connexion appropriée. Arbitrage ultérieur du 9 décembre : le POC fonctionne uniquement au premier plan, sur Google Pixel 8a prévu ; développements autorisés avant réception, validation physique différée. L'arrière-plan de Q11 reste dans la vision cible. Pour ce seul POC, le propriétaire a retenu la maquette de boule de poils noire minimaliste en réaliste doux, sans appendices, de diamètre nominal 48 cm au repos, rayon de promenade 2 m et quatre comportements prédéfinis (attente, promenade, rattrapage, repos). Le [brief artistique](DIRECTION_ARTISTIQUE_POC.md) et le [contrat fonctionnel](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004) détaillent les décisions ; elles ne fixent pas les espèces, le style ou les comportements du produit final. Le compagnon du POC est une boule de poils noire minimaliste en réaliste doux, sans appendices, diamètre nominal 48 cm, rebonds, rayon 2 m, quatre comportements prédéfinis. Voir le [brief](DIRECTION_ARTISTIQUE_POC.md) et le [contrat de déplacement](POC.md#2-bis-dimensions-et-comportement-du-compagnon--ap-poc-004). Les limites de ce POC ne modifient pas la vision cible et ne valent pas abandon des fonctionnalités différées. Les arbitrages de réalisation, les seuils de validation et la faisabilité restent ouverts.
 
 ## 5. Journal des décisions
 
@@ -109,3 +111,5 @@ Le [cadrage du premier POC](POC.md) consigne les 17 orientations du propriétair
 ## 6. Méthode de collaboration
 
 Discuter d'abord de la vision et des choix fonctionnels, consigner les orientations explicites avec leur date et leur statut révisable, conserver les idées non validées à l'état de questions ou d'hypothèses. Une décision ultérieure du propriétaire peut modifier toute réponse au questionnaire ; mettre à jour le cadrage courant et tracer l'évolution sans effacer l'historique. Définir les priorités et les critères d'acceptation lorsque le périmètre est décidé. Ne pas engager un prototype ou une implémentation sans demande du propriétaire.
+
+Révision POC du 9 décembre 2026 : diamètre doublé de 24 à 48 cm après validation Lite V1. À ce stade, vision produit et rayon inchangés ; rayon réduit ensuite à 2 m en V3.
