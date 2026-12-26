@@ -632,3 +632,10 @@ Voir le [relais spatial](RELAIS_SPATIAL.md), les [observations et réserves](RET
 - **22:45 à 22:48 · Assistant.** Compare les mêmes parcours avec et sans limitation du calcul. Précise que les écarts importants diminuent en proportion et augmentent en valeur absolue. La validation de la densité et de la fluidité sur le téléphone reste ouverte.
 - **22:50 à 22:55 · Assistant.** Explique le compromis sur les vues brèves, la relecture immédiate du plan et les limites de la capture d’écran pour reconstruire une scène distante. Vérifie le code [ad0a38c](https://github.com/goldaj/arpet/commit/ad0a38cf63d0b9b32d8d63f2de32be7f5d553fd4), la signature et la mise à jour privée de la RC12 vers la RC13 sur émulateur. La courbe de la prise et les illustrations restent hors du dépôt. Voir [les mesures, les choix et les limites](ESSAIS_RC13.md). La publication et la réception physique sont à vérifier séparément.
 - **22:56 à 22:57 · Assistant.** Signale les blocages de services de l’émulateur lors du contrôle de mise à jour. Distingue les incidents système de la réussite des tests applicatifs.
+
+## 2026-12-26 — Comparer les diagnostics hors ligne d’AR Pet
+
+Date de séance, heures individuelles non disponibles. Résumés limités à ce dépôt, hors échanges privés, identifiants et sorties brutes.
+
+- **Utilisateur** (résumé) — Vérifier l’existant, avancer dépôt par dépôt, tester la parité et documenter la reprise. Étendre ensuite la passe et fusionner les intégrations contrôlées.
+- **Assistant** (résumé) — Quatre comparaisons synthétiques couvrent les métadonnées APK, le délai, les mesures optiques et les scores binaires. Différence de représentation de l’AUC indéfinie conservée. [Protocole, limites et retour arrière](../PROJECT_TOOLKIT.md).
