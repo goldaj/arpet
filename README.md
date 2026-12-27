@@ -73,3 +73,7 @@ La [CI](.github/workflows/ci.yml) vérifie la signature, le manifeste et les tes
 - [POC](docs/POC.md), [vision du projet](docs/CONCEPTION.md) et [direction artistique](docs/DIRECTION_ARTISTIQUE_POC.md). Le rendu procédural et les seuils de mouvement restent à évaluer sur téléphone.
 - [Architecture](docs/architecture/ADR-001.md), [application unifiée](docs/UNIFIED.md), [développement](docs/DEVELOPPEMENT.md) et [recette](docs/RECETTE_POC.md).
 - [Ancienne procédure, branches et APK par variante](https://github.com/goldaj/arpet/blob/b7f1d81ac852cbbd0ebbb81a02d385a15b6a4414/README.md#historique-du-projet-avant-unification).
+
+## Licence
+
+Le code et la documentation d’origine de goldaj sont sous [licence MIT](LICENSE). Les composants tiers conservent leurs propres conditions. Les [notices des composants de vision](app/src/main/assets/NOTICE.txt) précisent que LiteRT et le modèle DeepLab V3 sont fournis sous [licence Apache 2.0](app/src/main/assets/Apache-2.0.txt). Les conditions d’ARCore restent applicables à son utilisation.
